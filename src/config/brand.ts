@@ -1,0 +1,175 @@
+/**
+ * Vanta Brand Configuration
+ *
+ * Single source of truth for all brand identity constants.
+ * Import from here — never hardcode brand strings elsewhere in the codebase.
+ * Changing BRAND.name here changes it everywhere.
+ */
+
+export const BRAND = {
+  name: "Vanta",
+  gameMode: "Vanta Trials",
+  tagline: "Every rep has direction.",
+  url: "https://vanta.app",
+
+  /** The enemy the product fights */
+  enemy: "Guesswork, delayed feedback, and wasted reps.",
+
+  /** What the product promises */
+  promise:
+    "Vanta turns recorded reps into immediate correction, retry, and proof of improvement.",
+
+  /** Brand positioning feel — not copy, used to guide tone decisions */
+  feel: ["weapon first", "lab second", "movement third"] as const,
+
+  roles: {
+    buyer: "coach",
+    dailyUser: "athlete",
+    wedge: "football speed-power athletes",
+  },
+
+  emotionalHooks: {
+    coach: "certainty",
+    athlete: "confidence",
+  },
+
+  /** Things Vanta explicitly is NOT — use to reject off-brand features */
+  antiPatterns: [
+    "generic AI fitness app",
+    "consumer wellness tracker",
+    "gamified arcade experience",
+    "coach replacement",
+    "fake athleticism score",
+    "vibes-based feedback",
+  ] as const,
+
+  /** Primary CTA copy — used on marketing, onboarding, and nav */
+  cta: {
+    primary: "Request coach beta",
+    beta: "Request coach beta",
+    seeDemo: "See a sample breakdown",
+    startCapture: "Start capture",
+    viewResult: "See Your Score",
+    assignTrial: "Assign Trial",
+    reviewRep: "Review Rep",
+    override: "Override",
+    retry: "Retry This Rep",
+    signIn: "Sign In",
+    createAccount: "Create Account",
+  },
+
+  /** Nav labels — used in athlete and coach shells */
+  nav: {
+    athlete: {
+      home: "Home",
+      capture: "Capture",
+      trials: "Trials",
+      progress: "Progress",
+    },
+    coach: {
+      dashboard: "Dashboard",
+      athletes: "Athletes",
+      review: "Review",
+      insights: "Insights",
+    },
+    marketing: {
+      beta: "Coach Beta",
+      demo: "Sample Breakdown",
+      login: "Sign In",
+    },
+  },
+} as const;
+
+/**
+ * Brand color palette.
+ * These values mirror tailwind.config.ts exactly.
+ * Use Tailwind classes for styling; use these in dynamic styles / metadata.
+ */
+export const BRAND_COLORS = {
+  // Neutrals — scale from darkest to lightest
+  black: "#0A0A0A",
+  obsidian: "#111111",
+  charcoal: "#1C1C1C",
+  steel: "#2A2A2A",
+  iron: "#3D3D3D",
+  smoke: "#6B6B6B",
+  ash: "#A3A3A3",
+  ghost: "#E5E5E5",
+  white: "#F5F5F5",
+
+  // Signal colors — use with semantic intent only
+  signalRed: "#E63946",   // fault, leak, warning, primary CTA
+  signalAmber: "#F4A261", // medium confidence, pending, developing
+  signalGreen: "#2A9D8F", // improvement, pass, high confidence
+  signalBlue: "#457B9D",  // info, coach actions, solid score band
+} as const;
+
+/**
+ * Shared UI copy constants.
+ * Use these for labels that appear repeatedly across the product.
+ */
+export const COPY = {
+  repAnalysis: {
+    score: "Rep Score",
+    confidence: {
+      high: "High Confidence",
+      medium: "Reviewing",
+      low: "Needs Coach Review",
+    },
+    primaryFault: "Primary Fault",
+    primaryCue: "Primary Cue",
+    nextAction: {
+      retry: "Retry This Rep",
+      review: "Awaiting Review",
+      advance: "Move to Next",
+      override: "Coach Override",
+    },
+  },
+  trials: {
+    title: "Vanta Trials",
+    description: "A skill loop. Every trial has a target. Every rep counts.",
+    complete: "Trial Complete — Proof of Improvement Generated",
+    expired: "Trial Expired",
+    inProgress: "Trial In Progress",
+    pending: "Assigned — Not Started",
+  },
+  coach: {
+    panelTitle: "Coach View",
+    overrideLabel: "Override Analysis",
+    reviewQueueLabel: "Needs Review",
+    certifiedLabel: "Coach Certified",
+    noAthletesYet: "No athletes yet. Invite your first athlete to get started.",
+    noReviewItems: "Queue is clear. All reps reviewed.",
+  },
+  athlete: {
+    panelTitle: "Your Session",
+    improvedLabel: "Improved",
+    streakLabel: "Session Streak",
+    noSessionYet: "No reps yet. Upload your first clip to get started.",
+    processingMessage: "Analyzing your rep…",
+    /** In-app capture is upload-first in beta; demo mode still offers a simulated rep. */
+    captureCta: "Upload clip",
+  },
+  confidence: {
+    lowBanner:
+      "This rep was analyzed with low confidence. Your coach will review it.",
+    mediumBanner: "This analysis is still being refined.",
+  },
+  emptyStates: {
+    noTrials: "No active trials. Your coach will assign one.",
+    noProgress: "No data yet. Complete reps to see your progress.",
+    noInsights: "Insights build up as your athletes log reps.",
+    processingFailed: "Analysis failed. Your coach has been notified.",
+  },
+  auth: {
+    loginTitle: "Sign in to Vanta",
+    loginSubtitle: "Coaches and athletes sign in here.",
+    signupTitle: "Create your account",
+    signupSubtitle: "Join a team or start as a coach.",
+    inviteTitle: "You're invited",
+    inviteSubtitle: "Create your athlete account to get started.",
+  },
+} as const;
+
+export type BrandColor = keyof typeof BRAND_COLORS;
+export type CopyKey = keyof typeof COPY;

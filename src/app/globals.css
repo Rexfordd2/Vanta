@@ -1,0 +1,114 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* Spacing and shape */
+    --radius: 0.25rem;    /* Sharp by default — weapon feel */
+    --radius-lg: 0.375rem;
+
+    /* Typography */
+    --font-sans: "Inter", "SF Pro Display", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", monospace;
+  }
+
+  * {
+    border-color: theme("colors.vanta.steel");
+    box-sizing: border-box;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-vanta-black text-vanta-white;
+    font-family: var(--font-sans);
+  }
+
+  /* Headings use slightly tighter tracking */
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-semibold tracking-tight;
+  }
+
+  /* Scrollbar — dark, minimal */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: theme("colors.vanta.black");
+  }
+  ::-webkit-scrollbar-thumb {
+    background: theme("colors.vanta.steel");
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: theme("colors.vanta.iron");
+  }
+
+  /* Focus ring — controlled, not browser-default */
+  :focus-visible {
+    outline: 1.5px solid theme("colors.signal.blue");
+    outline-offset: 2px;
+    border-radius: var(--radius);
+  }
+
+  /* Input base — visible :focus-visible ring (outline-none alone hid keyboard focus) */
+  input, textarea, select {
+    @apply bg-vanta-obsidian border border-vanta-steel text-vanta-white;
+    @apply placeholder:text-vanta-smoke rounded-sm;
+    @apply focus:border-vanta-ash focus:outline-none focus-visible:outline-none;
+    @apply focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black;
+    @apply transition-[color,box-shadow,border-color];
+    font-family: var(--font-sans);
+  }
+}
+
+@layer components {
+  /* Monospace data display */
+  .mono {
+    font-family: var(--font-mono);
+  }
+
+  /* Label utility — small, uppercase, mono, muted.
+     text-vanta-ash (#A3A3A3) gives 7.8:1 on vanta-black — passes WCAG AA for small text. */
+  .label {
+    @apply text-vanta-ash text-xs font-mono uppercase tracking-widest;
+  }
+
+  /* Section divider */
+  .divider {
+    @apply border-t border-vanta-steel;
+  }
+
+  /* Vanta-grade glass surface (subtle) */
+  .surface {
+    @apply bg-vanta-obsidian border border-vanta-steel;
+  }
+
+  /* Interactive surface with hover */
+  .surface-interactive {
+    @apply bg-vanta-obsidian border border-vanta-steel;
+    @apply hover:border-vanta-iron hover:bg-vanta-charcoal transition-colors cursor-pointer;
+  }
+}
+
+@layer utilities {
+  /* Tight text rendering for scores and data */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Full-bleed on mobile, contained on desktop */
+  .container-app {
+    @apply w-full max-w-screen-lg mx-auto px-4 sm:px-6 lg:px-8;
+  }
+
+  /* Athlete-mode max width (portrait phone) */
+  .container-athlete {
+    @apply w-full max-w-[430px] mx-auto;
+  }
+}

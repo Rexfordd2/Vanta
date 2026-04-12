@@ -1,0 +1,1327 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { AlertTriangle, Play, Target, TrendingUp } from "lucide-react";
+import { CoachTopBar } from "@/components/nav/coach-nav";
+import { useCoachWorkspace } from "@/components/coach/coach-workspace-provider";
+import { Button, linkButtonClasses } from "@/components/ui/button";
+import { Badge, ConfidenceBadge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { MetricCell, MetricGrid, MetricRow } from "@/components/ui/metric-row";
+import { ScoreChip } from "@/components/ui/score-chip";
+import { COPY } from "@/config/brand";
+import {
+  getEffectiveRepView,
+  getFaultOptions,
+  getMovementLabel,
+  getMovementTarget,
+  type CoachReviewState,
+} from "@/lib/coach-workspace";
+import { getCuesForFault } from "@/modules/cues/library";
+import { getRepVideoUrlAction } from "@/app/coach/actions";
+import type { CoachRepRecord } from "@/lib/coach-workspace";
+
+/**
+ * VideoThumb — loads a signed URL for a clip rep and renders either a video
+ * element (autoplay muted loop for preview) or a static Play placeholder when
+ * no video is stored for the rep.
+ */
+function VideoThumb({ rep }: { rep: CoachRepRecord }) {
+  const [url, setUrl] = useState<string | null | "loading">("loading");
+
+  useEffect(() => {
+    if (!rep.videoPath) { setUrl(null); return; }
+    let cancelled = false;
+    getRepVideoUrlAction(rep.repId)
+      .then((u) => { if (!cancelled) setUrl(u); })
+      .catch(() => { if (!cancelled) setUrl(null); });
+    return () => { cancelled = true; };
+  }, [rep.repId, rep.videoPath]);
+
+  if (url === "loading") {
+    return (
+      <div className="aspect-video bg-vanta-black flex items-center justify-center">
+        <div className="h-5 w-5 rounded-full border-2 border-vanta-ash border-t-transparent animate-spin" />
+      </div>
+    );
+  }
+
+  if (url) {
+    const playVideo = (e: React.SyntheticEvent<HTMLVideoElement>) =>
+      (e.currentTarget as HTMLVideoElement).play();
+    const resetVideo = (e: React.SyntheticEvent<HTMLVideoElement>) => {
+      (e.currentTarget as HTMLVideoElement).pause();
+      (e.currentTarget as HTMLVideoElement).currentTime = 0;
+    };
+    return (
+      <video
+        src={url}
+        muted
+        playsInline
+        loop
+        preload="metadata"
+        tabIndex={0}
+        aria-label={`${rep.clipLabel ?? "Rep"} video preview — focus or hover to play`}
+        className="w-full aspect-video object-cover bg-vanta-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+        onMouseEnter={playVideo}
+        onMouseLeave={resetVideo}
+        onFocus={playVideo}
+        onBlur={resetVideo}
+      />
+    );
+  }
+
+  return (
+    <div className="aspect-video bg-vanta-black flex items-center justify-center">
+      <div className="flex items-center gap-2 text-vanta-ash">
+        <Play className="w-4 h-4" />
+        <span className="text-xs font-mono uppercase tracking-widest">
+          {rep.clipLabel}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+function average(values: number[]) {
+  return values.length
+    ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    : 0;
+}
+
+function getReviewBadgeVariant(status: CoachReviewState) {
+  if (status === "pending") {
+    return "low-confidence" as const;
+  }
+  if (status === "overridden") {
+    return "coach" as const;
+  }
+  return "success" as const;
+}
+
+function getReviewBadgeLabel(status: CoachReviewState) {
+  if (status === "pending") {
+    return "Awaiting review";
+  }
+  if (status === "overridden") {
+    return "Overridden";
+  }
+  return "Approved";
+}
+
+function getScoreTone(score: number | null) {
+  if (score === null) {
+    return "bg-vanta-charcoal text-vanta-smoke border-vanta-steel";
+  }
+  if (score >= 75) {
+    return "bg-signal-blue/10 text-signal-blue border-signal-blue/30";
+  }
+  if (score >= 55) {
+    return "bg-signal-amber/10 text-signal-amber border-signal-amber/30";
+  }
+  return "bg-signal-red/10 text-signal-red border-signal-red/30";
+}
+
+function LoadingScreen({ title }: { title: string }) {
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar title={title} subtitle="Loading coach workspace" />
+      <Card flush>
+        <div
+          className="p-5 flex flex-col gap-3"
+          role="status"
+          aria-live="polite"
+          aria-busy="true"
+        >
+          <Badge variant="coach">Coach view</Badge>
+          <p className="text-vanta-white text-lg font-medium">Pulling the latest rep context.</p>
+          <div className="h-2 rounded-sm bg-vanta-steel overflow-hidden" aria-hidden="true">
+            <div className="h-full w-1/2 bg-signal-blue animate-pulse" />
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function ScoreTrend({ data }: { data: Array<{ label: string; score: number }> }) {
+  if (data.length === 0) {
+    return (
+      <EmptyState
+        title="No trend yet."
+        description="A few scored reps will turn this into a clear improvement line."
+        compact
+      />
+    );
+  }
+
+  return (
+    <div className="h-56">
+      <ResponsiveContainer width="100%" height="100%">
+        <LineChart data={data}>
+          <CartesianGrid stroke="#1C1C1C" vertical={false} />
+          <XAxis dataKey="label" tick={{ fill: "#6B6B6B", fontSize: 12 }} axisLine={false} tickLine={false} />
+          <YAxis
+            domain={[0, 100]}
+            tick={{ fill: "#6B6B6B", fontSize: 12 }}
+            axisLine={false}
+            tickLine={false}
+          />
+          <Tooltip
+            contentStyle={{
+              background: "#111111",
+              border: "1px solid #2A2A2A",
+              color: "#F5F5F5",
+            }}
+          />
+          <Line
+            type="monotone"
+            dataKey="score"
+            stroke="#457B9D"
+            strokeWidth={2}
+            dot={{ r: 4, fill: "#457B9D" }}
+          />
+        </LineChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+function ReviewList() {
+  const { dashboard, state } = useCoachWorkspace();
+
+  if (!dashboard || !state || dashboard.recentUploadsAwaitingReview.length === 0) {
+    return (
+      <EmptyState
+        title={COPY.coach.noReviewItems}
+        description="New low-confidence uploads will land here for quick coach review."
+        compact
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {dashboard.recentUploadsAwaitingReview.map((item) => {
+        const athleteName =
+          state.athletes.find((athlete) => athlete.id === item.rep.athleteId)?.name ?? "Athlete";
+        return (
+          <Link
+            key={item.rep.repId}
+            href={`/coach/review/${item.rep.repId}`}
+            aria-label={`Review ${athleteName} — ${getMovementLabel(item.rep.movementId)}, score ${item.score ?? "pending"}`}
+          >
+            <Card flush interactive accent="amber">
+              <div className="p-4 flex items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <p className="text-vanta-white text-sm font-medium">
+                      {athleteName}
+                    </p>
+                    <Badge variant="low-confidence">
+                      {item.rep.result.confidenceScore} confidence
+                    </Badge>
+                  </div>
+                  <p className="text-vanta-smoke text-xs">
+                    {getMovementLabel(item.rep.movementId)} · {item.fault?.name ?? "No fault tagged"} · {formatDateTime(item.rep.createdAt)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <ScoreChip score={item.score} size="sm" />
+                  <span className="text-signal-blue text-xs font-mono uppercase tracking-widest" aria-hidden="true">
+                    Review →
+                  </span>
+                </div>
+              </div>
+            </Card>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function CoachDashboardScreen() {
+  const { state, ready, dashboard } = useCoachWorkspace();
+
+  if (!ready || !state || !dashboard) {
+    return <LoadingScreen title="Dashboard" />;
+  }
+
+  return (
+    <div className="p-6 lg:p-10 md:pl-6">
+      <CoachTopBar
+        title="Coach Dashboard"
+        subtitle={`${state.teamName} · review queue, fastest improvers, and team fault patterns`}
+        actions={
+          <Link
+            href="/coach/review"
+            className={linkButtonClasses({ variant: "coach", size: "sm" })}
+          >
+            Open Review Queue
+          </Link>
+        }
+      />
+
+      <MetricGrid className="mb-8 lg:grid-cols-5">
+        <MetricCell label="Athletes" value={dashboard.rosterSize} />
+        <MetricCell label="Awaiting review" value={dashboard.pendingReviewCount} />
+        <MetricCell label="Athletes needing review" value={dashboard.athletesNeedingReview} />
+        <MetricCell label="Mission completion" value={`${dashboard.missionCompletionRate}%`} />
+        <MetricCell
+          label="Team avg score"
+          value={average(state.reps.map((rep) => getEffectiveRepView(state, rep).score))}
+        />
+      </MetricGrid>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 flex flex-col gap-6">
+          <Card flush accent="blue">
+            <div className="p-4 flex items-start justify-between gap-4">
+              <div>
+                <Badge variant="coach" className="mb-2">
+                  Coach leverage
+                </Badge>
+                <p className="text-vanta-white text-xl font-semibold">
+                  {dashboard.pendingReviewCount} uploads need a coach decision, while {dashboard.fastestImprovers[0]?.athlete.name ?? "the roster"} is already trending up.
+                </p>
+                <p className="text-vanta-smoke text-sm mt-2">
+                  The product surfaces who needs eyes now, who is improving fastest, and where the team keeps leaking reps.
+                </p>
+              </div>
+              <TrendingUp className="w-6 h-6 text-signal-blue shrink-0" />
+            </div>
+          </Card>
+
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <p className="label">Recent uploads awaiting review</p>
+              <Link href="/coach/review" className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                All →
+              </Link>
+            </div>
+            <ReviewList />
+          </div>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Most common faults across athletes</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.commonFaults.map((fault) => (
+                  <div key={fault.name} className="flex items-center gap-3">
+                    <div className="w-40 text-vanta-ash text-sm">{fault.name}</div>
+                    <div className="flex-1 h-2 rounded-full bg-vanta-steel overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-signal-red"
+                        style={{ width: `${Math.min(100, fault.count * 18)}%` }}
+                      />
+                    </div>
+                    <span className="text-vanta-white text-sm font-mono w-6 text-right">
+                      {fault.count}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Fastest improvers</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.fastestImprovers.map((item) => (
+                  <Link key={item.athlete.id} href={`/coach/athletes/${item.athlete.id}`}>
+                    <div className="flex items-center justify-between gap-3 border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                      <div>
+                        <p className="text-vanta-white text-sm font-medium">{item.athlete.name}</p>
+                        <p className="text-vanta-smoke text-xs">
+                          {item.recurringFault ?? "No recurring fault"} · {item.activeMission?.targetScore ?? getMovementTarget(item.athlete.primaryMovementId)} target
+                        </p>
+                      </div>
+                      <Badge variant="success">
+                        +{item.deltaFromBaseline}
+                      </Badge>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Athletes with low consistency</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.lowConsistencyAthletes.map((item) => (
+                  <div key={item.athlete.id} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-vanta-white text-sm font-medium">{item.athlete.name}</p>
+                        <p className="text-vanta-smoke text-xs">
+                          {item.latestRep?.cue?.athleteCue ?? "Needs a cleaner repeat pattern"}
+                        </p>
+                      </div>
+                      <span className="text-signal-amber text-sm font-mono">
+                        {item.consistencyIndex}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Mission completion summary</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.missionSummary.map((item) => (
+                  <MetricRow key={item.label} label={item.label} value={item.value} />
+                ))}
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CoachAthletesScreen() {
+  const { ready, athleteSummaries, dashboard } = useCoachWorkspace();
+
+  if (!ready || !dashboard) {
+    return <LoadingScreen title="Athletes" />;
+  }
+
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar
+        title="Athlete List"
+        subtitle="Who needs review, who is improving, and who needs a tighter mission"
+      />
+
+      <MetricGrid className="mb-8">
+        <MetricCell label="Roster" value={athleteSummaries.length} />
+        <MetricCell label="Pending reviews" value={dashboard.pendingReviewCount} />
+        <MetricCell
+          label="Avg athlete score"
+          value={average(athleteSummaries.map((item) => item.averageScore ?? 0))}
+        />
+        <MetricCell label="On-track missions" value={athleteSummaries.filter((item) => (item.activeMission?.completionRate ?? 0) >= 60).length} />
+      </MetricGrid>
+
+      <div className="flex flex-col gap-4">
+        {athleteSummaries.map((item) => (
+          <Link key={item.athlete.id} href={`/coach/athletes/${item.athlete.id}`}>
+            <Card flush interactive accent={item.reviewCount > 0 ? "amber" : "blue"}>
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-5 gap-4 items-center">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <p className="text-vanta-white text-base font-medium">{item.athlete.name}</p>
+                    {item.reviewCount > 0 && (
+                      <Badge variant="low-confidence">{item.reviewCount} needs review</Badge>
+                    )}
+                  </div>
+                  <p className="text-vanta-smoke text-xs">
+                    {item.athlete.position} · Class {item.athlete.classYear} · {item.athlete.sport}
+                  </p>
+                </div>
+                <MetricCell label="Last rep" value={item.latestRep?.score ?? "—"} />
+                <MetricCell label="Best" value={item.bestScore ?? "—"} />
+                <MetricCell label="Trend" value={`${item.deltaFromBaseline >= 0 ? "+" : ""}${item.deltaFromBaseline}`} />
+                <div>
+                  <p className="text-vanta-ash text-sm">{item.recurringFault ?? "No recurring fault"}</p>
+                  <p className="text-vanta-smoke text-xs mt-1">
+                    Mission {item.activeMission?.targetScore ?? getMovementTarget(item.athlete.primaryMovementId)}+ · Consistency {item.consistencyIndex}
+                  </p>
+                </div>
+              </div>
+            </Card>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
+  const { ready, getAthleteDetail, updateMission, assignMission, saveAthleteNote } =
+    useCoachWorkspace();
+  const detail = getAthleteDetail(athleteId);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    setNote(detail?.latestNote ?? "");
+  }, [detail?.latestNote]);
+
+  if (!ready) {
+    return <LoadingScreen title="Athlete Detail" />;
+  }
+
+  if (!detail) {
+    return (
+      <div className="p-6 lg:p-10">
+        <EmptyState title="Athlete not found." action={{ label: "Back to roster", href: "/coach/athletes" }} />
+      </div>
+    );
+  }
+
+  const pendingRep = detail.reps.find((rep) => rep.status === "pending");
+  const activeMission = detail.activeMission;
+
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar
+        title="Athlete Detail"
+        subtitle={`${detail.athlete.name} · ${detail.athlete.position} · ${detail.athlete.team}`}
+        actions={
+          <div className="flex gap-2">
+            {pendingRep && (
+              <Link
+                href={`/coach/review/${pendingRep.rep.repId}`}
+                className={linkButtonClasses({ variant: "coach", size: "sm" })}
+              >
+                Review latest
+              </Link>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => assignMission(detail.athlete.id)}
+            >
+              Assign fresh mission
+            </Button>
+          </div>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 flex flex-col gap-6">
+          <Card flush accent="blue">
+            <div className="p-4 flex items-start justify-between gap-4">
+              <div>
+                <Badge variant="coach" className="mb-2">
+                  Improvement story
+                </Badge>
+                <p className="text-vanta-white text-xl font-semibold">{detail.athlete.headline}</p>
+                <p className="text-vanta-smoke text-sm mt-2">
+                  Baseline to latest: {detail.summary.deltaFromBaseline >= 0 ? "+" : ""}
+                  {detail.summary.deltaFromBaseline} points. Recurring issue: {detail.recurringFault ?? "No clear recurring issue"}.
+                </p>
+              </div>
+              {detail.summary.latestRep && (
+                <ScoreChip score={detail.summary.latestRep.score} size="lg" showBand />
+              )}
+            </div>
+          </Card>
+
+          <MetricGrid>
+            <MetricCell label="Recent reps" value={detail.reps.length} />
+            <MetricCell label="Average score" value={detail.summary.averageScore ?? "—"} />
+            <MetricCell label="Best score" value={detail.summary.bestScore ?? "—"} />
+            <MetricCell label="Consistency" value={detail.summary.consistencyIndex} />
+          </MetricGrid>
+
+          <Card flush>
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <p className="label">Trend line</p>
+                  <p className="text-vanta-smoke text-xs mt-1">
+                    {getMovementLabel(detail.athlete.primaryMovementId)} progression
+                  </p>
+                </div>
+                <Badge variant="info">{detail.movementTrend.length} scored reps</Badge>
+              </div>
+              <ScoreTrend data={detail.movementTrend.map((item) => ({ label: item.label, score: item.score }))} />
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Recent reps and scores</p>
+              <div className="flex flex-col gap-3">
+                {detail.reps.map((rep) => (
+                  <div key={rep.rep.repId} className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.6fr_0.8fr_1fr_auto] gap-3 border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                    <div>
+                      <p className="text-vanta-white text-sm font-medium">
+                        {getMovementLabel(rep.rep.movementId)}
+                      </p>
+                      <p className="text-vanta-smoke text-xs">{formatDateTime(rep.rep.createdAt)}</p>
+                    </div>
+                    <div className="flex items-center">
+                      <ScoreChip score={rep.score} size="sm" />
+                    </div>
+                    <Badge variant={getReviewBadgeVariant(rep.status)}>
+                      {getReviewBadgeLabel(rep.status)}
+                    </Badge>
+                    <div>
+                      <p className="text-vanta-ash text-sm">{rep.fault?.name ?? "No major fault"}</p>
+                      <p className="text-vanta-smoke text-xs mt-1">
+                        {rep.cue?.athleteCue ?? "Repeat the clean rep"}
+                      </p>
+                    </div>
+                    <Link href={`/coach/review/${rep.rep.repId}`}>
+                      <span className="text-signal-blue text-xs font-mono uppercase tracking-widest">
+                        Review →
+                      </span>
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </Card>
+        </div>
+
+        <div className="flex flex-col gap-6">
+          <Card flush accent="blue">
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-4">
+                <p className="label">Active mission</p>
+                <Target className="w-4 h-4 text-signal-blue" />
+              </div>
+              {activeMission ? (
+                <>
+                  <p className="text-vanta-white text-lg font-semibold">{activeMission.title}</p>
+                  <p className="text-vanta-smoke text-sm mt-1">{activeMission.description}</p>
+                  <MetricRow label="Target score" value={`${activeMission.targetScore}+`} />
+                  <MetricRow label="Completion" value={`${activeMission.completionRate}%`} />
+                  <div className="flex gap-2 mt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        updateMission(detail.athlete.id, {
+                          targetScore: activeMission.targetScore - 3,
+                        })
+                      }
+                    >
+                      -3
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        updateMission(detail.athlete.id, {
+                          targetScore: activeMission.targetScore + 3,
+                        })
+                      }
+                    >
+                      +3
+                    </Button>
+                    <select
+                      value={activeMission.status}
+                      onChange={(event) =>
+                        updateMission(detail.athlete.id, {
+                          status: event.target.value as "assigned" | "in_progress" | "completed",
+                        })
+                      }
+                      className="flex-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                    >
+                      <option value="assigned">Assigned</option>
+                      <option value="in_progress">In progress</option>
+                      <option value="completed">Completed</option>
+                    </select>
+                  </div>
+                </>
+              ) : (
+                <EmptyState
+                  title="No mission assigned."
+                  description="Create a fresh mission from the latest rep."
+                  compact
+                />
+              )}
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Coach notes</p>
+              <textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="What is working, what still leaks, and what cue keeps landing?"
+                className="w-full min-h-[140px] bg-transparent border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm resize-none placeholder:text-vanta-iron"
+              />
+              <Button
+                variant="coach"
+                size="sm"
+                className="mt-3"
+                onClick={() => saveAthleteNote(detail.athlete.id, note)}
+              >
+                Save note
+              </Button>
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Latest clips</p>
+              <div className="flex flex-col gap-3">
+                {detail.latestClips.map((clip) => (
+                  <Link key={clip.rep.repId} href={`/coach/review/${clip.rep.repId}`}>
+                    <div className="border border-vanta-steel rounded-sm overflow-hidden hover:border-signal-blue/40 transition-colors">
+                      <VideoThumb rep={clip.rep} />
+                      <div className="px-3 py-2 flex items-center justify-between">
+                        <span className="text-vanta-smoke text-xs">{formatDate(clip.rep.createdAt)}</span>
+                        <ScoreChip score={clip.score} size="xs" />
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CoachReviewQueueScreen() {
+  const { ready, state, reviewQueue } = useCoachWorkspace();
+
+  if (!ready || !state) {
+    return <LoadingScreen title="Review Queue" />;
+  }
+
+  const reviewedCount = Object.values(state.reviews).filter(
+    (review) => review.status === "overridden"
+  ).length;
+  const averageConfidence = average(reviewQueue.map((item) => item.rep.result.confidenceScore));
+
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar
+        title={COPY.coach.reviewQueueLabel}
+        subtitle="Reps that need a coach sign-off before the athlete sees the final read"
+      />
+
+      <MetricGrid className="mb-8">
+        <MetricCell label="Queue" value={reviewQueue.length} />
+        <MetricCell label="Athletes blocked" value={new Set(reviewQueue.map((item) => item.rep.athleteId)).size} />
+        <MetricCell label="Avg app confidence" value={averageConfidence || "—"} />
+        <MetricCell label="Overrides saved" value={reviewedCount} />
+      </MetricGrid>
+
+      {reviewQueue.length === 0 ? (
+        <EmptyState
+          title={COPY.coach.noReviewItems}
+          description="All low-confidence reps have a coach decision."
+        />
+      ) : (
+        <div className="flex flex-col gap-4">
+          {reviewQueue.map((item) => (
+            <Link key={item.rep.repId} href={`/coach/review/${item.rep.repId}`}>
+              <Card flush interactive accent="amber">
+                <div className="p-4 grid grid-cols-1 lg:grid-cols-[1fr_0.8fr_0.8fr_1fr_auto] gap-4 items-center">
+                  <div>
+                    <p className="text-vanta-white text-sm font-medium">
+                      {state.athletes.find((athlete) => athlete.id === item.rep.athleteId)?.name}
+                    </p>
+                    <p className="text-vanta-smoke text-xs">{formatDateTime(item.rep.createdAt)}</p>
+                  </div>
+                  <div>
+                    <p className="text-vanta-ash text-sm">{getMovementLabel(item.rep.movementId)}</p>
+                    <p className="text-vanta-smoke text-xs">{item.rep.source === "live-upload" ? "Live upload" : "Demo upload"}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <ScoreChip score={item.rep.result.totalScore} size="sm" />
+                    <ConfidenceBadge confidence={item.rep.result.confidenceRating.level} />
+                  </div>
+                  <div>
+                    <p className="text-vanta-ash text-sm">{item.fault?.name ?? "No fault tagged"}</p>
+                    <p className="text-vanta-smoke text-xs mt-1">
+                      {item.cue?.athleteCue ?? "Coach needs to set a cue"}
+                    </p>
+                  </div>
+                  <span className="text-signal-blue text-xs font-mono uppercase tracking-widest">
+                    Review →
+                  </span>
+                </div>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function CoachReviewRepScreen({ repId }: { repId: string }) {
+  const { ready, state, approveReview, overrideReview, updateMission } = useCoachWorkspace();
+  const rep = state?.reps.find((item) => item.repId === repId) ?? null;
+  const athlete = rep ? state?.athletes.find((item) => item.id === rep.athleteId) ?? null : null;
+  const effective = rep && state ? getEffectiveRepView(state, rep) : null;
+  const activeMission = athlete
+    ? state?.missions.find((mission) => mission.athleteId === athlete.id && mission.status !== "completed") ?? null
+    : null;
+
+  const faultOptions = rep ? getFaultOptions(rep.movementId) : [];
+  const defaultFaultId = faultOptions[0]?.id ?? "";
+  const [score, setScore] = useState(0);
+  const [faultId, setFaultId] = useState("");
+  const [cueId, setCueId] = useState("");
+  const [note, setNote] = useState("");
+  const [message, setMessage] = useState("");
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const reviewComplete = effective ? effective.status !== "pending" : false;
+
+  // Video signed URL — loaded once on mount when a videoPath is present
+  const [videoUrl, setVideoUrl] = useState<string | null | "loading">("loading");
+
+  useEffect(() => {
+    if (!rep?.videoPath) {
+      setVideoUrl(null);
+      return;
+    }
+    let cancelled = false;
+    getRepVideoUrlAction(repId).then((url) => {
+      if (!cancelled) setVideoUrl(url);
+    }).catch(() => {
+      if (!cancelled) setVideoUrl(null);
+    });
+    return () => { cancelled = true; };
+  }, [repId, rep?.videoPath]);
+
+  useEffect(() => {
+    setScore(effective?.score ?? 0);
+    setFaultId(effective?.fault?.faultId ?? defaultFaultId);
+    setCueId(effective?.cue?.cueId ?? "");
+    setNote(effective?.review?.note ?? "");
+  }, [defaultFaultId, repId, effective?.score, effective?.fault?.faultId, effective?.cue?.cueId, effective?.review?.note]);
+
+  const cueOptions = useMemo(() => {
+    return rep && faultId ? getCuesForFault(rep.movementId, faultId) : [];
+  }, [faultId, rep]);
+
+  useEffect(() => {
+    if (cueOptions.length === 0) {
+      return;
+    }
+    if (!cueOptions.some((cue) => cue.id === cueId)) {
+      setCueId(cueOptions[0].id);
+    }
+  }, [cueId, cueOptions]);
+
+  if (!ready || !state) {
+    return <LoadingScreen title="Rep Review" />;
+  }
+
+  if (!rep || !athlete || !effective) {
+    return (
+      <div className="p-6 lg:p-10">
+        <EmptyState title="Rep not found." action={{ label: "Back to queue", href: "/coach/review" }} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar
+        title="Rep Review"
+        subtitle={`${athlete.name} · ${getMovementLabel(rep.movementId)}`}
+        actions={
+          <Link
+            href="/coach/review"
+            className={linkButtonClasses({ variant: "ghost", size: "sm" })}
+          >
+            Back
+          </Link>
+        }
+      />
+
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-3 flex flex-col gap-5">
+          <Card flush>
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-3">
+                <p className="label">Rep video</p>
+                <div className="flex items-center gap-2">
+                  <Badge variant={rep.source === "live-upload" ? "info" : "demo"}>
+                    {rep.source === "live-upload"
+                      ? "Athlete capture"
+                      : "Demo upload"}
+                  </Badge>
+                  <Badge variant={getReviewBadgeVariant(effective.status)}>
+                    {getReviewBadgeLabel(effective.status)}
+                  </Badge>
+                </div>
+              </div>
+              {videoUrl === "loading" ? (
+                <div
+                  className="aspect-video bg-vanta-black border border-vanta-steel rounded-sm flex items-center justify-center"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy="true"
+                  aria-label="Loading video"
+                >
+                  <div
+                    className="h-6 w-6 rounded-full border-2 border-vanta-ash border-t-transparent animate-spin"
+                    aria-hidden="true"
+                  />
+                </div>
+              ) : videoUrl ? (
+                <video
+                  src={videoUrl}
+                  controls
+                  playsInline
+                  className="w-full rounded-sm border border-vanta-steel bg-vanta-black"
+                  style={{ aspectRatio: "16/9" }}
+                  title={`Rep video: ${rep.clipLabel}`}
+                >
+                  Your browser does not support video playback.
+                </video>
+              ) : (
+                <div className="aspect-video bg-vanta-black border border-vanta-steel rounded-sm flex flex-col items-center justify-center gap-3">
+                  <div className="w-12 h-12 rounded-full border border-vanta-steel flex items-center justify-center">
+                    <Play className="w-5 h-5 text-vanta-ash" />
+                  </div>
+                  <p className="text-vanta-white text-sm font-medium">{rep.clipLabel}</p>
+                  <p className="text-vanta-smoke text-xs">
+                    {formatDateTime(rep.createdAt)} · angle {rep.cameraAngle.replace("_", " ")}
+                  </p>
+                  <p className="text-vanta-smoke text-xs">
+                    No video file uploaded for this rep.
+                  </p>
+                </div>
+              )}
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-4 mb-4">
+                <div>
+                  <p className="label mb-2">App read</p>
+                  <ConfidenceBadge confidence={rep.result.confidenceRating.level} />
+                  <p className="text-vanta-smoke text-xs mt-2">
+                    Confidence score {rep.result.confidenceScore}
+                  </p>
+                </div>
+                <ScoreChip score={rep.result.totalScore} size="lg" showBand />
+              </div>
+              <MetricRow label="Detected fault" value={rep.result.primaryFault?.name ?? "No primary fault"} accent />
+              <MetricRow label="Selected cue" value={rep.result.primaryCue?.athleteCue ?? "Coach should set one"} />
+              <MetricRow label="Next action" value={rep.result.nextAction} />
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Detected faults</p>
+              {rep.result.detectedFaults.length > 0 ? (
+                rep.result.detectedFaults.map((fault) => (
+                  <MetricRow
+                    key={fault.faultId}
+                    label={fault.name}
+                    value={fault.confidenceScore}
+                    sublabel={fault.observation}
+                  />
+                ))
+              ) : (
+                <EmptyState title="No faults tagged." compact />
+              )}
+            </div>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-2 flex flex-col gap-5">
+          <Card flush accent="blue">
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-4">
+                <p className="label">{COPY.coach.overrideLabel}</p>
+                <Badge variant="coach">Coach only</Badge>
+              </div>
+
+              {submitError && (
+                <div
+                  className="mb-4 border border-signal-red/30 bg-signal-red/10 rounded-sm px-3 py-2"
+                  role="alert"
+                  aria-live="assertive"
+                >
+                  <p className="text-signal-red text-xs">{submitError}</p>
+                </div>
+              )}
+
+              {message && (
+                <div
+                  className="mb-4 border border-signal-green/30 bg-signal-green/10 rounded-sm px-3 py-2"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <p className="text-signal-green text-xs">{message}</p>
+                </div>
+              )}
+
+              {reviewComplete && effective?.review && (
+                <div className="mb-4 border border-vanta-steel/80 bg-vanta-charcoal/40 rounded-sm px-3 py-2">
+                  <p className="text-vanta-ash text-xs">
+                    Review on file · saved {formatDateTime(effective.review.reviewedAt)}
+                    {effective.review.status === "approved"
+                      ? " · approved as scored"
+                      : " · coach override applied"}
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-4">
+                <div>
+                  <label htmlFor="coach-review-score" className="label">
+                    Coach score
+                  </label>
+                  <input
+                    id="coach-review-score"
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={score}
+                    disabled={reviewComplete || isPending}
+                    onChange={(event) => setScore(Number(event.target.value))}
+                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="coach-review-fault" className="label">
+                    Coach fault
+                  </label>
+                  <select
+                    id="coach-review-fault"
+                    value={faultId}
+                    disabled={reviewComplete || isPending}
+                    onChange={(event) => setFaultId(event.target.value)}
+                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                  >
+                    {faultOptions.map((fault) => (
+                      <option key={fault.id} value={fault.id}>
+                        {fault.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="coach-review-cue" className="label">
+                    Coach cue
+                  </label>
+                  <select
+                    id="coach-review-cue"
+                    value={cueId}
+                    disabled={reviewComplete || isPending}
+                    onChange={(event) => setCueId(event.target.value)}
+                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                  >
+                    {cueOptions.map((cue) => (
+                      <option key={cue.id} value={cue.id}>
+                        {cue.athleteCue}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="coach-review-note" className="label">
+                    Coach note
+                  </label>
+                  <textarea
+                    id="coach-review-note"
+                    rows={4}
+                    value={note}
+                    disabled={reviewComplete || isPending}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder="Why this read stays, what changed, and what the athlete should feel next."
+                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm resize-none placeholder:text-vanta-iron disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                  />
+                </div>
+
+                <Button
+                  type="button"
+                  variant="primary"
+                  fullWidth
+                  disabled={reviewComplete || isPending}
+                  aria-busy={isPending}
+                  onClick={() => {
+                    setSubmitError(null);
+                    setMessage("");
+                    startTransition(() => {
+                      void (async () => {
+                        try {
+                          await approveReview(rep.repId, note);
+                          setMessage("Approved as-is and published to the athlete.");
+                        } catch (e) {
+                          setMessage("");
+                          setSubmitError(
+                            e instanceof Error ? e.message : "Could not save review."
+                          );
+                        }
+                      })();
+                    });
+                  }}
+                >
+                  {isPending ? "Saving…" : "Approve as-is"}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="coach"
+                  fullWidth
+                  disabled={reviewComplete || isPending}
+                  aria-busy={isPending}
+                  onClick={() => {
+                    setSubmitError(null);
+                    setMessage("");
+                    startTransition(() => {
+                      void (async () => {
+                        try {
+                          await overrideReview(rep.repId, {
+                            correctedScore: score,
+                            correctedFaultId: faultId || undefined,
+                            correctedCueId: cueId || undefined,
+                            note,
+                          });
+                          setMessage("Override saved and published.");
+                        } catch (e) {
+                          setMessage("");
+                          setSubmitError(
+                            e instanceof Error ? e.message : "Could not save review."
+                          );
+                        }
+                      })();
+                    });
+                  }}
+                >
+                  {isPending ? "Saving…" : "Save override"}
+                </Button>
+              </div>
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Coach-approved output</p>
+              <MetricRow label="Score" value={effective.score} />
+              <MetricRow label="Fault" value={effective.fault?.name ?? "No major fault"} />
+              <MetricRow label="Cue" value={effective.cue?.athleteCue ?? "No cue selected"} />
+              {effective.review?.note && (
+                <MetricRow label="Note" value={effective.review.note} />
+              )}
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Mission in play</p>
+              {activeMission ? (
+                <>
+                  <p className="text-vanta-white text-sm font-medium">{activeMission.title}</p>
+                  <p className="text-vanta-smoke text-xs mt-1">{activeMission.description}</p>
+                  <div className="flex gap-2 mt-4">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        updateMission(athlete.id, {
+                          targetScore: activeMission.targetScore - 2,
+                        })
+                      }
+                    >
+                      -2
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        updateMission(athlete.id, {
+                          targetScore: activeMission.targetScore + 2,
+                        })
+                      }
+                    >
+                      +2
+                    </Button>
+                    <span className="ml-auto text-vanta-white font-mono text-sm">
+                      {activeMission.targetScore}+
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <div className="flex items-start gap-2 text-vanta-smoke text-xs">
+                  <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                  <span>No mission is assigned yet for this athlete.</span>
+                </div>
+              )}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CoachInsightsScreen() {
+  const { ready, insights, dashboard } = useCoachWorkspace();
+
+  if (!ready || !insights || !dashboard) {
+    return <LoadingScreen title="Team Insights" />;
+  }
+
+  return (
+    <div className="p-6 lg:p-10">
+      <CoachTopBar
+        title="Team Insights"
+        subtitle="Average scores, fault patterns, and mission completion across your roster"
+      />
+
+      <MetricGrid className="mb-8">
+        <MetricCell label="Avg team score" value={insights.teamAverage} />
+        <MetricCell label="Mission completion" value={`${insights.missionCompletionRate}%`} />
+        <MetricCell label="Pending review" value={dashboard.pendingReviewCount} />
+        <MetricCell label="Top fault" value={insights.faultPatterns[0]?.name ?? "—"} />
+      </MetricGrid>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card flush>
+          <div className="p-4">
+            <p className="label mb-4">Average score by athlete and movement</p>
+            <div className="overflow-x-auto">
+              <table className="w-full border-separate border-spacing-2">
+                <thead>
+                  <tr>
+                    <th className="text-left text-vanta-smoke text-[10px] font-mono uppercase tracking-widest">
+                      Athlete
+                    </th>
+                    {insights.completionByMovement.map((movement) => (
+                      <th
+                        key={movement.movementId}
+                        className="text-left text-vanta-smoke text-[10px] font-mono uppercase tracking-widest"
+                      >
+                        {movement.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {insights.athleteMovementAverages.map((row) => (
+                    <tr key={row.athlete.id}>
+                      <td className="text-vanta-white text-sm pr-3 whitespace-nowrap">
+                        {row.athlete.name}
+                      </td>
+                      {insights.completionByMovement.map((movement) => (
+                        <td key={movement.movementId}>
+                          <div
+                            className={`px-2 py-2 rounded-sm border text-xs font-mono ${getScoreTone(
+                              row.values[movement.movementId]
+                            )}`}
+                          >
+                            {row.values[movement.movementId] ?? "—"}
+                          </div>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Card>
+
+        <Card flush>
+          <div className="p-4">
+            <p className="label mb-4">Common team fault patterns</p>
+            <div className="flex flex-col gap-4">
+              {insights.faultPatterns.map((fault) => (
+                <div key={fault.name}>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-vanta-white text-sm">{fault.name}</p>
+                    <span className="text-vanta-smoke text-xs font-mono">{fault.share}%</span>
+                  </div>
+                  <div className="h-2 bg-vanta-steel rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-signal-red rounded-full"
+                      style={{ width: `${fault.share}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <Card flush>
+          <div className="p-4">
+            <p className="label mb-4">Mission completion rate</p>
+            <div className="flex flex-col gap-4">
+              {insights.completionByMovement.map((movement) => (
+                <div key={movement.movementId}>
+                  <div className="flex items-center justify-between mb-1">
+                    <p className="text-vanta-ash text-sm">{movement.name}</p>
+                    <span className="text-vanta-white text-sm font-mono">{movement.rate}%</span>
+                  </div>
+                  <div className="h-2 bg-vanta-steel rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-signal-blue rounded-full"
+                      style={{ width: `${movement.rate}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </Card>
+
+        <Card flush>
+          <div className="p-4">
+            <p className="label mb-4">What this tells the coach</p>
+            <div className="flex flex-col gap-3 text-sm text-vanta-ash">
+              <div className="flex items-start gap-2">
+                <TrendingUp className="w-4 h-4 mt-0.5 text-signal-blue shrink-0" />
+                <span>The heatmap makes athlete-by-athlete score spread obvious without another heavy chart.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 mt-0.5 text-signal-amber shrink-0" />
+                <span>The fault stack reveals where the team keeps leaking the same movement pattern.</span>
+              </div>
+              <div className="flex items-start gap-2">
+                <Target className="w-4 h-4 mt-0.5 text-signal-blue shrink-0" />
+                <span>Mission completion rate shows whether correction is turning into repeatable behavior.</span>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

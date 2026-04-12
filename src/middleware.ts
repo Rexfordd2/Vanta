@@ -1,0 +1,146 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
+import type { UserRole } from "@/lib/supabase/database.types";
+import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
+
+/**
+ * Vanta route guard middleware.
+ *
+ * Two mutually exclusive paths:
+ *
+ * DEMO MODE  (NEXT_PUBLIC_DEMO_MODE=true)
+ *   All routes pass through without any auth check. Used for investor demos
+ *   and sales calls. The /demo showcase is also only reachable in this mode.
+ *   This path must never call Supabase to avoid leaking empty-key errors.
+ *
+ * PRODUCTION MODE  (NEXT_PUBLIC_DEMO_MODE=false, the default)
+ *   Every protected route is validated against a real Supabase session.
+ *   Role is read from user_metadata.role (written at sign-up / invite accept)
+ *   so no extra DB round-trip is needed inside the middleware hot path.
+ *
+ * Protected route rules:
+ *   /app/*       → authenticated + role === "athlete"
+ *   /coach/*     → authenticated + role === "coach"
+ *   /internal/*  → authenticated + sessionHasAdminRole (JWT user_metadata.role === "admin" only)
+ *   /demo        → demo mode only; redirects to / in production
+ *
+ * Unauthenticated users are redirected to /login?next=<intended-path> so the
+ * login page can send them to the right place after sign-in.
+ *
+ * Role-mismatched users (e.g. coach visiting /app) are redirected to their
+ * own home rather than login so they are not locked in a redirect loop.
+ */
+export async function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+
+  // ─── Demo mode: fully isolated bypass ───────────────────────────────────
+  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+
+  if (isDemoMode) {
+    return NextResponse.next();
+  }
+
+  // ─── Production: /demo is not available ─────────────────────────────────
+  if (pathname.startsWith("/demo")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
+  // ─── Create a mutable response so session cookies can be refreshed ───────
+  const response = NextResponse.next({
+    request: { headers: request.headers },
+  });
+
+  // getUser() performs a lightweight JWT validation — no DB round-trip.
+  // It also silently refreshes an expiring access token and writes the new
+  // token back via setAll().
+  const supabase = createSupabaseMiddlewareClient(request, response);
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  const role = getSessionRole(user);
+
+  // ─── Auth routes: redirect already-logged-in users to their home ─────────
+  const isAuthRoute =
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/forgot-password");
+
+  if (isAuthRoute && user) {
+    return NextResponse.redirect(
+      new URL(roleHome(role), request.url)
+    );
+  }
+
+  // ─── Athlete routes (/app/*) ─────────────────────────────────────────────
+  if (pathname.startsWith("/app")) {
+    if (!user) {
+      return redirectToLogin(request, pathname);
+    }
+    if (role !== "athlete") {
+      // Logged-in but wrong role (e.g. a coach visiting /app)
+      return NextResponse.redirect(new URL(roleHome(role), request.url));
+    }
+    return response;
+  }
+
+  // ─── Coach routes (/coach/*) ─────────────────────────────────────────────
+  if (pathname.startsWith("/coach")) {
+    if (!user) {
+      return redirectToLogin(request, pathname);
+    }
+    if (role !== "coach") {
+      return NextResponse.redirect(new URL(roleHome(role), request.url));
+    }
+    return response;
+  }
+
+  // ─── Internal routes (/internal/*) — admin only ──────────────────────────
+  if (pathname.startsWith("/internal")) {
+    if (!user) {
+      return redirectToLogin(request, pathname);
+    }
+    if (!sessionHasAdminRole(user)) {
+      return NextResponse.redirect(new URL(roleHome(role), request.url));
+    }
+    return response;
+  }
+
+  // ─── Everything else is public ───────────────────────────────────────────
+  return response;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function redirectToLogin(request: NextRequest, intendedPath: string) {
+  const url = request.nextUrl.clone();
+  url.pathname = "/login";
+  url.search = "";
+  url.searchParams.set("next", intendedPath);
+  return NextResponse.redirect(url);
+}
+
+/** Returns the appropriate home path for a given role. */
+function roleHome(role: UserRole | null): string {
+  if (role === "coach") return "/coach";
+  if (role === "athlete") return "/app";
+  if (role === "admin") return "/internal/dashboard";
+  return "/";
+}
+
+export const config = {
+  matcher: [
+    /*
+     * Match every path except:
+     *   - Next.js internals (_next/*)
+     *   - Static files (favicon, images, fonts, etc.)
+     *   - The auth callback route (must be reachable without a session)
+     *   - API routes (handled by their own auth guards)
+     */
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$|auth/callback|api/).*)",
+  ],
+};

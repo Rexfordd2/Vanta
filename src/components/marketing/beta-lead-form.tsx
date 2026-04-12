@@ -1,0 +1,235 @@
+"use client";
+
+import { useActionState, useId } from "react";
+import { useFormStatus } from "react-dom";
+import { Button } from "@/components/ui/button";
+import { submitBetaLead } from "@/app/(marketing)/beta/actions";
+import type { BetaLeadFormState } from "@/app/(marketing)/beta/actions";
+
+function SubmitButton() {
+  const { pending } = useFormStatus();
+
+  return (
+    <Button
+      variant="primary"
+      size="lg"
+      fullWidth
+      type="submit"
+      disabled={pending}
+      aria-busy={pending}
+    >
+      {pending ? "Submitting..." : "Request coach beta"}
+    </Button>
+  );
+}
+
+function FieldError({
+  id,
+  error,
+}: {
+  id: string;
+  error?: string;
+}) {
+  if (!error) {
+    return null;
+  }
+
+  return (
+    <p id={id} className="text-xs text-signal-red" role="alert">
+      {error}
+    </p>
+  );
+}
+
+const athleteCountOptions = [
+  "1-10 athletes",
+  "11-25 athletes",
+  "26-40 athletes",
+  "41-60 athletes",
+  "61+ athletes",
+];
+
+export function BetaLeadForm() {
+  const formId = useId();
+  const err = (name: string) => `${formId}-err-${name}`;
+
+  const initialState: BetaLeadFormState = {
+    status: "idle",
+    message: "",
+  };
+
+  const [state, formAction] = useActionState<BetaLeadFormState, FormData>(
+    submitBetaLead,
+    initialState
+  );
+
+  const formTone =
+    state.status === "success"
+      ? "border-signal-green/30 text-signal-green"
+      : state.status === "error"
+        ? "border-signal-red/30 text-signal-red"
+        : "border-vanta-steel text-vanta-smoke";
+
+  return (
+    <form action={formAction} className="flex flex-col gap-5" noValidate>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="flex flex-col gap-2">
+          <span className="label">Full name</span>
+          <input
+            id={`${formId}-fullName`}
+            name="fullName"
+            type="text"
+            placeholder="Coach name"
+            className="w-full px-4 py-3 text-sm"
+            aria-invalid={Boolean(state.fieldErrors?.fullName)}
+            aria-describedby={
+              state.fieldErrors?.fullName ? err("fullName") : undefined
+            }
+          />
+          <FieldError id={err("fullName")} error={state.fieldErrors?.fullName} />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="label">Work email</span>
+          <input
+            id={`${formId}-email`}
+            name="email"
+            type="email"
+            placeholder="coach@school.edu"
+            className="w-full px-4 py-3 text-sm"
+            autoComplete="email"
+            aria-invalid={Boolean(state.fieldErrors?.email)}
+            aria-describedby={
+              state.fieldErrors?.email ? err("email") : undefined
+            }
+          />
+          <FieldError id={err("email")} error={state.fieldErrors?.email} />
+        </label>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="flex flex-col gap-2">
+          <span className="label">Program or school</span>
+          <input
+            id={`${formId}-programName`}
+            name="programName"
+            type="text"
+            placeholder="Westfield Football"
+            className="w-full px-4 py-3 text-sm"
+            aria-invalid={Boolean(state.fieldErrors?.programName)}
+            aria-describedby={
+              state.fieldErrors?.programName ? err("programName") : undefined
+            }
+          />
+          <FieldError
+            id={err("programName")}
+            error={state.fieldErrors?.programName}
+          />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="label">Role</span>
+          <input
+            id={`${formId}-title`}
+            name="title"
+            type="text"
+            placeholder="Head strength coach"
+            className="w-full px-4 py-3 text-sm"
+            aria-invalid={Boolean(state.fieldErrors?.title)}
+            aria-describedby={
+              state.fieldErrors?.title ? err("title") : undefined
+            }
+          />
+          <FieldError id={err("title")} error={state.fieldErrors?.title} />
+        </label>
+      </div>
+
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="flex flex-col gap-2">
+          <span className="label">Sport</span>
+          <input
+            id={`${formId}-sport`}
+            name="sport"
+            type="text"
+            placeholder="Football"
+            className="w-full px-4 py-3 text-sm"
+            aria-invalid={Boolean(state.fieldErrors?.sport)}
+            aria-describedby={
+              state.fieldErrors?.sport ? err("sport") : undefined
+            }
+          />
+          <FieldError id={err("sport")} error={state.fieldErrors?.sport} />
+        </label>
+
+        <label className="flex flex-col gap-2">
+          <span className="label">Athlete volume</span>
+          <select
+            id={`${formId}-athleteCountRange`}
+            name="athleteCountRange"
+            defaultValue=""
+            className="w-full appearance-none px-4 py-3 text-sm"
+            aria-invalid={Boolean(state.fieldErrors?.athleteCountRange)}
+            aria-describedby={
+              state.fieldErrors?.athleteCountRange
+                ? err("athleteCountRange")
+                : undefined
+            }
+          >
+            <option value="" disabled>
+              Select a range
+            </option>
+            {athleteCountOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          <FieldError
+            id={err("athleteCountRange")}
+            error={state.fieldErrors?.athleteCountRange}
+          />
+        </label>
+      </div>
+
+      <label className="flex flex-col gap-2">
+        <span className="label">What would make this valuable fastest?</span>
+        <textarea
+          id={`${formId}-notes`}
+          name="notes"
+          rows={4}
+          placeholder="Tell us the movements, athlete group, or review bottleneck you want Vanta to solve first."
+          className="w-full px-4 py-3 text-sm"
+          aria-invalid={Boolean(state.fieldErrors?.notes)}
+          aria-describedby={
+            state.fieldErrors?.notes ? err("notes") : undefined
+          }
+        />
+        <FieldError id={err("notes")} error={state.fieldErrors?.notes} />
+      </label>
+
+      <SubmitButton />
+
+      <div
+        className={`rounded-sm border px-4 py-3 text-sm ${formTone}`}
+        role={
+          state.status === "error"
+            ? "alert"
+            : state.status === "success"
+              ? "status"
+              : undefined
+        }
+        aria-live={
+          state.status === "idle"
+            ? undefined
+            : state.status === "error"
+              ? "assertive"
+              : "polite"
+        }
+      >
+        {state.status === "idle"
+          ? "Coach beta requests go directly into our onboarding queue."
+          : state.message}
+      </div>
+    </form>
+  );
+}

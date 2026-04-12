@@ -1,0 +1,51 @@
+{
+  "name": "vanta",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit",
+    "seed:demo": "node scripts/seed-demo.mjs",
+    "preflight": "node scripts/launch-preflight.mjs",
+    "preflight:repo": "node scripts/launch-preflight.mjs --repo",
+    "preflight:closed-beta": "node scripts/launch-preflight.mjs --closed-beta",
+    "preflight:ship": "node scripts/launch-preflight.mjs --closed-beta --repo",
+    "verify:launch-roles": "node scripts/verify-launch-roles.mjs",
+    "verify:origin-auth-db": "node scripts/verify-origin-auth-db.mjs"
+  },
+  "dependencies": {
+    "@supabase/ssr": "^0.10.2",
+    "@supabase/supabase-js": "^2.103.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.487.0",
+    "next": "15.5.15",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.2",
+    "stripe": "^22.0.0",
+    "tailwind-merge": "^2.6.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.3.0",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^4.4.1",
+    "autoprefixer": "^10.4.21",
+    "eslint": "^9",
+    "eslint-config-next": "15.5.15",
+    "jsdom": "^27.0.1",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5",
+    "vitest": "^3.1.1"
+  }
+}

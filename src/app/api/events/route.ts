@@ -1,0 +1,100 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import type { Json } from "@/lib/supabase/database.types";
+import {
+  checkAnalyticsIngestRateLimit,
+  getIngestClientIp,
+} from "@/lib/server/analytics-ingest-rate-limit";
+
+const QueuedEventSchema = z.object({
+  name: z.string().min(1).max(100),
+  props: z.record(z.unknown()).default({}),
+  ts: z
+    .string()
+    .refine((v) => !isNaN(Date.parse(v)), {
+      message: "ts must be a valid ISO 8601 date string",
+    }),
+  sessionId: z.string().max(128).optional(),
+});
+
+const BatchSchema = z.object({
+  events: z.array(QueuedEventSchema).min(1).max(500),
+});
+
+/**
+ * POST /api/events
+ * Ingests batched analytics events from the client-side queue.
+ * Used as NEXT_PUBLIC_ANALYTICS_ENDPOINT.
+ *
+ * No auth required — events are anonymous by design.
+ * Returns 503 with a clear message when SUPABASE_SERVICE_ROLE_KEY is unset (avoids
+ * a generic 500 from getSupabaseAdminClient).
+ * Best-effort per-IP rate limit (in-memory, per serverless instance) — see
+ * `src/lib/server/analytics-ingest-rate-limit.ts`.
+ */
+export async function POST(request: Request) {
+  const ip = getIngestClientIp(request);
+  const limit = checkAnalyticsIngestRateLimit(ip);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: "Too many analytics ingest requests from this client. Try again later." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(limit.retryAfterSec) },
+      }
+    );
+  }
+
+  if (!hasSupabaseServiceRoleEnv()) {
+    return NextResponse.json(
+      {
+        error:
+          "Analytics ingest is not configured: SUPABASE_SERVICE_ROLE_KEY is missing. Set it in the deployment environment so events can be written to analytics_events.",
+      },
+      { status: 503 }
+    );
+  }
+
+  let body: unknown;
+
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
+  }
+
+  const parsed = BatchSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid event payload.", details: parsed.error.flatten() },
+      { status: 422 }
+    );
+  }
+
+  const { events } = parsed.data;
+
+  try {
+    const admin = getSupabaseAdminClient();
+
+    const rows = events.map((e) => ({
+      name: e.name,
+      props: e.props as Json,
+      session_id: e.sessionId ?? null,
+      ts: e.ts ? new Date(e.ts).toISOString() : new Date().toISOString(),
+    }));
+
+    const { error } = await admin.from("analytics_events").insert(rows);
+
+    if (error) {
+      console.error("[api/events] Supabase insert error:", error);
+      return NextResponse.json({ error: "Failed to persist events." }, { status: 500 });
+    }
+
+    return NextResponse.json({ ok: true, ingested: events.length });
+  } catch (err) {
+    console.error("[api/events] Unexpected error:", err);
+    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
+  }
+}

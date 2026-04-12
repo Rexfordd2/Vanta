@@ -1,0 +1,781 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+export type UserRole = "athlete" | "coach" | "admin";
+export type AnalysisStatus =
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "needs_review"
+  | "published";
+export type SessionStatus =
+  | "draft"
+  | "active"
+  | "processing"
+  | "completed"
+  | "cancelled";
+export type RepBand =
+  | "elite"
+  | "solid"
+  | "developing"
+  | "needs_work"
+  | "critical";
+export type FaultSeverity = "critical" | "major" | "minor";
+export type GoalType = "score_target" | "consistency" | "volume" | "review";
+export type GoalStatus =
+  | "assigned"
+  | "in_progress"
+  | "completed"
+  | "expired"
+  | "cancelled";
+export type CameraAngle = "front" | "side" | "rear" | "three_quarter";
+export type MovementCategory = "speed" | "power" | "stability" | "agility";
+
+type WithTimestamps = {
+  created_at: string;
+  updated_at: string;
+};
+
+export interface Database {
+  public: {
+    Tables: {
+      profiles: {
+        Row: WithTimestamps & {
+          id: string;
+          role: UserRole;
+          email: string;
+          full_name: string;
+          avatar_url: string | null;
+          phone: string | null;
+          onboarding_completed: boolean;
+          metadata: Json;
+        };
+        Insert: {
+          id: string;
+          role: UserRole;
+          email: string;
+          full_name: string;
+          avatar_url?: string | null;
+          phone?: string | null;
+          onboarding_completed?: boolean;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      athlete_profiles: {
+        Row: WithTimestamps & {
+          id: string;
+          display_name: string;
+          first_name: string | null;
+          last_name: string | null;
+          graduation_year: number | null;
+          primary_sport: string | null;
+          dominant_side: string | null;
+          date_of_birth: string | null;
+          height_cm: number | null;
+          weight_kg: number | null;
+          settings: Json;
+        };
+        Insert: {
+          id: string;
+          display_name: string;
+          first_name?: string | null;
+          last_name?: string | null;
+          graduation_year?: number | null;
+          primary_sport?: string | null;
+          dominant_side?: string | null;
+          date_of_birth?: string | null;
+          height_cm?: number | null;
+          weight_kg?: number | null;
+          settings?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["athlete_profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      coach_profiles: {
+        Row: WithTimestamps & {
+          id: string;
+          organization_name: string | null;
+          title: string | null;
+          bio: string | null;
+          settings: Json;
+        };
+        Insert: {
+          id: string;
+          organization_name?: string | null;
+          title?: string | null;
+          bio?: string | null;
+          settings?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["coach_profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      teams: {
+        Row: WithTimestamps & {
+          id: string;
+          name: string;
+          slug: string;
+          sport: string;
+          season: string | null;
+          age_group: string | null;
+          owner_coach_id: string | null;
+          settings: Json;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          slug: string;
+          sport: string;
+          season?: string | null;
+          age_group?: string | null;
+          owner_coach_id?: string | null;
+          settings?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["teams"]["Insert"]>;
+        Relationships: [];
+      };
+      team_coaches: {
+        Row: WithTimestamps & {
+          id: string;
+          team_id: string;
+          coach_id: string;
+          role: string;
+          is_active: boolean;
+          assigned_at: string;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          team_id: string;
+          coach_id: string;
+          role?: string;
+          is_active?: boolean;
+          assigned_at?: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["team_coaches"]["Insert"]>;
+        Relationships: [];
+      };
+      team_athletes: {
+        Row: WithTimestamps & {
+          id: string;
+          team_id: string;
+          athlete_id: string;
+          jersey_number: string | null;
+          is_active: boolean;
+          joined_at: string;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          team_id: string;
+          athlete_id: string;
+          jersey_number?: string | null;
+          is_active?: boolean;
+          joined_at?: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["team_athletes"]["Insert"]>;
+        Relationships: [];
+      };
+      movement_profiles: {
+        Row: WithTimestamps & {
+          id: string;
+          name: string;
+          categories: MovementCategory[];
+          description: string;
+          athlete_prompt: string;
+          phase: number;
+          is_active: boolean;
+          metadata: Json;
+        };
+        Insert: {
+          id: string;
+          name: string;
+          categories: MovementCategory[];
+          description: string;
+          athlete_prompt: string;
+          phase: number;
+          is_active?: boolean;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["movement_profiles"]["Insert"]>;
+        Relationships: [];
+      };
+      scoring_models: {
+        Row: WithTimestamps & {
+          id: string;
+          movement_id: string;
+          version: string;
+          name: string;
+          is_active: boolean;
+          trial_pass_threshold: number;
+          metric_definitions: Json;
+          band_thresholds: Json;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          movement_id: string;
+          version: string;
+          name: string;
+          is_active?: boolean;
+          trial_pass_threshold: number;
+          metric_definitions?: Json;
+          band_thresholds?: Json;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["scoring_models"]["Insert"]>;
+        Relationships: [];
+      };
+      fault_definitions: {
+        Row: WithTimestamps & {
+          id: string;
+          movement_id: string;
+          scoring_model_id: string | null;
+          name: string;
+          description: string;
+          severity: FaultSeverity;
+          component: string;
+          typical_score_range: Json;
+          detection_hints: Json;
+          metadata: Json;
+        };
+        Insert: {
+          id: string;
+          movement_id: string;
+          scoring_model_id?: string | null;
+          name: string;
+          description: string;
+          severity: FaultSeverity;
+          component: string;
+          typical_score_range?: Json;
+          detection_hints?: Json;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["fault_definitions"]["Insert"]>;
+        Relationships: [];
+      };
+      cue_definitions: {
+        Row: WithTimestamps & {
+          id: string;
+          movement_id: string;
+          fault_id: string;
+          athlete_cue: string;
+          coach_note: string;
+          priority: number;
+          phase: string;
+          metadata: Json;
+        };
+        Insert: {
+          id: string;
+          movement_id: string;
+          fault_id: string;
+          athlete_cue: string;
+          coach_note: string;
+          priority?: number;
+          phase: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["cue_definitions"]["Insert"]>;
+        Relationships: [];
+      };
+      missions: {
+        Row: WithTimestamps & {
+          id: string;
+          athlete_id: string;
+          coach_id: string;
+          team_id: string | null;
+          movement_id: string;
+          goal_type: GoalType;
+          status: GoalStatus;
+          title: string;
+          description: string | null;
+          target_score: number | null;
+          baseline_score: number | null;
+          due_at: string | null;
+          completed_at: string | null;
+          config: Json;
+          result_summary: Json;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          coach_id: string;
+          team_id?: string | null;
+          movement_id: string;
+          goal_type: GoalType;
+          status?: GoalStatus;
+          title: string;
+          description?: string | null;
+          target_score?: number | null;
+          baseline_score?: number | null;
+          due_at?: string | null;
+          completed_at?: string | null;
+          config?: Json;
+          result_summary?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["missions"]["Insert"]>;
+        Relationships: [];
+      };
+      sessions: {
+        Row: WithTimestamps & {
+          id: string;
+          athlete_id: string;
+          coach_id: string | null;
+          team_id: string | null;
+          mission_id: string | null;
+          movement_id: string;
+          status: SessionStatus;
+          camera_angle: CameraAngle | null;
+          source: string;
+          started_at: string | null;
+          ended_at: string | null;
+          device_metadata: Json;
+          session_summary: Json;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          coach_id?: string | null;
+          team_id?: string | null;
+          mission_id?: string | null;
+          movement_id: string;
+          status?: SessionStatus;
+          camera_angle?: CameraAngle | null;
+          source?: string;
+          started_at?: string | null;
+          ended_at?: string | null;
+          device_metadata?: Json;
+          session_summary?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["sessions"]["Insert"]>;
+        Relationships: [];
+      };
+      rep_captures: {
+        Row: WithTimestamps & {
+          id: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          camera_angle: CameraAngle | null;
+          analysis_status: AnalysisStatus;
+          rep_band: RepBand | null;
+          primary_score: number | null;
+          storage_bucket: string | null;
+          video_path: string | null;
+          thumbnail_bucket: string | null;
+          thumbnail_path: string | null;
+          duration_ms: number | null;
+          captured_at: string;
+          upload_metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          camera_angle?: CameraAngle | null;
+          analysis_status?: AnalysisStatus;
+          rep_band?: RepBand | null;
+          primary_score?: number | null;
+          storage_bucket?: string | null;
+          video_path?: string | null;
+          thumbnail_bucket?: string | null;
+          thumbnail_path?: string | null;
+          duration_ms?: number | null;
+          captured_at?: string;
+          upload_metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["rep_captures"]["Insert"]>;
+        Relationships: [];
+      };
+      pose_frames: {
+        Row: {
+          id: number;
+          rep_capture_id: string;
+          frame_index: number;
+          timestamp_ms: number;
+          landmarks: Json;
+          confidence: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: number;
+          rep_capture_id: string;
+          frame_index: number;
+          timestamp_ms: number;
+          landmarks?: Json;
+          confidence?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["pose_frames"]["Insert"]>;
+        Relationships: [];
+      };
+      rep_analyses: {
+        Row: WithTimestamps & {
+          id: string;
+          rep_capture_id: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          scoring_model_id: string | null;
+          status: AnalysisStatus;
+          processor: string | null;
+          processor_version: string | null;
+          primary_score: number | null;
+          rep_band: RepBand | null;
+          next_action: string | null;
+          manual_review_required: boolean;
+          published_to_athlete: boolean;
+          confidence_summary: Json;
+          score_breakdown: Json;
+          raw_output: Json;
+          analyzed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          rep_capture_id: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          scoring_model_id?: string | null;
+          status?: AnalysisStatus;
+          processor?: string | null;
+          processor_version?: string | null;
+          primary_score?: number | null;
+          rep_band?: RepBand | null;
+          next_action?: string | null;
+          manual_review_required?: boolean;
+          published_to_athlete?: boolean;
+          confidence_summary?: Json;
+          score_breakdown?: Json;
+          raw_output?: Json;
+          analyzed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["rep_analyses"]["Insert"]>;
+        Relationships: [];
+      };
+      metric_scores: {
+        Row: {
+          id: string;
+          rep_analysis_id: string;
+          metric_key: string;
+          metric_label: string;
+          score: number;
+          weight: number;
+          score_band: RepBand | null;
+          details: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          rep_analysis_id: string;
+          metric_key: string;
+          metric_label: string;
+          score: number;
+          weight: number;
+          score_band?: RepBand | null;
+          details?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["metric_scores"]["Insert"]>;
+        Relationships: [];
+      };
+      detected_faults: {
+        Row: {
+          id: string;
+          rep_analysis_id: string;
+          fault_id: string;
+          severity: FaultSeverity;
+          confidence: Json;
+          observation: string | null;
+          is_primary: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          rep_analysis_id: string;
+          fault_id: string;
+          severity: FaultSeverity;
+          confidence?: Json;
+          observation?: string | null;
+          is_primary?: boolean;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["detected_faults"]["Insert"]>;
+        Relationships: [];
+      };
+      recommended_cues: {
+        Row: {
+          id: string;
+          rep_analysis_id: string;
+          cue_id: string;
+          rank: number;
+          confidence: Json;
+          rationale: string | null;
+          is_primary: boolean;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          rep_analysis_id: string;
+          cue_id: string;
+          rank?: number;
+          confidence?: Json;
+          rationale?: string | null;
+          is_primary?: boolean;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["recommended_cues"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      session_scores: {
+        Row: WithTimestamps & {
+          id: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          best_rep_id: string | null;
+          rep_count: number;
+          overall_score: number | null;
+          average_score: number | null;
+          score_breakdown: Json;
+          published_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          session_id: string;
+          athlete_id: string;
+          movement_id: string;
+          best_rep_id?: string | null;
+          rep_count?: number;
+          overall_score?: number | null;
+          average_score?: number | null;
+          score_breakdown?: Json;
+          published_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["session_scores"]["Insert"]>;
+        Relationships: [];
+      };
+      trend_scores: {
+        Row: {
+          id: string;
+          athlete_id: string;
+          movement_id: string;
+          session_id: string | null;
+          source: string;
+          trend_date: string;
+          score: number;
+          baseline_score: number | null;
+          delta_score: number | null;
+          rolling_average: number | null;
+          score_breakdown: Json;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          movement_id: string;
+          session_id?: string | null;
+          source?: string;
+          trend_date: string;
+          score: number;
+          baseline_score?: number | null;
+          delta_score?: number | null;
+          rolling_average?: number | null;
+          score_breakdown?: Json;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["trend_scores"]["Insert"]>;
+        Relationships: [];
+      };
+      achievements: {
+        Row: {
+          id: string;
+          athlete_id: string;
+          mission_id: string | null;
+          movement_id: string | null;
+          achievement_type: string;
+          title: string;
+          description: string | null;
+          artifact: Json;
+          earned_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          mission_id?: string | null;
+          movement_id?: string | null;
+          achievement_type: string;
+          title: string;
+          description?: string | null;
+          artifact?: Json;
+          earned_at?: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["achievements"]["Insert"]>;
+        Relationships: [];
+      };
+      coach_reviews: {
+        Row: WithTimestamps & {
+          id: string;
+          rep_analysis_id: string;
+          rep_capture_id: string;
+          athlete_id: string;
+          coach_id: string;
+          corrected_score: number | null;
+          corrected_fault_id: string | null;
+          corrected_cue_id: string | null;
+          notes: string | null;
+          review_payload: Json;
+          reviewed_at: string;
+        };
+        Insert: {
+          id?: string;
+          rep_analysis_id: string;
+          rep_capture_id: string;
+          athlete_id: string;
+          coach_id: string;
+          corrected_score?: number | null;
+          corrected_fault_id?: string | null;
+          corrected_cue_id?: string | null;
+          notes?: string | null;
+          review_payload?: Json;
+          reviewed_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["coach_reviews"]["Insert"]>;
+        Relationships: [];
+      };
+      beta_leads: {
+        Row: {
+          id: string;
+          full_name: string;
+          email: string;
+          program_name: string | null;
+          athlete_count_range: string | null;
+          notes: string | null;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          full_name: string;
+          email: string;
+          program_name?: string | null;
+          athlete_count_range?: string | null;
+          notes?: string | null;
+          metadata?: Json;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["beta_leads"]["Insert"]>;
+        Relationships: [];
+      };
+      billing_customers: {
+        Row: WithTimestamps & {
+          id: string;
+          profile_id: string;
+          provider: string;
+          external_customer_id: string | null;
+          subscription_status: string;
+          plan_key: string | null;
+          billing_email: string | null;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          profile_id: string;
+          provider?: string;
+          external_customer_id?: string | null;
+          subscription_status?: string;
+          plan_key?: string | null;
+          billing_email?: string | null;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["billing_customers"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      analytics_events: {
+        Row: {
+          id: number;
+          name: string;
+          props: Json;
+          session_id: string | null;
+          ts: string;
+          created_at: string;
+        };
+        Insert: {
+          name: string;
+          props?: Json;
+          session_id?: string | null;
+          ts: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["analytics_events"]["Insert"]>;
+        Relationships: [];
+      };
+    };
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: {
+      user_role: UserRole;
+      analysis_status: AnalysisStatus;
+      session_status: SessionStatus;
+      rep_band: RepBand;
+      fault_severity: FaultSeverity;
+      goal_type: GoalType;
+      goal_status: GoalStatus;
+      camera_angle: CameraAngle;
+      movement_category: MovementCategory;
+    };
+    CompositeTypes: Record<string, never>;
+  };
+}
