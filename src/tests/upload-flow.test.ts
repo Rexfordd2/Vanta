@@ -99,6 +99,10 @@ import {
   createSession,
 } from "@/lib/supabase/repositories/sessions";
 import {
+  createMission,
+  listAthleteMissions,
+} from "@/lib/supabase/repositories/missions";
+import {
   uploadRepVideo,
   uploadRepThumbnail,
   buildRepVideoPath,
@@ -122,6 +126,8 @@ const mockedOrchestrate = vi.mocked(orchestrateAnalysis);
 const mockedCreateRepCapture = vi.mocked(createRepCapture);
 const mockedUpdateRepCapture = vi.mocked(updateRepCapture);
 const mockedCreateSession = vi.mocked(createSession);
+const mockedCreateMission = vi.mocked(createMission);
+const mockedListAthleteMissions = vi.mocked(listAthleteMissions);
 
 function makeRepCaptureRow(overrides: Record<string, unknown> = {}) {
   return {
@@ -146,19 +152,25 @@ function makeRepCaptureRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makeAuthClient(userId = ATHLETE_ID) {
+function makeAuthClient(
+  userId = ATHLETE_ID,
+  repCaptureInsertResult: Record<string, unknown> | null = null,
+  role: "athlete" | "coach" | "admin" | null = "athlete"
+) {
   const updateSpy = vi.fn();
   const insertSpy = vi.fn();
+  let lastInsertResult: unknown = null;
+  let fromTable: string | null = null;
 
-  function makeChain(resolved: unknown): object {
+  function makeChain(): object {
     const self = new Proxy({} as Record<string, unknown>, {
       get(_t, prop: string) {
         if (prop === "then") {
           return (res: (v: { data: unknown; error: null }) => void) =>
-            Promise.resolve({ data: resolved, error: null }).then(res);
+            Promise.resolve({ data: lastInsertResult, error: null }).then(res);
         }
         if (prop === "maybeSingle" || prop === "single") {
-          return () => Promise.resolve({ data: resolved, error: null });
+          return () => Promise.resolve({ data: lastInsertResult, error: null });
         }
         if (prop === "update") {
           return (payload: unknown) => {
@@ -169,6 +181,11 @@ function makeAuthClient(userId = ATHLETE_ID) {
         if (prop === "insert") {
           return (payload: unknown) => {
             insertSpy(payload);
+            if (fromTable === "rep_captures" && repCaptureInsertResult) {
+              lastInsertResult = repCaptureInsertResult;
+            } else {
+              lastInsertResult = null;
+            }
             return self;
           };
         }
@@ -182,11 +199,14 @@ function makeAuthClient(userId = ATHLETE_ID) {
   const client = {
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: userId } },
+        data: { user: { id: userId, user_metadata: { role } } },
         error: null,
       }),
     },
-    from: vi.fn().mockImplementation(() => makeChain(null)),
+    from: vi.fn().mockImplementation((table: string) => {
+      fromTable = table;
+      return makeChain();
+    }),
     updateSpy,
     insertSpy,
   };
@@ -398,8 +418,11 @@ describe("uploadRepThumbnail — success and failure", () => {
 describe("createRepCaptureAction — rep creation", () => {
   it("creates a rep_captures row with analysis_status 'queued'", async () => {
     const captureRow = makeRepCaptureRow({ analysis_status: "queued" });
-    mockedCreateRepCapture.mockResolvedValueOnce(captureRow as never);
-    mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
 
     const result = await createRepCaptureAction({
       sessionId: SESSION_ID,
@@ -412,8 +435,7 @@ describe("createRepCaptureAction — rep creation", () => {
     expect(result.athleteId).toBe(ATHLETE_ID);
     expect(result.sessionId).toBe(SESSION_ID);
 
-    expect(mockedCreateRepCapture).toHaveBeenCalledWith(
-      expect.anything(),
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         session_id: SESSION_ID,
         analysis_status: "queued",
@@ -434,15 +456,18 @@ describe("createRepCaptureAction — rep creation", () => {
       })
     ).rejects.toThrow(/Invalid movement/i);
 
-    expect(mockedCreateRepCapture).not.toHaveBeenCalled();
+    expect(mockedCreateClient).not.toHaveBeenCalled();
   });
 
   it("stores upload_metadata.source in the insert payload", async () => {
     const captureRow = makeRepCaptureRow({
       upload_metadata: { source: "upload", cameraAngle: "front" },
     });
-    mockedCreateRepCapture.mockResolvedValueOnce(captureRow as never);
-    mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
 
     await createRepCaptureAction({
       sessionId: SESSION_ID,
@@ -451,8 +476,7 @@ describe("createRepCaptureAction — rep creation", () => {
       cameraAngle: "front",
     });
 
-    expect(mockedCreateRepCapture).toHaveBeenCalledWith(
-      expect.anything(),
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         upload_metadata: expect.objectContaining({ source: "upload" }),
       })
@@ -461,8 +485,11 @@ describe("createRepCaptureAction — rep creation", () => {
 
   it("stores retryOfRepId in upload_metadata when provided", async () => {
     const captureRow = makeRepCaptureRow();
-    mockedCreateRepCapture.mockResolvedValueOnce(captureRow as never);
-    mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
 
     await createRepCaptureAction({
       sessionId: SESSION_ID,
@@ -472,8 +499,7 @@ describe("createRepCaptureAction — rep creation", () => {
       retryOfRepId: "original-rep-id",
     });
 
-    expect(mockedCreateRepCapture).toHaveBeenCalledWith(
-      expect.anything(),
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
       expect.objectContaining({
         upload_metadata: expect.objectContaining({ retryOfRepId: "original-rep-id" }),
       })
@@ -762,6 +788,108 @@ describe("startSessionAction — session creation", () => {
       const sessionId = await startSessionAction(movementId);
       expect(sessionId).toBe(`session-${movementId}`);
     }
+  });
+
+  it("returns session id for athlete even when mission bootstrap would fail", async () => {
+    const sessionRow = {
+      id: SESSION_ID,
+      athlete_id: ATHLETE_ID,
+      coach_id: null,
+      team_id: null,
+      mission_id: null,
+      movement_id: "first-step-acceleration",
+      status: "active",
+      source: "athlete_app",
+      camera_angle: null,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      device_metadata: {},
+      session_summary: {},
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    mockedCreateSession.mockResolvedValueOnce(sessionRow as never);
+    mockedCreateClient.mockResolvedValue(makeAuthClient(ATHLETE_ID, null, "athlete") as never);
+
+    const sessionId = await startSessionAction("first-step-acceleration");
+
+    expect(sessionId).toBe(SESSION_ID);
+    expect(mockedCreateMission).not.toHaveBeenCalled();
+  });
+
+  it("bootstraps mission for coach users when movement has no active mission", async () => {
+    const coachId = "coach-upload-001";
+    const sessionRow = {
+      id: "session-coach-001",
+      athlete_id: coachId,
+      coach_id: null,
+      team_id: null,
+      mission_id: null,
+      movement_id: "sprint-mechanics",
+      status: "active",
+      source: "athlete_app",
+      camera_angle: null,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      device_metadata: {},
+      session_summary: {},
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    mockedCreateSession.mockResolvedValueOnce(sessionRow as never);
+    mockedListAthleteMissions.mockResolvedValueOnce([]);
+    mockedCreateClient.mockResolvedValue(makeAuthClient(coachId, null, "coach") as never);
+
+    const sessionId = await startSessionAction("sprint-mechanics");
+
+    expect(sessionId).toBe("session-coach-001");
+    expect(mockedCreateMission).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        athlete_id: coachId,
+        coach_id: coachId,
+        movement_id: "sprint-mechanics",
+        goal_type: "score_target",
+      })
+    );
+  });
+
+  it("still returns session id for coach if mission bootstrap throws", async () => {
+    const coachId = "coach-upload-002";
+    const sessionRow = {
+      id: "session-coach-002",
+      athlete_id: coachId,
+      coach_id: null,
+      team_id: null,
+      mission_id: null,
+      movement_id: "landing-mechanics",
+      status: "active",
+      source: "athlete_app",
+      camera_angle: null,
+      started_at: new Date().toISOString(),
+      ended_at: null,
+      device_metadata: {},
+      session_summary: {},
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mockedCreateSession.mockResolvedValueOnce(sessionRow as never);
+    mockedListAthleteMissions.mockResolvedValueOnce([]);
+    mockedCreateMission.mockRejectedValueOnce(new Error("coach-only mission insert"));
+    mockedCreateClient.mockResolvedValue(makeAuthClient(coachId, null, "coach") as never);
+
+    const sessionId = await startSessionAction("landing-mechanics");
+
+    expect(sessionId).toBe("session-coach-002");
+    expect(warnSpy).toHaveBeenCalledWith(
+      "[startSessionAction] mission bootstrap failed; session still created",
+      expect.objectContaining({
+        userId: coachId,
+        movementId: "landing-mechanics",
+      })
+    );
+    warnSpy.mockRestore();
   });
 });
 

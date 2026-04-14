@@ -45,6 +45,7 @@ import type { Mission } from "@/types/missions";
 import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
 import { CUE_LIBRARY } from "@/modules/cues/library";
+import { getSessionRole } from "@/lib/auth/session-role";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -83,6 +84,7 @@ export async function startSessionAction(
   movementId: MovementId
 ): Promise<string> {
   const { user, supabase } = await getAuthenticatedUser();
+  const role = getSessionRole(user);
 
   const session = await createSession(supabase, {
     athlete_id: user.id,
@@ -92,28 +94,38 @@ export async function startSessionAction(
     started_at: new Date().toISOString(),
   });
 
-  // Create initial mission for this session if none exists
-  const activeMissions = await listAthleteMissions(supabase, user.id);
-  const hasMissionForMovement = activeMissions.some(
-    (m) =>
-      m.movement_id === movementId &&
-      (m.status === "assigned" || m.status === "in_progress")
-  );
+  if (role === "coach") {
+    try {
+      // Create initial mission for this session if none exists
+      const activeMissions = await listAthleteMissions(supabase, user.id);
+      const hasMissionForMovement = activeMissions.some(
+        (m) =>
+          m.movement_id === movementId &&
+          (m.status === "assigned" || m.status === "in_progress")
+      );
 
-  if (!hasMissionForMovement) {
-    // Bootstrap with a threshold mission at the trial pass threshold
-    const scoringModel = getScoringModel(movementId);
-    await createMission(supabase, {
-      athlete_id: user.id,
-      coach_id: user.id, // self-assigned until a coach is linked
-      movement_id: movementId,
-      goal_type: "score_target",
-      status: "assigned",
-      title: "Clear the Trial Standard",
-      description: `Hit ${scoringModel.trialPassThreshold}+ on a clean rep.`,
-      target_score: scoringModel.trialPassThreshold,
-      due_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
-    });
+      if (!hasMissionForMovement) {
+        // Bootstrap with a threshold mission at the trial pass threshold
+        const scoringModel = getScoringModel(movementId);
+        await createMission(supabase, {
+          athlete_id: user.id,
+          coach_id: user.id, // self-assigned until a coach is linked
+          movement_id: movementId,
+          goal_type: "score_target",
+          status: "assigned",
+          title: "Clear the Trial Standard",
+          description: `Hit ${scoringModel.trialPassThreshold}+ on a clean rep.`,
+          target_score: scoringModel.trialPassThreshold,
+          due_at: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        });
+      }
+    } catch (error) {
+      console.warn("[startSessionAction] mission bootstrap failed; session still created", {
+        userId: user.id,
+        movementId,
+        error,
+      });
+    }
   }
 
   return session.id;
@@ -378,13 +390,12 @@ export async function createRepCaptureAction(
   }
 
   const { user, supabase } = await getAuthenticatedUser();
-
-  const capture = await createRepCapture(supabase, {
+  const insertPayload = {
     session_id: input.sessionId,
     athlete_id: user.id,
     movement_id: input.movementId,
     camera_angle: input.cameraAngle as "front" | "side" | "rear" | "three_quarter",
-    analysis_status: "queued",
+    analysis_status: "queued" as const,
     captured_at: new Date().toISOString(),
     duration_ms: input.durationMs ?? null,
     upload_metadata: {
@@ -394,7 +405,40 @@ export async function createRepCaptureAction(
       clipLabel: input.clipLabel ?? null,
       frameRate: input.frameRate ?? null,
     },
+  };
+
+  console.info("[createRepCaptureAction] configured Supabase URL", {
+    projectUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? null,
   });
+  console.info("[createRepCaptureAction] auth user id", { authUserId: user.id });
+  console.info("[createRepCaptureAction] athlete id", { athleteId: insertPayload.athlete_id });
+  console.info("[createRepCaptureAction] session id", { sessionId: input.sessionId });
+  console.info("[createRepCaptureAction] movement id", { movementId: input.movementId });
+  console.info("[createRepCaptureAction] insert payload", insertPayload);
+
+  const { data: capture, error } = await supabase
+    .from("rep_captures")
+    .insert(insertPayload)
+    .select("*")
+    .single();
+
+  if (error) {
+    console.error("[createRepCaptureAction] insert error", {
+      code: error.code ?? null,
+      message: error.message ?? null,
+      details: error.details ?? null,
+      hint: error.hint ?? null,
+      insertPayload,
+    });
+    throw new Error(`Unable to create rep capture: ${error.message}`);
+  }
+
+  if (!capture) {
+    console.error("[createRepCaptureAction] insert returned no row", { insertPayload });
+    throw new Error("Unable to create rep capture: no row returned");
+  }
+
+  console.info("[createRepCaptureAction] insert result", capture);
 
   return {
     repCaptureId: capture.id,
