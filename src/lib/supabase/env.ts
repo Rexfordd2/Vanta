@@ -66,12 +66,25 @@ export function getSupabaseServiceRoleKey(): string {
   return getRequiredEnv("SUPABASE_SERVICE_ROLE_KEY");
 }
 
+function normalizeBucketEnv(raw: string | undefined, fallback: string): string {
+  if (!raw) return fallback;
+  const normalized = raw
+    .trim()
+    .replace(/^['"]|['"]$/g, "")
+    .replace(/\\r|\\n/g, "")
+    .trim();
+  return normalized.length > 0 ? normalized : fallback;
+}
+
 export function getRepVideosBucket(): string {
-  return process.env.SUPABASE_REP_VIDEOS_BUCKET || "rep-videos";
+  return normalizeBucketEnv(process.env.SUPABASE_REP_VIDEOS_BUCKET, "rep-videos");
 }
 
 export function getRepThumbnailsBucket(): string {
-  return process.env.SUPABASE_REP_THUMBNAILS_BUCKET || "rep-thumbnails";
+  return normalizeBucketEnv(
+    process.env.SUPABASE_REP_THUMBNAILS_BUCKET,
+    "rep-thumbnails"
+  );
 }
 
 /**
