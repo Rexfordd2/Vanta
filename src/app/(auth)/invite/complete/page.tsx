@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
@@ -18,12 +17,12 @@ function buildInvitePath(coachId: string | null, error?: string): string {
 }
 
 export default function InviteCompletePage() {
-  const searchParams = useSearchParams();
-  const coach = useMemo(() => searchParams.get("coach"), [searchParams]);
   const [message, setMessage] = useState("Finishing invite sign-in. One moment...");
 
   useEffect(() => {
     let cancelled = false;
+    const currentUrl = new URL(window.location.href);
+    const coach = currentUrl.searchParams.get("coach");
 
     const redirectToInvite = (error?: string) => {
       const destination = buildInvitePath(coach, error);
@@ -35,7 +34,6 @@ export default function InviteCompletePage() {
     };
 
     const completeInviteSession = async () => {
-      const currentUrl = new URL(window.location.href);
       const hashValue = window.location.hash.startsWith("#")
         ? window.location.hash.slice(1)
         : window.location.hash;
@@ -113,7 +111,7 @@ export default function InviteCompletePage() {
     return () => {
       cancelled = true;
     };
-  }, [coach]);
+  }, []);
 
   return (
     <>
