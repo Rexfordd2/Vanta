@@ -3,6 +3,35 @@ import type { NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 
+function callbackErrorRedirectPath(
+  safeNext: string,
+  type: string | null
+): string {
+  if (safeNext.startsWith("/invite") || type === "invite") {
+    return "/invite?error=session-expired";
+  }
+  if (
+    safeNext.startsWith("/login/reset-password") ||
+    type === "recovery"
+  ) {
+    return "/login/reset-password?error=session-expired";
+  }
+  return "/login?error=auth-callback-failed";
+}
+
+function canUseClientHashSessionFallback(
+  safeNext: string,
+  type: string | null
+): boolean {
+  if (safeNext.startsWith("/invite")) {
+    return true;
+  }
+  if (safeNext.startsWith("/login/reset-password")) {
+    return true;
+  }
+  return type === "invite" || type === "recovery";
+}
+
 /**
  * Auth callback route.
  *
@@ -36,14 +65,14 @@ export async function GET(request: NextRequest) {
 
   const supabase = await createSupabaseServerComponentClient();
 
+  const errorRedirect = callbackErrorRedirectPath(safeNext, type);
+
   if (code) {
     // PKCE flow (sign-up confirmation, OAuth, magic link)
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
       console.error("[auth/callback] exchangeCodeForSession error:", error.message);
-      return NextResponse.redirect(
-        new URL("/login?error=auth-callback-failed", origin)
-      );
+      return NextResponse.redirect(new URL(errorRedirect, origin));
     }
   } else if (tokenHash && type) {
     // OTP / invite flow
@@ -53,13 +82,23 @@ export async function GET(request: NextRequest) {
     });
     if (error) {
       console.error("[auth/callback] verifyOtp error:", error.message);
-      return NextResponse.redirect(
-        new URL("/login?error=auth-callback-failed", origin)
-      );
+      return NextResponse.redirect(new URL(errorRedirect, origin));
     }
   } else {
-    // Neither code nor token — nothing to exchange.
-    return NextResponse.redirect(new URL("/login", origin));
+    /**
+     * Neither code nor token in query params.
+     *
+     * Supabase email links may deliver access tokens in URL fragments
+     * (`#access_token=...`). Fragments are browser-only and never reach this
+     * server route, so we cannot exchange them here.
+     *
+     * For invite and recovery flows, pass through to the intended page so a
+     * client-side session hydrator can process hash tokens.
+     */
+    if (canUseClientHashSessionFallback(safeNext, type)) {
+      return NextResponse.redirect(new URL(safeNext, origin));
+    }
+    return NextResponse.redirect(new URL(errorRedirect, origin));
   }
 
   return NextResponse.redirect(new URL(safeNext, origin));

@@ -7,6 +7,23 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value
+  );
+}
+
+function getConfiguredAppOrigin(): string | null {
+  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return `${url.protocol}//${url.host}`;
+  } catch {
+    return null;
+  }
+}
+
 // ─── Login ───────────────────────────────────────────────────────────────────
 
 export async function loginAction(formData: FormData): Promise<void> {
@@ -19,17 +36,14 @@ export async function loginAction(formData: FormData): Promise<void> {
   }
 
   const supabase = await createSupabaseServerComponentClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
     redirect("/login?error=invalid-credentials");
   }
-
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  const role = (user?.user_metadata?.role ?? null) as UserRole | null;
+  // Use the auth response directly to avoid role reads depending on a follow-up
+  // cookie round-trip in the same server action.
+  const role = (data.user?.app_metadata?.role ?? null) as UserRole | null;
 
   const destination: Route =
     next && next.startsWith("/") && !next.startsWith("//")
@@ -84,8 +98,14 @@ export async function signupAction(formData: FormData): Promise<void> {
     redirect("/signup?error=signup-failed");
   }
 
-  // Create profile record immediately so the role is available on first login.
+  // Persist role in app_metadata (admin-controlled, not user-editable) so that
+  // middleware and server actions read from a tamper-proof JWT claim.
   const admin = getSupabaseAdminClient();
+  await admin.auth.admin.updateUserById(data.user.id, {
+    app_metadata: { role },
+  });
+
+  // Create profile record immediately so the role is available on first login.
   const fullName = `${firstName} ${lastName}`.trim();
 
   await admin.from("profiles").upsert(
@@ -174,6 +194,13 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   }
 
   const admin = getSupabaseAdminClient();
+
+  // Persist role in app_metadata (admin-controlled) — the invite flow sets
+  // the role to "athlete"; user_metadata alone is not trusted for authorization.
+  await admin.auth.admin.updateUserById(user.id, {
+    app_metadata: { role: "athlete" },
+  });
+
   const nameParts = fullName.split(" ");
   const firstName = nameParts[0] ?? fullName;
   const lastName = nameParts.slice(1).join(" ") || null;
@@ -199,6 +226,36 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     { onConflict: "id" }
   );
 
+  const invitedByCoachIdCandidate = String(
+    user.app_metadata?.invited_by_coach_id ?? ""
+  ).trim();
+
+  if (isUuid(invitedByCoachIdCandidate)) {
+    const { data: coachTeam } = await admin
+      .from("team_coaches")
+      .select("team_id")
+      .eq("coach_id", invitedByCoachIdCandidate)
+      .eq("is_active", true)
+      .order("assigned_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (coachTeam?.team_id) {
+      await admin.from("team_athletes").upsert(
+        {
+          team_id: coachTeam.team_id,
+          athlete_id: user.id,
+          is_active: true,
+          metadata: {
+            source: "invite_accept",
+            invited_by_coach_id: invitedByCoachIdCandidate,
+          },
+        },
+        { onConflict: "team_id,athlete_id" }
+      );
+    }
+  }
+
   redirect("/app");
 }
 
@@ -213,11 +270,18 @@ export async function requestPasswordResetAction(
     redirect("/forgot-password?error=email-required");
   }
 
+  const appOrigin = getConfiguredAppOrigin();
+  if (!appOrigin) {
+    console.error(
+      "[auth] NEXT_PUBLIC_APP_URL missing/malformed. Password reset redirect cannot be built safely."
+    );
+    redirect("/forgot-password?error=app-url-invalid");
+  }
+
   const supabase = await createSupabaseServerComponentClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${appUrl}/auth/callback?next=/login/reset-password`,
+    redirectTo: `${appOrigin}/auth/callback?next=/login/reset-password`,
   });
 
   if (error) {
@@ -259,7 +323,7 @@ export async function updatePasswordAction(
   } = await supabase.auth.getUser();
 
   if (sessionError || !user) {
-    redirect("/login?error=auth-callback-failed");
+    redirect("/login/reset-password?error=session-expired");
   }
 
   const { error: updateError } = await supabase.auth.updateUser({ password });
@@ -269,7 +333,7 @@ export async function updatePasswordAction(
     redirect("/login/reset-password?error=update-failed");
   }
 
-  const role = (user.user_metadata?.role ?? null) as UserRole | null;
+  const role = (user.app_metadata?.role ?? null) as UserRole | null;
   redirect(roleHome(role));
 }
 

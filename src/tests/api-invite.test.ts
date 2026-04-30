@@ -1,0 +1,180 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  mockAuthGetUser,
+  mockInviteUserByEmail,
+  mockUpdateUserById,
+  mockTeamCoachesResult,
+  mockExistingProfile,
+  mockExistingMembership,
+} = vi.hoisted(() => ({
+  mockAuthGetUser: vi.fn(),
+  mockInviteUserByEmail: vi.fn(),
+  mockUpdateUserById: vi.fn(),
+  mockTeamCoachesResult: vi.fn(),
+  mockExistingProfile: vi.fn(),
+  mockExistingMembership: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/ssr", () => ({
+  createSupabaseServerComponentClient: vi.fn(async () => ({
+    auth: {
+      getUser: mockAuthGetUser,
+    },
+    from: (table: string) => {
+      if (table !== "team_coaches") {
+        throw new Error(`Unexpected table ${table}`);
+      }
+      return {
+        select: () => ({
+          eq: () => ({
+            eq: async () => mockTeamCoachesResult(),
+          }),
+        }),
+      };
+    },
+  })),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  getSupabaseAdminClient: vi.fn(() => ({
+    auth: {
+      admin: {
+        inviteUserByEmail: mockInviteUserByEmail,
+        updateUserById: mockUpdateUserById,
+      },
+    },
+    from: (table: string) => {
+      if (table === "profiles") {
+        return {
+          select: () => ({
+            ilike: () => ({
+              maybeSingle: async () => ({ data: mockExistingProfile(), error: null }),
+            }),
+          }),
+        };
+      }
+
+      if (table === "team_athletes") {
+        return {
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                in: () => ({
+                  limit: () => ({
+                    maybeSingle: async () => ({ data: mockExistingMembership(), error: null }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        };
+      }
+
+      throw new Error(`Unexpected admin table ${table}`);
+    },
+  })),
+}));
+
+import { POST } from "@/app/api/invite/route";
+
+describe("POST /api/invite", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+    mockAuthGetUser.mockResolvedValue({
+      data: { user: { id: "coach-1", app_metadata: { role: "coach" } } },
+      error: null,
+    });
+    mockTeamCoachesResult.mockReturnValue({
+      data: [{ team_id: "team-1" }],
+      error: null,
+    });
+    mockExistingProfile.mockReturnValue(null);
+    mockExistingMembership.mockReturnValue(null);
+    mockInviteUserByEmail.mockResolvedValue({
+      data: { user: { id: "athlete-user-1" } },
+      error: null,
+    });
+    mockUpdateUserById.mockResolvedValue({ data: null, error: null });
+  });
+
+  afterEach(() => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+  });
+
+  it("returns invalid_email for malformed payload", async () => {
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "not-an-email" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(body.state).toBe("invalid_email");
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("returns already_connected when athlete is already on the coach roster", async () => {
+    mockExistingProfile.mockReturnValue({ id: "athlete-1" });
+    mockExistingMembership.mockReturnValue({ id: "membership-1" });
+
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.state).toBe("already_connected");
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("returns success when invite is sent", async () => {
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.state).toBe("success");
+    expect(body.invited).toBe(true);
+    expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
+    expect(mockInviteUserByEmail).toHaveBeenCalledWith("athlete@example.com", {
+      redirectTo: "http://localhost:3000/auth/callback?next=/invite?coach=coach-1",
+      data: {
+        role: "athlete",
+        invited_by_coach_id: "coach-1",
+      },
+    });
+    expect(mockUpdateUserById).toHaveBeenCalledWith("athlete-user-1", {
+      app_metadata: {
+        role: "athlete",
+        invited_by_coach_id: "coach-1",
+      },
+    });
+  });
+
+  it("returns provider_failure when NEXT_PUBLIC_APP_URL is missing", async () => {
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body.state).toBe("provider_failure");
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+});

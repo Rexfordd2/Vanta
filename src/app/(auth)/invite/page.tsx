@@ -5,6 +5,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { acceptInviteAction } from "../actions";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { InviteSessionHydrator } from "./invite-session-hydrator";
 
 export const metadata = { title: "You're Invited" };
 
@@ -48,6 +49,8 @@ export default async function InvitePage({ searchParams }: Props) {
           )}
         </p>
       </div>
+
+      <InviteSessionHydrator hasSession={hasSession} />
 
       {error && (
         <div
