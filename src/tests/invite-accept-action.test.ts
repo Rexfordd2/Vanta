@@ -149,4 +149,82 @@ describe("acceptInviteAction", () => {
     expect(mockProfilesUpsert).not.toHaveBeenCalled();
     expect(mockTeamAthletesUpsert).not.toHaveBeenCalled();
   });
+
+  it("redirects to session-expired when signed-in role is not athlete", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
+          email: "invitee@example.com",
+          app_metadata: {
+            role: "coach",
+            invited_by_coach_id: "c7e0f1fb-2362-4898-8e77-53e6b5ef33f3",
+          },
+        },
+      },
+      error: null,
+    });
+
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "Wrong Role" })),
+      "/invite?error=session-expired"
+    );
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockProfilesUpsert).not.toHaveBeenCalled();
+  });
+
+  it("redirects to session-expired when invited_by_coach_id is missing", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
+          email: "invitee@example.com",
+          app_metadata: {
+            role: "athlete",
+          },
+        },
+      },
+      error: null,
+    });
+
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "Missing Coach Id" })),
+      "/invite?error=session-expired"
+    );
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockProfilesUpsert).not.toHaveBeenCalled();
+  });
+
+  it("redirects to update-failed when app_metadata write fails", async () => {
+    mockAdminUpdateUserById.mockResolvedValueOnce({
+      error: { message: "boom app metadata" },
+    });
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "Metadata Fail" })),
+      "/invite?error=update-failed"
+    );
+    expect(mockProfilesUpsert).not.toHaveBeenCalled();
+    expect(mockAthleteProfilesUpsert).not.toHaveBeenCalled();
+    expect(mockTeamAthletesUpsert).not.toHaveBeenCalled();
+  });
+
+  it("redirects to update-failed when profiles upsert fails", async () => {
+    mockProfilesUpsert.mockResolvedValueOnce({
+      error: { message: "boom profiles" },
+    });
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "Profile Fail" })),
+      "/invite?error=update-failed"
+    );
+    expect(mockAthleteProfilesUpsert).not.toHaveBeenCalled();
+    expect(mockTeamAthletesUpsert).not.toHaveBeenCalled();
+  });
 });

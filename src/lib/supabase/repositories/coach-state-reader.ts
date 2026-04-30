@@ -10,6 +10,7 @@
 import type { SupabaseTypedClient } from "../types";
 import type {
   CoachAthleteProfile,
+  CoachChallengeAttemptRecord,
   CoachMissionRecord,
   CoachMissionState,
   CoachRepRecord,
@@ -17,9 +18,17 @@ import type {
   CoachWorkspaceState,
 } from "@/lib/coach-workspace";
 import type { MovementScoringResult, AnalysisCameraAngle } from "@/types/analysis";
-import type { MovementId } from "@/types/movements";
+import {
+  MovementIdSchema,
+  type MovementId,
+} from "@/types/movements";
+import type { LoadInput } from "@/types/load-input";
 import { assertSupabaseResult } from "./shared";
 import { reconstructScoringResultFromBundle } from "./coach-analysis-reconstructor";
+import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
+import { normalizeExerciseType } from "@/lib/analysis/exercises";
+import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
+import { listChallengeAttemptsForAthletes } from "@/lib/supabase/repositories/challenge-attempts";
 
 // ─── GoalStatus → CoachMissionState bridge ────────────────────────────────────
 
@@ -27,6 +36,46 @@ function dbStatusToCoachState(status: string): CoachMissionState {
   if (status === "in_progress") return "in_progress";
   if (status === "completed") return "completed";
   return "assigned";
+}
+
+function normalizeLoadInput(input: unknown): LoadInput {
+  if (!input || typeof input !== "object") {
+    return { value: null, unit: null, isBodyweight: false, notes: null };
+  }
+  const row = input as Record<string, unknown>;
+  return {
+    value:
+      typeof row.value === "number" && Number.isFinite(row.value)
+        ? Number(row.value)
+        : null,
+    unit: row.unit === "lb" || row.unit === "kg" ? row.unit : null,
+    isBodyweight: row.isBodyweight === true,
+    notes: typeof row.notes === "string" && row.notes.trim().length > 0 ? row.notes.trim() : null,
+  };
+}
+
+const LEGACY_MOVEMENT_ID_ALIASES: Record<string, MovementId> = {
+  "smoke-first-step": "first-step-acceleration",
+};
+
+export function normalizeCoachMovementId(value: unknown): MovementId {
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    const canonical = MovementIdSchema.safeParse(trimmed);
+    if (canonical.success) {
+      return canonical.data;
+    }
+    const alias = LEGACY_MOVEMENT_ID_ALIASES[trimmed];
+    if (alias) {
+      return alias;
+    }
+    const lower = trimmed.toLowerCase();
+    if (lower.includes("first-step")) return "first-step-acceleration";
+    if (lower.includes("sprint")) return "sprint-mechanics";
+    if (lower.includes("jump")) return "basic-jump-takeoff";
+    if (lower.includes("landing")) return "landing-mechanics";
+  }
+  return "first-step-acceleration";
 }
 
 // ─── Main reader ──────────────────────────────────────────────────────────────
@@ -100,6 +149,11 @@ export async function readCoachStateFromDb(
   if (athleteIds.length === 0) {
     return null;
   }
+
+  const challengeAttemptRows = await listChallengeAttemptsForAthletes(
+    client,
+    athleteIds
+  );
 
   // ── 4. Athlete profiles ──────────────────────────────────────────────────────
   const [profilesRes, athleteProfilesRes] = await Promise.all([
@@ -283,24 +337,78 @@ export async function readCoachStateFromDb(
   for (const capture of captureRows ?? []) {
     const analysis = analysisByCapture.get(capture.id);
     if (!analysis) continue;
+    const movementId = normalizeCoachMovementId(capture.movement_id);
+    const analysisMovementId = normalizeCoachMovementId(analysis.movement_id);
+    const analysisForReconstruction =
+      analysisMovementId === analysis.movement_id
+        ? analysis
+        : { ...analysis, movement_id: analysisMovementId };
 
     const metrics = metricsByAnalysis.get(analysis.id) ?? [];
     const faults = faultsByAnalysis.get(analysis.id) ?? [];
     const cues = cuesByAnalysis.get(analysis.id) ?? [];
 
     const result: MovementScoringResult = reconstructScoringResultFromBundle(
-      analysis,
+      analysisForReconstruction,
       metrics,
       faults,
       cues
     );
 
     const uploadMeta = (capture.upload_metadata ?? {}) as JsonObj;
+    const rawOutput = (analysis.raw_output ?? {}) as JsonObj;
+    const feedbackItems = Array.isArray(rawOutput.feedbackItems)
+      ? (rawOutput.feedbackItems as Array<Record<string, unknown>>)
+      : [];
+    const velocityMetrics = getVelocityMetricsFromRawOutput(rawOutput);
+    const exerciseType = normalizeExerciseType(
+      uploadMeta.exerciseType,
+      movementId
+    );
+    const movementScoreObject =
+      typeof rawOutput.movementScore === "object" && rawOutput.movementScore !== null
+        ? (rawOutput.movementScore as Record<string, unknown>)
+        : null;
+    const movementScore =
+      movementScoreObject && typeof movementScoreObject.total === "number"
+        ? Number(movementScoreObject.total)
+        : result.totalScore;
+    const movementScoreLabel =
+      movementScoreObject && typeof movementScoreObject.label === "string"
+        ? String(movementScoreObject.label)
+        : "Solid";
+    const topIssue =
+      feedbackItems.length > 0 && typeof feedbackItems[0].issueTitle === "string"
+        ? String(feedbackItems[0].issueTitle)
+        : null;
+    const loadInput = normalizeLoadInput(uploadMeta.loadInput ?? rawOutput.loadInput);
+    const coachingNote = normalizeCoachingNote({
+      persisted: rawOutput.coachingNote,
+      exerciseType,
+      movementScore,
+      movementScoreLabel,
+      feedbackItems: feedbackItems
+        .filter(
+          (item): item is { issueTitle: string; correctionCue: string; severity: "low" | "medium" | "high" } =>
+            typeof item.issueTitle === "string" &&
+            typeof item.correctionCue === "string" &&
+            (item.severity === "low" || item.severity === "medium" || item.severity === "high")
+        )
+        .map((item) => ({
+          issueTitle: item.issueTitle,
+          correctionCue: item.correctionCue,
+          severity: item.severity,
+        })),
+      topIssue,
+      velocityMetrics,
+      loadInput,
+      previousHistorySummary: null,
+    });
 
     reps.push({
       repId: capture.id,
       athleteId: capture.athlete_id,
-      movementId: capture.movement_id as MovementId,
+      movementId,
       createdAt: capture.captured_at,
       cameraAngle:
         (capture.camera_angle as AnalysisCameraAngle) ??
@@ -312,6 +420,18 @@ export async function readCoachStateFromDb(
       result,
       videoPath: capture.video_path ?? null,
       storageBucket: capture.storage_bucket ?? null,
+      exerciseType:
+        uploadMeta.exerciseType != null
+          ? String(uploadMeta.exerciseType)
+          : rawOutput.exerciseType != null
+            ? String(rawOutput.exerciseType)
+            : null,
+      loadInput,
+      analysisSource:
+        typeof rawOutput.analysisSource === "string" ? rawOutput.analysisSource : "heuristic",
+      topIssue,
+      velocityMetrics,
+      coachingNote,
     });
   }
 
@@ -355,7 +475,7 @@ export async function readCoachStateFromDb(
     return {
       id: m.id,
       athleteId: m.athlete_id,
-      movementId: m.movement_id as MovementId,
+      movementId: normalizeCoachMovementId(m.movement_id),
       title: m.title,
       description: m.description ?? "",
       targetScore: m.target_score ?? 70,
@@ -386,13 +506,14 @@ export async function readCoachStateFromDb(
     const latestAthleteRep = reps.find((r) => r.athleteId === id);
     const primaryMovementId =
       settings.primaryMovementId != null
-        ? (String(settings.primaryMovementId) as MovementId)
+        ? normalizeCoachMovementId(settings.primaryMovementId)
         : latestAthleteRep?.movementId ?? "first-step-acceleration";
 
     return [
       {
         id,
         name: profile.full_name,
+        email: profile.email,
         team: team?.name ?? "Team",
         sport: ap.primary_sport ?? "Sport",
         position:
@@ -418,6 +539,22 @@ export async function readCoachStateFromDb(
     }
   }
 
+  const challengeAttempts: CoachChallengeAttemptRecord[] = challengeAttemptRows.map((row) => ({
+    id: row.id,
+    athleteId: row.athlete_id,
+    challengeSlug: row.challenge_slug,
+    challengeName: row.challenge_name,
+    exerciseType: row.exercise_type,
+    targetBpm: row.target_bpm,
+    rhythmScore: row.rhythm_score,
+    tempoAccuracy: row.tempo_accuracy,
+    movementScore: row.movement_score,
+    fatigueDropPercent: row.fatigue_drop_percent,
+    source: row.source,
+    confidence: row.confidence,
+    createdAt: row.created_at,
+  }));
+
   // ── 15. Assemble workspace ───────────────────────────────────────────────────
 
   const teamName = teamRows[0]?.name ?? "Team";
@@ -430,6 +567,7 @@ export async function readCoachStateFromDb(
     teamName,
     athletes,
     reps: reps.sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    challengeAttempts,
     missions,
     reviews,
     athleteNotes,

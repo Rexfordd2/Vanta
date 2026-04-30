@@ -181,6 +181,14 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     redirect("/invite?error=session-expired");
   }
 
+  const invitedByCoachIdCandidate = String(
+    user.app_metadata?.invited_by_coach_id ?? ""
+  ).trim();
+  const inviteRole = String(user.app_metadata?.role ?? "").trim();
+  if (inviteRole !== "athlete" || !isUuid(invitedByCoachIdCandidate)) {
+    redirect("/invite?error=session-expired");
+  }
+
   const { error: updateError } = await supabase.auth.updateUser({
     password,
     data: {
@@ -197,15 +205,22 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
 
   // Persist role in app_metadata (admin-controlled) — the invite flow sets
   // the role to "athlete"; user_metadata alone is not trusted for authorization.
-  await admin.auth.admin.updateUserById(user.id, {
+  const { error: appMetadataError } = await admin.auth.admin.updateUserById(user.id, {
     app_metadata: { role: "athlete" },
   });
+  if (appMetadataError) {
+    console.error(
+      "[auth/invite] failed to enforce athlete app_metadata:",
+      appMetadataError.message
+    );
+    redirect("/invite?error=update-failed");
+  }
 
   const nameParts = fullName.split(" ");
   const firstName = nameParts[0] ?? fullName;
   const lastName = nameParts.slice(1).join(" ") || null;
 
-  await admin.from("profiles").upsert(
+  const { error: profileUpsertError } = await admin.from("profiles").upsert(
     {
       id: user.id,
       role: "athlete",
@@ -215,8 +230,12 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     },
     { onConflict: "id" }
   );
+  if (profileUpsertError) {
+    console.error("[auth/invite] profiles upsert failed:", profileUpsertError.message);
+    redirect("/invite?error=update-failed");
+  }
 
-  await admin.from("athlete_profiles").upsert(
+  const { error: athleteProfileUpsertError } = await admin.from("athlete_profiles").upsert(
     {
       id: user.id,
       display_name: fullName,
@@ -225,10 +244,13 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     },
     { onConflict: "id" }
   );
-
-  const invitedByCoachIdCandidate = String(
-    user.app_metadata?.invited_by_coach_id ?? ""
-  ).trim();
+  if (athleteProfileUpsertError) {
+    console.error(
+      "[auth/invite] athlete_profiles upsert failed:",
+      athleteProfileUpsertError.message
+    );
+    redirect("/invite?error=update-failed");
+  }
 
   if (isUuid(invitedByCoachIdCandidate)) {
     const { data: coachTeam } = await admin
@@ -241,7 +263,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       .maybeSingle();
 
     if (coachTeam?.team_id) {
-      await admin.from("team_athletes").upsert(
+      const { error: teamAthleteUpsertError } = await admin.from("team_athletes").upsert(
         {
           team_id: coachTeam.team_id,
           athlete_id: user.id,
@@ -253,6 +275,13 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
         },
         { onConflict: "team_id,athlete_id" }
       );
+      if (teamAthleteUpsertError) {
+        console.error(
+          "[auth/invite] team_athletes upsert failed:",
+          teamAthleteUpsertError.message
+        );
+        redirect("/invite?error=update-failed");
+      }
     }
   }
 

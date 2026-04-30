@@ -32,7 +32,7 @@ starting any flow.
 | P-01 | Supabase project live with all migrations applied | Run `node scripts/verify-storage.mjs`; expect exit 0 | |
 | P-02 | `NEXT_PUBLIC_DEMO_MODE=false` **explicitly** in production (rebuild after setting) | `GET /api/launch/status` → `deployment.demoMode === false` and `deployment.demoModeSetting === "false"` | |
 | P-03 | App deployed and reachable | `curl <APP_URL>/api/health` → `200` | |
-| P-04 | At least one coach account exists | Supabase dashboard → Auth → Users → confirm `role: "coach"` in `user_metadata` | |
+| P-04 | At least one coach account exists | Supabase dashboard → Auth → Users → confirm `app_metadata.role = "coach"` | |
 | P-05 | At least one athlete email available to invite (not yet registered) | Use a real mailbox you control | |
 
 ---
@@ -185,7 +185,7 @@ receives the invite, sets a password, and is granted access to `/app` with the
 | 6 | `/invite` page loads with the "You're Invited" form | Name and password fields visible; no "no valid invite session" message | | |
 | 7 | Fill in full name and a password (≥ 8 characters); click **Accept Invite** | `acceptInviteAction` fires; `profiles` row upserted with `role = "athlete"`; `athlete_profiles` row upserted; redirect to `/app` | | |
 | 8 | `/app` (athlete dashboard) loads | Athlete sees their dashboard; no redirect to `/login`; no 403 | | |
-| 9 | Check Supabase Auth → Users | Athlete user exists; `user_metadata.role = "athlete"` | | |
+| 9 | Check Supabase Auth → Users | Athlete user exists; `app_metadata.role = "athlete"` | | |
 | 10 | Check Supabase `profiles` table | Row exists with correct `id`, `role = "athlete"`, `email`, `full_name` | | |
 | 11 | Check Supabase `athlete_profiles` table | Row exists with `id` matching the athlete's auth UUID | | |
 | 12 | Log out as athlete; log back in at `/login` | Session re-established; lands at `/app` again | | |
@@ -197,7 +197,7 @@ receives the invite, sets a password, and is granted access to `/app` with the
 - [ ] Screenshot of `/app` dashboard loaded as the athlete
 - [ ] Supabase `profiles` row: `id`, `role`, `full_name`, `email`
 - [ ] Supabase `athlete_profiles` row: `id`, `display_name`
-- [ ] Supabase Auth user: `user_metadata.role = "athlete"`
+- [ ] Supabase Auth user: `app_metadata.role = "athlete"`
 
 ### Failure States
 
@@ -209,8 +209,22 @@ receives the invite, sets a password, and is granted access to `/app` with the
 | `acceptInviteAction` fails with `session-expired` | Session was lost between `/invite` load and form submission | Re-invite; check if browser is blocking cookies |
 | `POST /api/invite` returns `409` | Athlete email already in Supabase Auth (registered or previously invited) | Athlete can sign in directly at `/login` |
 | `POST /api/invite` returns `401` | Coach is not authenticated when making the call | Confirm coach session cookie; check middleware logs |
-| Athlete lands at `/coach` after signup | `role` was set incorrectly; `user_metadata.role` is `"coach"` | Check `acceptInviteAction` — it should hardcode `role: "athlete"` |
-| `/app` redirects back to `/login` after signup | `user_metadata.role` not set; middleware denies access | Check `athlete_profiles` upsert succeeded; check `user_metadata` in Supabase Auth |
+| Athlete lands at `/coach` after signup | `role` was set incorrectly; `app_metadata.role` is `"coach"` | Check `acceptInviteAction` — it should hardcode `role: "athlete"` |
+| `/app` redirects back to `/login` after signup | `app_metadata.role` not set; middleware denies access | Check `athlete_profiles` upsert succeeded; check `app_metadata` in Supabase Auth |
+
+### Rate-Limit-Safe Final Invite Plan
+
+Use this plan when Supabase Auth invite email limits are active. It validates the
+same secure invite flow without repeatedly calling `inviteUserByEmail`.
+
+| Step | Action | Expected result |
+|------|--------|-----------------|
+| 1 | Stop live retries once `/api/invite` reports provider failure and logs indicate `email rate limit exceeded` | No further email invite calls are made during cooldown |
+| 2 | Keep `/api/invite` UI/API verification to one confirmation call after cooldown only | Rate-limit pressure stays low |
+| 3 | Generate one admin invite link locally: `node scripts/generate-invite-link.mjs --email <athlete-email> --coach-id <coach-uuid>` | Script prints a one-time invite URL (email is not sent) |
+| 4 | Open the generated link in a fresh browser session and complete `/invite` form | `acceptInviteAction` runs with invite session and redirects to `/app` |
+| 5 | Verify Auth + DB writes: `app_metadata.role=athlete`, `invited_by_coach_id`, `profiles`, `athlete_profiles`, team link | Invite acceptance succeeds without bypassing auth/RLS checks |
+| 6 | Record evidence and mark email-delivery validation as deferred until quota resets | Launch checklist remains auditable |
 
 ### Result
 
