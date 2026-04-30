@@ -44,7 +44,7 @@ async function main() {
   }
 
   const origin = toOrigin(appUrl);
-  const redirectTo = `${origin}/auth/callback?next=/invite?coach=${coachId}`;
+  const redirectTo = `${origin}/invite/complete?coach=${coachId}`;
 
   const admin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },

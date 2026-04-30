@@ -6,6 +6,7 @@ import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
+import { logInviteDebug } from "@/lib/auth/invite-debug";
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -162,6 +163,11 @@ export async function logoutAction(): Promise<void> {
 export async function acceptInviteAction(formData: FormData): Promise<void> {
   const fullName = String(formData.get("fullName") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  logInviteDebug("accept_invite_action_start", {
+    path: "/invite",
+    fullNameProvided: Boolean(fullName),
+    passwordLength: password.length,
+  });
 
   if (!fullName || !password) {
     redirect("/invite?error=fields-required");
@@ -176,6 +182,14 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     data: { user },
     error: sessionError,
   } = await supabase.auth.getUser();
+  logInviteDebug("accept_invite_action_get_user", {
+    hasSessionError: Boolean(sessionError),
+    hasUser: Boolean(user),
+    userId: user?.id ?? null,
+    userEmail: user?.email ?? null,
+    hasAthleteRoleMetadata: user?.app_metadata?.role === "athlete",
+    hasInvitedByCoachMetadata: Boolean(user?.app_metadata?.invited_by_coach_id),
+  });
 
   if (sessionError || !user) {
     redirect("/invite?error=session-expired");
@@ -186,6 +200,11 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   ).trim();
   const inviteRole = String(user.app_metadata?.role ?? "").trim();
   if (inviteRole !== "athlete" || !isUuid(invitedByCoachIdCandidate)) {
+    logInviteDebug("accept_invite_action_invalid_metadata", {
+      userId: user.id,
+      inviteRole,
+      invitedByCoachIdLooksLikeUuid: isUuid(invitedByCoachIdCandidate),
+    });
     redirect("/invite?error=session-expired");
   }
 
@@ -198,6 +217,9 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   });
 
   if (updateError) {
+    logInviteDebug("accept_invite_action_password_update_failed", {
+      userId: user.id,
+    });
     redirect("/invite?error=update-failed");
   }
 
@@ -285,6 +307,10 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     }
   }
 
+  logInviteDebug("accept_invite_action_success", {
+    userId: user.id,
+    invitedByCoachId: invitedByCoachIdCandidate,
+  });
   redirect("/app");
 }
 

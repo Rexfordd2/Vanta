@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { logInviteDebug } from "@/lib/auth/invite-debug";
 
 function callbackErrorRedirectPath(
   safeNext: string,
@@ -30,6 +31,20 @@ function canUseClientHashSessionFallback(
     return true;
   }
   return type === "invite" || type === "recovery";
+}
+
+function inviteCompletionPath(nextPath: string): string {
+  if (!nextPath.startsWith("/invite")) {
+    return nextPath;
+  }
+
+  try {
+    const parsed = new URL(nextPath, "http://local.test");
+    parsed.pathname = "/invite/complete";
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return "/invite/complete";
+  }
 }
 
 /**
@@ -62,10 +77,19 @@ export async function GET(request: NextRequest) {
   // Safety: only allow relative paths to avoid open-redirect attacks.
   const safeNext =
     next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  const safeDestination = inviteCompletionPath(safeNext);
 
   const supabase = await createSupabaseServerComponentClient();
 
   const errorRedirect = callbackErrorRedirectPath(safeNext, type);
+  logInviteDebug("auth_callback_initial_request", {
+    path: "/auth/callback",
+    hasCode: Boolean(code),
+    hasTokenHash: Boolean(tokenHash),
+    type: type ?? null,
+    safeNext,
+    safeDestination,
+  });
 
   if (code) {
     // PKCE flow (sign-up confirmation, OAuth, magic link)
@@ -96,10 +120,10 @@ export async function GET(request: NextRequest) {
      * client-side session hydrator can process hash tokens.
      */
     if (canUseClientHashSessionFallback(safeNext, type)) {
-      return NextResponse.redirect(new URL(safeNext, origin));
+      return NextResponse.redirect(new URL(safeDestination, origin));
     }
     return NextResponse.redirect(new URL(errorRedirect, origin));
   }
 
-  return NextResponse.redirect(new URL(safeNext, origin));
+  return NextResponse.redirect(new URL(safeDestination, origin));
 }

@@ -5,7 +5,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { acceptInviteAction } from "../actions";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
-import { InviteSessionHydrator } from "./invite-session-hydrator";
+import { logInviteDebug } from "@/lib/auth/invite-debug";
 
 export const metadata = { title: "You're Invited" };
 
@@ -19,15 +19,34 @@ export default async function InvitePage({ searchParams }: Props) {
   // Check whether the athlete arrived here with a valid session.
   // The auth/callback route exchanges the OTP token before redirecting here.
   let hasSession = false;
+  let userId: string | null = null;
+  let userEmail: string | null = null;
+  let hasAthleteRoleMetadata = false;
+  let hasInvitedByCoachMetadata = false;
   try {
     const supabase = await createSupabaseServerComponentClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     hasSession = !!user;
+    userId = user?.id ?? null;
+    userEmail = user?.email ?? null;
+    hasAthleteRoleMetadata = user?.app_metadata?.role === "athlete";
+    hasInvitedByCoachMetadata = Boolean(user?.app_metadata?.invited_by_coach_id);
   } catch {
     // Supabase env not available (e.g., demo mode). Treat as no session.
   }
+
+  logInviteDebug("invite_server_render", {
+    path: "/invite",
+    coachParamPresent: Boolean(coach),
+    errorParamPresent: Boolean(error),
+    hasSession,
+    userId,
+    userEmail,
+    hasAthleteRoleMetadata,
+    hasInvitedByCoachMetadata,
+  });
 
   return (
     <>
@@ -49,8 +68,6 @@ export default async function InvitePage({ searchParams }: Props) {
           )}
         </p>
       </div>
-
-      <InviteSessionHydrator hasSession={hasSession} />
 
       {error && (
         <div

@@ -21,9 +21,9 @@ import {
  *      athlete's email, embedding the coach's ID in the redirect URL.
  *   3. Supabase sends an email with the invite link (if email provider is
  *      configured). The link points to:
- *        /auth/callback?token_hash=…&type=invite&next=/invite?coach=<coachId>
- *   4. After the callback exchanges the token, the athlete lands on /invite
- *      where they complete their profile (acceptInviteAction).
+ *        /invite/complete?coach=<coachId>#access_token=…&refresh_token=…
+ *   4. /invite/complete consumes hash tokens client-side, establishes the
+ *      session, then forwards to /invite for profile completion.
  *
  * Returns: { invited: true } or { error: string }
  */
@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
 
     const { data: inviteData, error: inviteError } =
       await admin.auth.admin.inviteUserByEmail(athleteEmail, {
-        redirectTo: `${appUrl}/auth/callback?next=/invite?coach=${user.id}`,
+        redirectTo: `${appUrl}/invite/complete?coach=${user.id}`,
         data: {
           role: "athlete",
           invited_by_coach_id: user.id,

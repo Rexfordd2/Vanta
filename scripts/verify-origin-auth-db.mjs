@@ -438,7 +438,7 @@ function printValueMatchSummary() {
   │  Supabase Auth → Redirect URLs (add all 3): │                                              │
   │    ${(`${origin}/auth/callback`).padEnd(60)} │
   │    ${(`${origin}/auth/callback?next=/login/reset-password`).padEnd(60)} │
-  │    ${(`${origin}/auth/callback?next=/invite*`).padEnd(60)} │
+  │    ${(`${origin}/invite/complete*`).padEnd(60)} │
   │  Vercel env NEXT_PUBLIC_SUPABASE_URL        │  ${(supabaseUrl ?? "<SUPABASE_URL>").padEnd(32)} │
   │  Shell NEXT_PUBLIC_SUPABASE_URL (preflight) │  same as above                               │
   └─────────────────────────────────────────────────────────────────┘`);
