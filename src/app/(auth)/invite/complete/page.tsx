@@ -24,13 +24,22 @@ export default function InviteCompletePage() {
     const currentUrl = new URL(window.location.href);
     const coach = currentUrl.searchParams.get("coach");
 
-    const redirectToInvite = (error?: string) => {
+    const redirectToInvite = (params?: {
+      error?: string;
+      inviteUserId?: string | null;
+    }) => {
+      const { error, inviteUserId } = params ?? {};
       const destination = buildInvitePath(coach, error);
+      const destinationUrl = new URL(destination, window.location.origin);
+      if (inviteUserId) {
+        destinationUrl.searchParams.set("invite_uid", inviteUserId);
+      }
       logInviteDebug("invite_complete_redirect", {
-        destination,
+        destination: `${destinationUrl.pathname}${destinationUrl.search}`,
         hasError: Boolean(error),
+        hasInviteUserId: Boolean(inviteUserId),
       });
-      window.location.replace(destination);
+      window.location.replace(`${destinationUrl.pathname}${destinationUrl.search}`);
     };
 
     const completeInviteSession = async () => {
@@ -54,11 +63,29 @@ export default function InviteCompletePage() {
 
       if (!accessToken || !refreshToken) {
         setMessage("Invite session could not be established.");
-        redirectToInvite("session-expired");
+        redirectToInvite({ error: "session-expired" });
         return;
       }
 
       const supabase = getSupabaseBrowserClient();
+      const {
+        data: { session: existingSession },
+        error: existingSessionError,
+      } = await supabase.auth.getSession();
+      logInviteDebug("invite_complete_existing_session", {
+        hasSessionReadError: Boolean(existingSessionError),
+        existingSessionHasUser: Boolean(existingSession?.user),
+        existingSessionUserId: existingSession?.user?.id ?? null,
+        existingSessionUserEmail: existingSession?.user?.email ?? null,
+      });
+
+      const { error: signOutError } = await supabase.auth.signOut({
+        scope: "local",
+      });
+      logInviteDebug("invite_complete_local_signout", {
+        signOutSucceeded: !signOutError,
+      });
+
       const { error: setSessionError } = await supabase.auth.setSession({
         access_token: accessToken,
         refresh_token: refreshToken,
@@ -70,7 +97,7 @@ export default function InviteCompletePage() {
 
       if (setSessionError) {
         setMessage("Invite session has expired.");
-        redirectToInvite("session-expired");
+        redirectToInvite({ error: "session-expired" });
         return;
       }
 
@@ -91,18 +118,22 @@ export default function InviteCompletePage() {
         getSessionSucceeded: !getSessionError,
         getSessionHasUser: Boolean(session?.user),
         hasSupabaseCookie,
-        userId: session?.user?.id ?? null,
-        userEmail: session?.user?.email ?? null,
+        inviteSessionUserId: session?.user?.id ?? null,
+        inviteSessionUserEmail: session?.user?.email ?? null,
+        inviteSessionHasAthleteRoleMetadata: session?.user?.app_metadata?.role === "athlete",
+        inviteSessionHasInvitedByCoachMetadata: Boolean(
+          session?.user?.app_metadata?.invited_by_coach_id
+        ),
       });
 
       if (getSessionError || !session?.user) {
         setMessage("Invite session has expired.");
-        redirectToInvite("session-expired");
+        redirectToInvite({ error: "session-expired" });
         return;
       }
 
       if (!cancelled) {
-        redirectToInvite();
+        redirectToInvite({ inviteUserId: session.user.id });
       }
     };
 

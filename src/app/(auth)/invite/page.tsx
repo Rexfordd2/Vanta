@@ -10,11 +10,11 @@ import { logInviteDebug } from "@/lib/auth/invite-debug";
 export const metadata = { title: "You're Invited" };
 
 interface Props {
-  searchParams: Promise<{ coach?: string; error?: string }>;
+  searchParams: Promise<{ coach?: string; error?: string; invite_uid?: string }>;
 }
 
 export default async function InvitePage({ searchParams }: Props) {
-  const { coach, error } = await searchParams;
+  const { coach, error, invite_uid: inviteUserIdFromComplete } = await searchParams;
 
   // Check whether the athlete arrived here with a valid session.
   // The auth/callback route exchanges the OTP token before redirecting here.
@@ -44,6 +44,11 @@ export default async function InvitePage({ searchParams }: Props) {
     hasSession,
     userId,
     userEmail,
+    inviteUserIdFromComplete: inviteUserIdFromComplete ?? null,
+    inviteServerUserMatchesInviteUser:
+      Boolean(userId) &&
+      Boolean(inviteUserIdFromComplete) &&
+      userId === inviteUserIdFromComplete,
     hasAthleteRoleMetadata,
     hasInvitedByCoachMetadata,
   });
