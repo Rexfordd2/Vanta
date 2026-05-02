@@ -69,6 +69,7 @@ Apply migrations in order to the production Supabase project:
 | 1 | `20260406120000_vanta_initial_schema.sql` | Full schema: profiles, sessions, rep_captures, billing_customers, storage buckets | Required for all features |
 | 2 | `20260407130000_analytics_events.sql` | `analytics_events` table + indexes | Required for `/api/events` |
 | 3 | `20260407150000_storage_delete_policies.sql` | DELETE RLS policies for rep-videos and rep-thumbnails | Required for storage |
+| 4 | `20260414000000_write_policies_and_camera_angles.sql` | Adds write-path RLS policies and extends `camera_angle` enum (`front_45`, `rear_45`) | Required for authenticated write flows and angle consistency |
 
 **Fastest path (Supabase SQL editor):**
 

@@ -3,7 +3,7 @@
  * verify-launch-roles.mjs
  *
  * Optional closed-beta safeguard: confirm that known Supabase user accounts have
- * the correct user_metadata.role JWT claim before invites are sent.
+ * the correct app_metadata.role JWT claim before invites are sent.
  *
  * Configure by setting any of these in the operator shell:
  *   LAUNCH_VERIFY_ROLE_COACH_ID    UUID of a user who should have role="coach"
@@ -21,7 +21,7 @@
  *   0  All configured checks passed, or nothing to verify
  *   1  One or more checks failed, or required env vars missing when IDs are set
  *
- * See docs/auth-roles-onboarding.md for how to set user_metadata.role.
+ * See docs/auth-roles-onboarding.md for how to set app_metadata.role.
  */
 
 import { createClient } from "@supabase/supabase-js";
@@ -134,13 +134,14 @@ async function main() {
       continue;
     }
 
-    const actualRole = user.user_metadata?.role;
+    const actualRole = user.app_metadata?.role;
     if (actualRole !== expectedRole) {
       fail(
-        `${label}: got user_metadata.role=${JSON.stringify(actualRole)}`,
-        `Fix in Supabase dashboard:\n` +
-        `  Authentication → Users → select this user → Raw user metadata\n` +
-        `  Change the "role" field to "${expectedRole}", then save.\n` +
+        `${label}: got app_metadata.role=${JSON.stringify(actualRole)}`,
+        `Fix via Admin API or Supabase dashboard:\n` +
+        `  Authentication → Users → select this user → app_metadata\n` +
+        `  Set the "role" field to "${expectedRole}", then save.\n` +
+        `  (Do NOT use user_metadata — it is user-editable and not trusted.)\n` +
         `After saving, the user must sign out and back in to refresh their JWT.\n` +
         `Until they re-login the old role is still active in their session.`
       );

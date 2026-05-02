@@ -39,11 +39,12 @@ NEXT_TELEMETRY_DISABLED=1 npm run build
 
 ### Phase 1 — Supabase (Ops)
 
-**Pass condition:** [`SHIP_CHECKLIST.md`](../SHIP_CHECKLIST.md) §3.1–§3.3 applied **in order** to the **same** project as `NEXT_PUBLIC_SUPABASE_URL`:
+**Pass condition:** [`SHIP_CHECKLIST.md`](../SHIP_CHECKLIST.md) §3.1–§3.4 applied **in order** to the **same** project as `NEXT_PUBLIC_SUPABASE_URL`:
 
 1. `supabase/migrations/20260406120000_vanta_initial_schema.sql`
 2. `supabase/migrations/20260407130000_analytics_events.sql`
 3. `supabase/migrations/20260407150000_storage_delete_policies.sql`
+4. `supabase/migrations/20260414000000_write_policies_and_camera_angles.sql`
 
 **Highest-risk mistake:** Running migrations in **project A** while Vercel’s `NEXT_PUBLIC_SUPABASE_URL` still points at **project B**. Preflight compares shell vs deployment Supabase **hostnames** (Phase 4) — that only helps if your shell uses the **same** URL you intend for production.
 
@@ -150,7 +151,7 @@ Use **private/incognito** unless noted. Replace origin with `LAUNCH_BASE_URL`.
 | 5.1 | Ops | Open `/app` | Redirect to `/login?next=…` ([`SHIP_CHECKLIST.md`](../SHIP_CHECKLIST.md) §5.1) |
 | 5.2 | Ops | Open `/coach` | Redirect to `/login?next=…` (§5.2) |
 | 5.3 | Ops | Coach/athlete session: open `/internal/dashboard` | Denied / redirected — not admin (§5.3) |
-| 5.4 | Ops | **Admin** JWT (`user_metadata.role` = `admin`): `/internal/dashboard` then `/internal/readiness` | Pages load; readiness shows no unexpected **FAIL** (§7.1) |
+| 5.4 | Ops | **Admin** JWT (`app_metadata.role` = `admin`): `/internal/dashboard` then `/internal/readiness` | Pages load; readiness shows no unexpected **FAIL** (§7.1) |
 | 5.5 | Product | Athlete account: `/app/capture` → upload → processing → result | Core loop works on **live** URL (§4.2, §10.1). **Record** `rep_capture` id or confirm `rep_captures.video_path` in Supabase — without this, storage could be “green” for service role only. |
 | 5.6 | Product | Coach account: `/coach` → `/coach/review` → open a rep if queue non-empty; complete review/publish | §6.1–§6.3 |
 | 5.7 | Ops | Open `/demo` | Redirects to `/` ([`src/middleware.ts`](../src/middleware.ts) — not a prod auth bypass) |
@@ -176,11 +177,11 @@ If production sets `INTERNAL_READINESS_SECRET`: §2.9 — JSON readiness must re
 | Resource | Why |
 |----------|-----|
 | **Executable preflight** — `npm run preflight:closed-beta` or `npm run preflight:ship` | Single command: PASS / WARN / FAIL + exit code (Phase 4); optional `verify-launch-roles.mjs` |
-| **`scripts/verify-launch-roles.mjs`** | Auto-check `user_metadata.role` when `LAUNCH_VERIFY_ROLE_*` set |
+| **`scripts/verify-launch-roles.mjs`** | Auto-check `app_metadata.role` when `LAUNCH_VERIFY_ROLE_*` set |
 | [`SHIP_CHECKLIST.md`](../SHIP_CHECKLIST.md) §A | Hard gate |
 | This runbook | Order of operations |
 | [`.env.local.example`](../.env.local.example) | Variable semantics |
-| [`auth-roles-onboarding.md`](auth-roles-onboarding.md) | JWT `user_metadata.role` |
+| [`auth-roles-onboarding.md`](auth-roles-onboarding.md) | JWT `app_metadata.role` |
 | [`live-beta-verification.md`](live-beta-verification.md) | Detailed flow evidence |
 | [`supabase-storage-ops.md`](supabase-storage-ops.md) | Upload / RLS debugging |
 | [`BLOCKERS.md`](../BLOCKERS.md) | Known gaps (e.g. B-02 ops checklist) |
@@ -212,7 +213,7 @@ curl -sS "https://YOUR_ORIGIN/api/launch/status"
 | Broad 5xx or auth collapse after deploy | Pause invites; **promote prior Vercel deployment** (§11.1); diff env vars; redeploy fix — **do not** enable demo mode on prod with real data (§11.2) |
 | Upload/storage only broken | Re-run `node scripts/verify-storage.mjs`; Supabase Storage logs; `rep_captures` vs objects |
 | Processing stuck | Function logs; service role / DB connectivity |
-| Isolated user issues | Re-login; JWT `user_metadata.role` per [`auth-roles-onboarding.md`](auth-roles-onboarding.md) |
+| Isolated user issues | Re-login; JWT `app_metadata.role` per [`auth-roles-onboarding.md`](auth-roles-onboarding.md) |
 
 ---
 

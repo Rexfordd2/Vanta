@@ -820,3 +820,76 @@ Environment:
 - **Resolved from prior run:**
   - `/app` runtime fallback for `athletePrompt` is no longer reproduced.
   - `/app/trials` no longer shows feature-flag-off state when staging flag is enabled.
+
+---
+
+## 2026-05-01 Final Hardening Pass (Readiness + Storage + Upload)
+
+- Date/time (local): `2026-05-01 20:08-20:29 -07:00`
+- Environment URL: `https://vanta-beta.vercel.app`
+- Scope: final pre-signoff hardening for closed-beta staging (no Stripe startup, no MVP5 feature changes)
+
+### 1) Internal readiness bearer alignment
+
+Validation performed without printing secret values:
+
+- Local shell `INTERNAL_READINESS_SECRET`: initially missing.
+- Vercel Production `INTERNAL_READINESS_SECRET`: present.
+- Local secure source (`.env.production.secure`) value matches Vercel Production value.
+- Shell secret was aligned from secure local env and revalidated against Vercel (match=true).
+
+Acceptance probe results (`/api/internal/readiness` on staging):
+
+- no bearer -> `401`
+- wrong bearer -> `401`
+- correct bearer -> `200`
+
+Smoke impact:
+
+- `npm run smoke:staging` no longer reports readiness-auth mismatch warning.
+- `/api/internal/readiness` now passes transport/auth and returns staged warnings only.
+
+### 2) Storage verification
+
+Command:
+
+- `node scripts/verify-storage.mjs`
+
+Result:
+
+- Exit code `0`.
+- `rep-videos` + `rep-thumbnails` exist, private, expected limits.
+- Probe upload -> signed URL -> delete passed.
+- Non-blocking warning remains: optional `verify_storage_policies` RPC missing (manual policy-name SQL check still recommended).
+
+### 3) Real athlete upload smoke
+
+Command:
+
+- `node scripts/staging-auth-rls-smoke.mjs`
+
+Result:
+
+- `25 PASS / 0 FAIL`.
+- Athlete-authenticated upload fixture write to `rep-videos` succeeded (`Athlete upload fixture stored in rep-videos`).
+- RLS matrix checks passed (own-data visibility + unrelated coach/athlete denial paths).
+
+### 4) Source/project/origin alignment confirmation
+
+Command:
+
+- `node scripts/launch-preflight.mjs --closed-beta`
+
+Result:
+
+- Exit code `0` with `RESULT: GO`.
+- Shell Supabase host matches deployment Supabase host.
+- `LAUNCH_BASE_URL` matches deployed `NEXT_PUBLIC_APP_URL` origin.
+- `GET /api/health`, `GET /api/launch/status`, and `GET /api/internal/readiness` all pass.
+- Readiness overall remains `degraded` due to staged non-blockers (analysis heuristic + billing/Stripe staged + manual storage RLS proof reminder).
+
+### Final decision (this pass)
+
+- **Decision:** `GO WITH STAGED WARNINGS`
+- **Why:** readiness bearer alignment is fixed, storage verification passes, athlete-auth upload smoke passes, and deployment/source alignment checks are clean.
+- **Carry-forward staged warnings:** analysis provider heuristic fallback, billing/Stripe intentionally staged/disabled, and manual browser-path athlete upload/result confirmation should remain in the launch checklist evidence trail.

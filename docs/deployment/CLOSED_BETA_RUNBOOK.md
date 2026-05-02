@@ -136,14 +136,14 @@ export LAUNCH_BASE_URL="https://vanta.vercel.app"
 
 ## §4 — Auth Wiring Verification
 
-Auth is Supabase Auth with JWT `user_metadata.role`. Roles: `athlete`, `coach`, `admin`.
+Auth is Supabase Auth with JWT `app_metadata.role`. Roles: `athlete`, `coach`, `admin`.
 
 - [ ] 🔴 Open `https://YOUR_ORIGIN/app` in a **private / incognito** window → redirects to `/login?next=…` (unauthenticated users cannot reach the athlete app).
 - [ ] 🔴 Open `https://YOUR_ORIGIN/coach` in a **private / incognito** window → redirects to `/login?next=…` (unauthenticated users cannot reach the coach dashboard).
 - [ ] 🔴 Athlete session: confirm `/internal/dashboard` is **denied** or redirected (not admin).
 - [ ] 🔴 Coach session: confirm `/internal/dashboard` is **denied** or redirected (not admin).
 - [ ] 🟡 Admin account: open `/internal/dashboard` → page loads; open `/internal/readiness` → shows readiness checks.
-- [ ] 🟡 Verify `user_metadata.role` is set for at least one coach and one athlete before inviting others. Use `scripts/verify-launch-roles.mjs` (set `LAUNCH_VERIFY_ROLE_COACH_ID` / `LAUNCH_VERIFY_ROLE_ATHLETE_ID` in your shell — preflight runs it automatically).
+- [ ] 🟡 Verify `app_metadata.role` is set for at least one coach and one athlete before inviting others. Use `scripts/verify-launch-roles.mjs` (set `LAUNCH_VERIFY_ROLE_COACH_ID` / `LAUNCH_VERIFY_ROLE_ATHLETE_ID` in your shell — preflight runs it automatically).
 - [ ] 🟢 `NEXT_PUBLIC_DEMO_MODE=false` confirmed via `/api/launch/status` — see §3. This is the automated catch for the single most dangerous auth misconfiguration.
 
 **Role verification (operator shell):**
@@ -160,10 +160,11 @@ npm run preflight:closed-beta
 
 Database is Postgres via Supabase. No Prisma/Drizzle — schema is applied via SQL migrations.
 
-- [ ] 🔴 All three migrations applied **in order** to the **same** Supabase project as `NEXT_PUBLIC_SUPABASE_URL`:
+- [ ] 🔴 All four migrations applied **in order** to the **same** Supabase project as `NEXT_PUBLIC_SUPABASE_URL`:
   1. `supabase/migrations/20260406120000_vanta_initial_schema.sql`
   2. `supabase/migrations/20260407130000_analytics_events.sql`
   3. `supabase/migrations/20260407150000_storage_delete_policies.sql`
+  4. `supabase/migrations/20260414000000_write_policies_and_camera_angles.sql` (required for write-path RLS and `camera_angle` parity with UI/API)
 
 **Verify all migrations applied (Supabase SQL editor):**
 ```sql
@@ -320,7 +321,7 @@ Sign-off: ________________________________
 | Storage broken | Rerun `node scripts/verify-storage.mjs`; check Supabase Storage logs; inspect `rep_captures` rows |
 | Analytics 503 | Confirm `SUPABASE_SERVICE_ROLE_KEY` set in Vercel; confirm `analytics_events` migration applied |
 | Stripe webhook 400 | Verify `STRIPE_WEBHOOK_SECRET` matches the Stripe Dashboard signing secret for this endpoint |
-| Isolated user auth issues | Check `user_metadata.role` in Supabase Dashboard → Authentication → Users; re-run `verify-launch-roles.mjs` |
+| Isolated user auth issues | Check `app_metadata.role` in Supabase Dashboard → Authentication → Users; re-run `verify-launch-roles.mjs` |
 
 ---
 
@@ -393,7 +394,7 @@ A mismatch in any cell causes a `NO-GO` or a silently broken auth/email flow.
 | Invite or reset email link returns Supabase 400 error page | `redirectTo` URL not in Supabase redirect allowlist | Add the URL to Supabase Auth → URL Configuration → Redirect URLs |
 | `/auth/callback` returns 404 on live URL | Route not deployed (build issue) | Check Vercel build logs; confirm `src/app/auth/callback/route.ts` exists |
 | Callback redirects to `/login?error=auth-callback-failed` | OTP expired or already used; or `NEXT_PUBLIC_SUPABASE_URL` points at wrong project | Check Supabase Auth logs; re-invite or reset; confirm project URL |
-| After invite: athlete lands at `/coach` instead of `/app` | `user_metadata.role` set to `coach` instead of `athlete` | Check `acceptInviteAction` hardcodes `role: "athlete"`; inspect user in Supabase Auth |
+| After invite: athlete lands at `/coach` instead of `/app` | `app_metadata.role` set to `coach` instead of `athlete` | Check `acceptInviteAction` hardcodes `role: "athlete"`; inspect user in Supabase Auth |
 
 ---
 
@@ -438,7 +439,7 @@ Invoke-RestMethod -Uri "$($env:NEXT_PUBLIC_SUPABASE_URL)/rest/v1/profiles?select
 |----------|---------|
 | [`docs/deployment/ENVIRONMENT.md`](ENVIRONMENT.md) | Full variable-by-variable reference with impact tables and all preflight NO-GO conditions |
 | [`docs/closed-beta-launch-runbook.md`](../closed-beta-launch-runbook.md) | Ordered launch-day procedure with phase ownership and rollback triggers |
-| [`docs/auth-roles-onboarding.md`](../auth-roles-onboarding.md) | How to set `user_metadata.role` in Supabase for new users |
+| [`docs/auth-roles-onboarding.md`](../auth-roles-onboarding.md) | How to set `app_metadata.role` in Supabase for new users |
 | [`docs/supabase-storage-ops.md`](../supabase-storage-ops.md) | Upload / RLS debugging playbook |
 | [`docs/live-beta-verification.md`](../live-beta-verification.md) | Manual flow evidence templates |
 | [`.env.example`](../../.env.example) | Copy-paste env template with all variables and tier annotations |

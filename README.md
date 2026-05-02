@@ -56,6 +56,7 @@ Paste each file (in order) into the Supabase SQL editor, or use `supabase db pus
 supabase/migrations/20260406120000_vanta_initial_schema.sql
 supabase/migrations/20260407130000_analytics_events.sql
 supabase/migrations/20260407150000_storage_delete_policies.sql
+supabase/migrations/20260414000000_write_policies_and_camera_angles.sql
 ```
 
 ### 4. Run locally
@@ -147,7 +148,7 @@ src/
 - **Forgot password** → `/forgot-password` → reset email → `/auth/callback?next=/login/reset-password` → `/login/reset-password` → `updatePasswordAction`
 - **Invite** → coach sends invite → athlete clicks link → `/auth/callback?type=invite&next=/invite` → `/invite` → `acceptInviteAction`
 
-**Roles and onboarding (JWT `user_metadata.role`, admin setup, internal tools):** see [`docs/auth-roles-onboarding.md`](docs/auth-roles-onboarding.md).
+**Roles and onboarding (JWT `app_metadata.role`, admin setup, internal tools):** see [`docs/auth-roles-onboarding.md`](docs/auth-roles-onboarding.md).
 
 ---
 

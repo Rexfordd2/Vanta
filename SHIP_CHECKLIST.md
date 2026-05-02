@@ -47,7 +47,8 @@
 | 3.1 | Core schema | All app tables, RLS, core policies exist | Apply `supabase/migrations/20260406120000_vanta_initial_schema.sql` to prod project in order | Ops |
 | 3.2 | Analytics table | Ingest route can insert | Apply `supabase/migrations/20260407130000_analytics_events.sql`; table `analytics_events` exists | Ops |
 | 3.3 | Storage DELETE policies | Delete policies match runbook | Apply `supabase/migrations/20260407150000_storage_delete_policies.sql` | Ops |
-| 3.4 | Readiness probe | DB checks green | Signed-in admin: `/internal/readiness` — `analytics_events table reachable` OK; or `GET /api/internal/readiness` (Bearer if secret set) | Ops + Env |
+| 3.4 | Write-path RLS + camera enum parity | Authenticated writes succeed and UI/API angles persist without enum failures | Apply `supabase/migrations/20260414000000_write_policies_and_camera_angles.sql` | Ops |
+| 3.5 | Readiness probe | DB checks green | Signed-in admin: `/internal/readiness` — `analytics_events table reachable` OK; or `GET /api/internal/readiness` (Bearer if secret set) | Ops + Env |
 
 ---
 
@@ -68,7 +69,7 @@
 | 5.1 | Athlete gate | Unauthed → login for `/app/*` | Incognito: open `/app` → redirect to `/login?next=…` (`src/middleware.ts`) | Ops |
 | 5.2 | Coach gate | Unauthed → login for `/coach/*` | Same for `/coach` | Ops |
 | 5.3 | Admin gate | Non-admin cannot open `/internal/*` | Coach/athlete session: `/internal/dashboard` redirects away | Ops |
-| 5.4 | Admin access | Admin reaches internal tools | User with Supabase JWT `user_metadata.role` = `admin` can load `/internal/dashboard` (same gate as middleware; `profiles.role` is not used) | Ops |
+| 5.4 | Admin access | Admin reaches internal tools | User with Supabase JWT `app_metadata.role` = `admin` can load `/internal/dashboard` (same gate as middleware; `profiles.role` is not used) | Ops |
 | 5.5 | Invite / reset links | Supabase Auth URLs correct | `NEXT_PUBLIC_APP_URL`; test password reset + invite flow on staging | Env + Ops |
 | 5.6 | Email delivery | Users receive magic/invite mail | Supabase Auth SMTP/provider configured in Supabase dashboard | Ops |
 
@@ -148,7 +149,7 @@
 
 - **§1** entire (code verified).  
 - **§2**: 2.1–2.4 (Supabase public + `NEXT_PUBLIC_APP_URL` + service role + `DEMO_MODE=false`).  
-- **§3**: 3.1–3.3 (all three migrations on the prod Supabase project).  
+- **§3**: 3.1–3.4 (all four migrations on the prod Supabase project).  
 - **§4**: 4.1–4.2 (storage verified + at least one real athlete upload smoke on the deployed URL).  
 - **§5**: 5.1–5.5 (gates + admin for internal tools if you use them; 5.6 if you rely on email).  
 - **§6**: 6.1–6.3 (coach dashboard + review + override on real or test data).  
@@ -189,7 +190,7 @@ All of the following are true:
 
 - **§1** — `npm run type-check`, `npm run test`, `npm run lint`, `npm run build` succeed on the shipped commit (or preflight `--repo` exits 0).
 - **§2.1–§2.4** — Production host has real Supabase URL + anon + service role, correct `NEXT_PUBLIC_APP_URL`, and `NEXT_PUBLIC_DEMO_MODE=false`.
-- **§3.1–§3.3** — All three migrations applied to the production Supabase project.
+- **§3.1–§3.4** — All four migrations applied to the production Supabase project.
 - **§4.1** — `node scripts/verify-storage.mjs` exits 0 against that project (or equivalent SQL verification in `docs/supabase-storage-ops.md`).
 - **§4.2 + §10.1** — At least one real athlete upload → processing → result on the **deployed** URL.
 - **§5.1–§5.3** — Incognito gates for `/app/*` and `/coach/*`; non-admin cannot use `/internal/*`.
@@ -202,7 +203,7 @@ All of the following are true:
 Any one of the following is true:
 
 - Any **§1** command fails on the candidate build.
-- Migrations **§3.1–§3.3** missing, out of order, or applied to the wrong Supabase project.
+- Migrations **§3.1–§3.4** missing, out of order, or applied to the wrong Supabase project.
 - **`NEXT_PUBLIC_DEMO_MODE=true`** on the deployment used for real coaches/athletes.
 - Storage verification **§4.1** fails or buckets/policies do not match migrations.
 - Core **athlete loop** (§4.2 / §10.1) or **coach review path** (§6.1–§6.3) fails on the **live** URL.

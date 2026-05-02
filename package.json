@@ -15,6 +15,8 @@
     "preflight:repo": "node scripts/launch-preflight.mjs --repo",
     "preflight:closed-beta": "node scripts/launch-preflight.mjs --closed-beta",
     "preflight:ship": "node scripts/launch-preflight.mjs --closed-beta --repo",
+    "smoke:staging": "node scripts/smoke-check.mjs",
+    "invite:generate-link": "node scripts/generate-invite-link.mjs",
     "verify:launch-roles": "node scripts/verify-launch-roles.mjs",
     "verify:origin-auth-db": "node scripts/verify-origin-auth-db.mjs"
   },
