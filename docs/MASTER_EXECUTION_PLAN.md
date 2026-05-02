@@ -34,6 +34,8 @@
 | 4A | Just Lift Source Extraction | COMPLETE |
 | 4B | Just Lift Source Extraction (cont.) | COMPLETE |
 | 4C | Migration Safety Review + Staging Apply | COMPLETE |
+| 4 (final) | Just Lift Browser Smoke + Full Verification Pass | COMPLETE |
+| 5 | Beta Cohort Prep (docs only) | IN PROGRESS |
 
 ---
 
@@ -443,5 +445,51 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - Just Lift staging-ready: **YES** — authenticated athlete + coach browser smoke passes with all required evidence.
 - Closed-beta core remains `ready` in compatibility smoke output with staged warnings.
 - Stripe remains deferred.
+
+---
+
+## Phase 4 — Final Build Gate (2026-05-02)
+
+### npm run build result
+
+- Date/time: `2026-05-02 12:01 -07:00`
+- Branch: `chore/source-control-stabilization` @ `8521a08`
+- Command: `npm run build`
+- Exit code: **0 — PASS**
+- Compiled in: 26.4 s
+- Static pages generated: 38/38
+- Route count: 44 routes
+- Non-blocking warnings (test files only):
+  - `src/tests/api-events.test.ts:190` — `_ts` assigned but never used (`@typescript-eslint/no-unused-vars`)
+  - `src/tests/upload-flow.test.ts:126` — `mockedCreateRepCapture` assigned but never used (`@typescript-eslint/no-unused-vars`)
+  - No warnings in production source files.
+
+### Phase 4 acceptance complete
+
+- [x] `npm run build` — **PASS** (exit 0, 38/38 static pages)
+- [x] `npm run type-check` — PASS (recorded Phase 4K)
+- [x] `npm test` — PASS (473/473, recorded Phase 4K)
+- [x] `npm run smoke:staging` — PASS WITH STAGED ITEMS (4 PASS / 5 WARN / 0 FAIL, recorded Phase 4K)
+- [x] Just Lift browser smoke — PASS (athlete + coach, recorded Phase 4J)
+
+---
+
+## Phase 5 — Beta Cohort Prep
+
+| Document | Status |
+|----------|--------|
+| `docs/BETA_COHORT_RUNBOOK.md` | CREATED |
+| `docs/BETA_FEEDBACK_FORM.md` | CREATED |
+| `docs/BETA_MONITORING_CHECKLIST.md` | CREATED |
+| `docs/BETA_BUG_REPORT_TEMPLATE.md` | CREATED |
+| `docs/BETA_ROLLBACK_PLAN.md` | CREATED |
+
+### Phase 5 scope
+
+- Cohort: 3–5 athletes, 1 coach, 1 week
+- Focus flows: login, upload, analysis result, coach review, Just Lift, replay, report/export
+- Collection: bugs and confusion points
+- Monitoring: auth/upload/storage/RLS/readiness logs
+- Payment posture: no payment friction; Stripe deferred
 
 *This document is updated in-place as each phase completes.*

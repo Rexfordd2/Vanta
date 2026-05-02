@@ -1008,3 +1008,41 @@ Result:
 - Just Lift staging-ready: **YES**.
 - Closed beta core status: **ready with staged warnings** (billing deferred, compatibility payload fallbacks).
 - Stripe status: **deferred (unchanged)**.
+
+---
+
+## 2026-05-02 Final Build Gate (Phase 4 Completion)
+
+- Date/time (local): `2026-05-02 12:01 -07:00`
+- Branch: `chore/source-control-stabilization` @ `8521a08`
+- Source unchanged since Phase 4K (no code modifications since `3577334` / `4cef701` / `8521a08`).
+
+### npm run build result
+
+- Command: `npm run build`
+- Exit code: **0 — PASS**
+- Next.js version: `15.5.15`
+- Compile time: 26.4 s
+- Static pages: 38/38
+- Total routes: 44
+- Non-blocking lint warnings (test files only):
+  - `src/tests/api-events.test.ts:190` — `_ts` unused (`no-unused-vars`)
+  - `src/tests/upload-flow.test.ts:126` — `mockedCreateRepCapture` unused (`no-unused-vars`)
+  - No warnings in production source files.
+
+### Final Phase 4 command matrix
+
+| Command | Result |
+|---------|--------|
+| `npm run build` | PASS — exit 0, 38/38 pages |
+| `npm run type-check` | PASS |
+| `npm test` | PASS — 473/473 |
+| `npm run smoke:staging` | PASS WITH STAGED ITEMS — 4 PASS / 5 WARN / 0 FAIL |
+| Just Lift browser smoke | PASS — athlete + coach authenticated |
+
+### Final decision
+
+- **Decision:** `GO WITH STAGED WARNINGS`
+- **Just Lift staging-ready:** YES
+- **Closed beta core:** ready with staged warnings
+- **Stripe:** deferred (unchanged)
