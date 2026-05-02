@@ -5,6 +5,31 @@ import {
   type ChallengeAttemptSummary,
 } from "@/lib/game/personal-leaderboard";
 
+const metronomeAttempts: ChallengeAttemptSummary[] = [
+  {
+    challengeSlug: "metronome-free",
+    challengeName: "Metronome Free Lift",
+    exerciseType: "custom_other",
+    rhythmScore: 74,
+    tempoAccuracy: 76,
+    movementScore: null,
+    source: "heuristic",
+    confidence: 0.6,
+    createdAt: "2026-05-01T10:00:00.000Z",
+  },
+  {
+    challengeSlug: "metronome-free",
+    challengeName: "Metronome Free Lift",
+    exerciseType: "custom_other",
+    rhythmScore: 88,
+    tempoAccuracy: 91,
+    movementScore: null,
+    source: "heuristic",
+    confidence: 0.6,
+    createdAt: "2026-05-02T10:00:00.000Z",
+  },
+];
+
 const attempts: ChallengeAttemptSummary[] = [
   {
     challengeSlug: "tempo-squat",
@@ -62,6 +87,32 @@ describe("getChallengeReplayBreakdown", () => {
 
   it("returns null when challenge has no attempts", () => {
     expect(getChallengeReplayBreakdown(attempts, "deadlift-tempo")).toBeNull();
+  });
+});
+
+describe("metronome-free leaderboard and replay", () => {
+  it("groups metronome-free attempts and keeps best score", () => {
+    const leaderboard = buildPersonalLeaderboard(metronomeAttempts);
+    expect(leaderboard).toHaveLength(1);
+    expect(leaderboard[0].challengeSlug).toBe("metronome-free");
+    expect(leaderboard[0].bestRhythmScore).toBe(88);
+    expect(leaderboard[0].attemptCount).toBe(2);
+  });
+
+  it("returns latest/previous replay for metronome-free", () => {
+    const replay = getChallengeReplayBreakdown(metronomeAttempts, "metronome-free");
+    expect(replay).not.toBeNull();
+    expect(replay?.latest.rhythmScore).toBe(88);
+    expect(replay?.previous?.rhythmScore).toBe(74);
+    expect(replay?.rhythmDelta).toBe(14);
+  });
+
+  it("metronome-free appears alongside standard challenges in a mixed leaderboard", () => {
+    const mixed = buildPersonalLeaderboard([...attempts, ...metronomeAttempts]);
+    const slugs = mixed.map((e) => e.challengeSlug);
+    expect(slugs).toContain("metronome-free");
+    expect(slugs).toContain("tempo-squat");
+    expect(mixed).toHaveLength(3);
   });
 });
 

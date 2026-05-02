@@ -106,8 +106,14 @@ function buildWarning(source: RhythmSource, hasTiming: boolean): string | null {
   return null;
 }
 
+const BPM_MIN = 20;
+const BPM_MAX = 240;
+const BPM_FALLBACK = 60;
+
 export function computeRhythmScore(input: RhythmScoringInput): RhythmScore {
-  const safeTargetBpm = isFinitePositiveNumber(input.targetBpm) ? input.targetBpm : 60;
+  const safeTargetBpm = isFinitePositiveNumber(input.targetBpm)
+    ? clamp(input.targetBpm, BPM_MIN, BPM_MAX)
+    : BPM_FALLBACK;
   const targetRepDurationMs = 60000 / safeTargetBpm;
 
   const explicitDurations = sanitizeDurations(input.repDurationsMs);

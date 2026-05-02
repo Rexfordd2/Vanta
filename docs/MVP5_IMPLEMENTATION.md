@@ -101,3 +101,40 @@
 - Coach browser smoke: login → `/coach` authenticated; `/coach/athletes` shows only assigned athlete; athlete detail shows "Just Lift insights (read-only)" with live Tempo Squat attempt; no unrelated athlete data; no private video URLs.
 - Overall MVP5 status: **staging-ready**. Persistence, RLS, and browser evidence for full athlete/coach Just Lift UX are all validated.
 
+## 2026-05-02 Phase 6A/6B Notes — Music + Adjustable Metronome
+
+### Phase 6A: Architecture documentation
+- Created `docs/JUST_LIFT_MUSIC_BANK_PLAN.md`: full music bank architecture plan covering current Just Lift state, three mode types (Metronome, Song Sync, Challenge), Music Bank data model, rights/safety model, BPM sync model, phased roadmap (6B–6G), future env var placeholders, SoundCloud constraints, and hard guardrails.
+
+### Phase 6B: Adjustable Metronome Mode implemented
+- **Domain helpers:** `src/lib/game/metronome.ts` — deterministic types (`MetronomeSettings`, `BeatGrid`), BPM/subdivision/phase sanitization, `buildBeatGrid`, `getBeatIndex`, `getRepIndex`, `isOnBeat`. BPM range (20–240, fallback 60) aligned with `challenge-attempts.ts`.
+- **Athlete UI:** `src/components/athlete/metronome-mode.tsx` — BPM slider + manual input, subdivision selector (1/1, 1/2, 1/4), beats-per-rep, movement phase, start/pause/reset with stable Web Audio scheduler, visual pulse, beat counter, rep marking, score attempt via `computeRhythmScore`, save via `submitChallengeAttemptAction` with effective BPM in payload.
+- **Route:** `src/app/app/metronome/page.tsx` — separate page, `FLAGS.gameMode` gated, consistent with existing Just Lift behavior.
+- **Navigation link:** `src/components/athlete/demo-screens.tsx` — "Modes" section linking to `/app/metronome` added above challenge cards; existing challenge flow unchanged.
+- **Persistence:** effective metronome BPM is used in both `computeRhythmScore` and `submitChallengeAttemptAction` payload; slug `metronome-free`, exercise type `custom_other`; demo-mode save guard preserved.
+- **Challenge template registered (Phase 6B fix):** `metronome-free` added to `src/lib/game/challenge-templates.ts` as an active template (`id: metronome-free`, `exerciseType: custom_other`, `targetBpm: 60`, `scoringMode: rhythm`, `difficulty: beginner`). This resolves the server-side save blocker where `submitChallengeAttemptAction` rejected unknown slugs via `listChallengeTemplates(true)`.
+- **BPM range alignment (Phase 6B fix):** `src/lib/game/rhythm-scoring.ts` now applies the same 20–240 clamp + fallback-60 behavior as `metronome.ts` and `challenge-attempts.ts`. All BPM enforcement points are consistent.
+
+### Phase 6B: Save path — end-to-end verified
+- `metronome-mode.tsx` → `submitChallengeAttemptAction` → `normalizeChallengeAttempt` → `createChallengeAttempt` → `challenge_attempts` row. Slug `metronome-free` now passes template validation.
+- `rawOutput.metronomeSettings` is preserved through normalization and persisted in `raw_output`.
+- Personal leaderboard and recent attempts filter by `challengeSlug === "metronome-free"` — works generically via existing `listPersonalChallengeAttemptsAction` / `listPersonalChallengeLeaderboardAction`.
+- Replay breakdown renders for metronome attempts via `buildReplayBreakdown` (slug-agnostic).
+- Coach assigned read path: `listChallengeAttemptsForAthletes` returns all attempts including `metronome-free` for assigned athletes; no slug exclusion. RLS unchanged.
+
+### Phase 6B: Tests
+- `src/tests/metronome.test.ts` — 47 tests: BPM sanitization/clamping, beats-per-rep/subdivision/movement-phase sanitization, `buildBeatGrid` math, beat/rep index progression, on-beat detection, score timing against beat grid, custom metronome challenge attempt normalization, **scoring BPM range enforcement** (clamping at 20/240, fallback for invalid).
+- `src/tests/challenge-templates.test.ts` — 7 tests: updated count (6 templates), `metronome-free` BPM pin, **`metronome-free` registration and server validation pattern** tests.
+- `src/tests/personal-leaderboard.test.ts` — 6 tests: **metronome-free leaderboard grouping, best score, replay, mixed-challenge** tests added.
+- `src/tests/replay-breakdown.test.ts` — 4 tests: **metronome-free replay with `metronomeSettings` in rawOutput** added.
+- `npm test` → 526/526 PASS; `npm run type-check` → PASS; `npm run build` → PASS.
+
+### Deferred (Phase 6B/6C scope boundary)
+- SoundCloud API integration — deferred to Phase 6F.
+- Uploaded MP3 private storage — deferred to Phase 6D.
+- Music Bank schema/table — deferred to Phase 6C.
+- Copyright-free / AI-generated music bank — deferred to Phase 6E.
+- Stripe/billing — deferred, unchanged.
+- No SoundCloud credentials added.
+- No music-bank schema migrations applied.
+

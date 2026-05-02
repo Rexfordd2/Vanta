@@ -160,3 +160,46 @@
   - No unrelated athlete data visible; no write controls in Just Lift section.
 - `npm test` → 473/473 PASS; `npm run type-check` → PASS; `npm run smoke:staging` → PASS WITH STAGED ITEMS.
 - Just Lift staging-ready declaration: **COMPLETE**. All required browser evidence is now on record.
+
+## 2026-05-02 Phase 6A/6B Addendum — Music + Metronome
+
+### New mode added: Adjustable Metronome
+- Route: `src/app/app/metronome/page.tsx` (separate page, `FLAGS.gameMode` gated).
+- UI component: `src/components/athlete/metronome-mode.tsx`.
+- Domain helpers: `src/lib/game/metronome.ts` (`MetronomeSettings`, `BeatGrid`, `buildBeatGrid`, sanitizers, beat-grid utilities).
+- Navigation: "Modes" entry added to `/app/trials` Just Lift screen; challenge cards unchanged.
+- Persistence: uses existing `challenge_attempts` table via `submitChallengeAttemptAction` with slug `metronome-free`; effective BPM consistent between scoring and saved row.
+- Architecture plan: `docs/JUST_LIFT_MUSIC_BANK_PLAN.md` created with full Music Bank roadmap.
+
+### Phase 6B save-path fix
+- **Blocker resolved:** `metronome-free` was not registered in `challenge-templates.ts`; `submitChallengeAttemptAction` rejected unknown slugs via `listChallengeTemplates(true)` returning no match, producing `{ ok: false, error: "Challenge template is unavailable." }`.
+- **Fix:** `metronome-free` added as active template (`id: metronome-free`, `exerciseType: custom_other`, `targetBpm: 60`, `scoringMode: rhythm`, `difficulty: beginner`, `movementPattern: custom`).
+- **BPM range decision:** canonical product range is **20–240 BPM** (fallback 60). `rhythm-scoring.ts` updated to apply the same clamp as `metronome.ts` and `challenge-attempts.ts`; all enforcement points are now consistent.
+- **Save path (end-to-end):** `metronome-mode.tsx` → `submitChallengeAttemptAction` → `normalizeChallengeAttempt` → `createChallengeAttempt` → `challenge_attempts`. `rawOutput.metronomeSettings` preserved in `raw_output` column.
+- **Leaderboard / replay:** personal leaderboard and `getChallengeReplayBreakdown` are slug-agnostic; `metronome-free` attempts appear correctly after save.
+- **Coach read path:** `listChallengeAttemptsForAthletes` returns all attempts for assigned athletes; `metronome-free` rows surface in coach workspace without any slug filter or new policy.
+
+### Test coverage (Phase 6B/6C)
+- `src/tests/metronome.test.ts` — 47 tests: invalid BPM clamping, beat interval math, target rep duration, score timing against beat grid, custom metronome challenge attempt normalization, **scoring BPM range enforcement**.
+- `src/tests/challenge-templates.test.ts` — 7 tests: updated template count (6), `metronome-free` registration and server-validator pattern.
+- `src/tests/personal-leaderboard.test.ts` — 6 tests: metronome-free grouping, best score, replay, mixed-challenge leaderboard.
+- `src/tests/replay-breakdown.test.ts` — 4 tests: metronome-free replay with `metronomeSettings` in rawOutput.
+- `npm test` → 526/526 PASS; `npm run type-check` → PASS; `npm run build` → PASS.
+
+### Route surface update
+| Route | Status |
+|---|---|
+| `/app/metronome` | Added — Adjustable Metronome Mode |
+| `/app/trials` | Unchanged — Just Lift challenge cards |
+
+### Privacy / RLS unchanged
+- Metronome attempts use existing `challenge_attempts` table and RLS.
+- Athlete self-access only; no public sharing; no new storage bucket; no new Supabase policies.
+- No private video URLs involved.
+
+### Deferred (explicit)
+- SoundCloud integration: deferred to Phase 6F; no credentials added.
+- Uploaded MP3 private storage: deferred to Phase 6D.
+- Music Bank schema/migration: deferred to Phase 6C.
+- Copyright-free / AI music bank: deferred to Phase 6E.
+- Stripe/billing: still deferred and untouched.

@@ -2943,6 +2943,24 @@ export function AthleteTrialsScreen() {
         </Card>
 
         <section>
+          <p className="label mb-3">Modes</p>
+          <Link
+            href={"/app/metronome" as Route}
+            className="block border border-vanta-steel rounded-sm bg-vanta-obsidian hover:bg-vanta-charcoal hover:border-vanta-iron transition-colors px-4 py-3"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-vanta-white text-sm font-semibold">Adjustable Metronome</p>
+                <p className="text-vanta-smoke text-xs mt-0.5">
+                  Set your BPM. Start the beat. Mark reps. Score the attempt.
+                </p>
+              </div>
+              <span className="text-vanta-ash text-xs font-mono">→</span>
+            </div>
+          </Link>
+        </section>
+
+        <section>
           <p className="label mb-3">Choose a Just Lift challenge</p>
           <div className="flex flex-col gap-3">
             {challengeTemplates.map((template) => {

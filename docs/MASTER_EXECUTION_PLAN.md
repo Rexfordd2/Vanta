@@ -492,4 +492,92 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - Monitoring: auth/upload/storage/RLS/readiness logs
 - Payment posture: no payment friction; Stripe deferred
 
+---
+
+## Phase 6A/6B — Music + Adjustable Metronome (2026-05-02)
+
+| Area | Status | Notes |
+|------|--------|-------|
+| Music Bank architecture plan | COMPLETE | `docs/JUST_LIFT_MUSIC_BANK_PLAN.md` |
+| Metronome domain helpers | COMPLETE | `src/lib/game/metronome.ts` |
+| Metronome UI component | COMPLETE | `src/components/athlete/metronome-mode.tsx` |
+| Metronome route | COMPLETE | `src/app/app/metronome/page.tsx` |
+| Just Lift navigation link | COMPLETE | Added "Modes" section in `demo-screens.tsx` |
+| `metronome-free` template registration | COMPLETE | Added to `challenge-templates.ts`; fixes server-side save blocker |
+| BPM range alignment | COMPLETE | `rhythm-scoring.ts` now clamps to 20–240; all enforcement points consistent |
+| Metronome persistence (end-to-end) | COMPLETE | `submitChallengeAttemptAction` accepts `metronome-free`; `rawOutput.metronomeSettings` preserved |
+| Metronome leaderboard/replay | COMPLETE | Personal leaderboard, replay breakdown, coach read path all work for `metronome-free` attempts |
+| Metronome tests | COMPLETE | 47 tests in `metronome.test.ts` + 7 in `challenge-templates.test.ts` + leaderboard/replay coverage |
+| `npm test` | PASS | 526/526 |
+| `npm run type-check` | PASS | Zero errors |
+| `npm run build` | PASS | Exit 0 |
+| SoundCloud integration | DEFERRED | Phase 6F; no credentials added |
+| Uploaded MP3 storage | DEFERRED | Phase 6D |
+| Music Bank schema | DEFERRED | Phase 6C |
+| Copyright-free music bank | DEFERRED | Phase 6E |
+| Stripe/billing | DEFERRED | Unchanged |
+
+### Phase 6A — Architecture documentation
+- Created `docs/JUST_LIFT_MUSIC_BANK_PLAN.md` with:
+  - Current Just Lift state
+  - Three mode types: Metronome Mode, Song Sync Mode, Challenge Mode
+  - Adjustable Metronome MVP spec
+  - Music Bank data model (6 source types: manual, soundcloud, uploaded_mp3, royalty_free, ai_generated, app_preset)
+  - Rights and safety model (private by default; license metadata required; no ripping; no false copyright claims)
+  - BPM sync maturity model (manual → track metadata → BPM detection)
+  - Phased roadmap 6B–6G
+  - Future env var placeholders (`SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_REDIRECT_URI`) — do not add until Phase 6F
+  - SoundCloud API constraints and hard guardrails
+
+### Phase 6B — Adjustable Metronome Mode
+- New files:
+  - `src/lib/game/metronome.ts` — domain helpers
+  - `src/components/athlete/metronome-mode.tsx` — athlete UI
+  - `src/app/app/metronome/page.tsx` — route
+  - `src/tests/metronome.test.ts` — unit tests
+- Modified files:
+  - `src/components/athlete/demo-screens.tsx` — "Modes" nav link, no challenge flow change
+  - `src/lib/game/challenge-templates.ts` — `metronome-free` template registered (Phase 6B fix)
+  - `src/lib/game/rhythm-scoring.ts` — BPM 20–240 clamp added to `computeRhythmScore` (Phase 6B fix)
+- Guardrails verified:
+  - No Stripe code touched
+  - No new public/global leaderboard
+  - No new Supabase policies or migrations
+  - No private video URL exposure
+  - Auth middleware unchanged
+  - SoundCloud not integrated; no credentials added
+  - RLS unchanged
+
+### Phase 6B save-path fix
+- **Blocker:** `metronome-free` slug was absent from `CHALLENGE_TEMPLATES`; `submitChallengeAttemptAction` rejected it with `"Challenge template is unavailable."`.
+- **Fix:** `metronome-free` registered as active template (`exerciseType: custom_other`, `targetBpm: 60`, `scoringMode: rhythm`, `difficulty: beginner`).
+- **BPM range decision:** canonical product range is **20–240 BPM** (fallback 60 for invalid input). Enforced consistently in `metronome.ts`, `challenge-attempts.ts`, UI slider/input, and now `rhythm-scoring.ts`.
+- **End-to-end path:** `metronome-mode.tsx` → `submitChallengeAttemptAction` → `normalizeChallengeAttempt` → `createChallengeAttempt` → `challenge_attempts`. `rawOutput.metronomeSettings` preserved. Personal leaderboard, replay breakdown, and coach assigned read path all work without slug-specific changes or RLS modifications.
+
+### Phase 6C — Tests and Verification
+- Test categories in `src/tests/metronome.test.ts` (47 tests):
+  - Invalid BPM clamping and fallback
+  - Beat interval math (all subdivisions)
+  - Target rep duration computation
+  - Score timing against beat grid (cross-module with `computeRhythmScore`)
+  - Custom metronome challenge attempt normalization (slug, type, BPM range, null scores, rawOutput)
+  - Scoring BPM range enforcement (clamp at 20 and 240, fallback for invalid)
+- `src/tests/challenge-templates.test.ts` (7 tests): 6-template count, `metronome-free` registration and server-validator pattern.
+- `src/tests/personal-leaderboard.test.ts` (6 tests): metronome-free grouping, best score, replay, mixed-challenge leaderboard.
+- `src/tests/replay-breakdown.test.ts` (4 tests): metronome-free replay with `metronomeSettings` in rawOutput.
+- Results: **526/526 PASS** (full suite), **type-check PASS**, **build PASS**
+
+### Phase 6D — Docs Updated
+- `docs/JUST_LIFT_MUSIC_BANK_PLAN.md` — created (Phase 6A); Phase 6B fix noted
+- `docs/MVP5_IMPLEMENTATION.md` — Phase 6A/6B/6C addendum + Phase 6B fix appended
+- `docs/MVP5_GAMIFIED_LAYER_AUDIT.md` — Phase 6A/6B addendum + Phase 6B fix appended
+- `docs/MASTER_EXECUTION_PLAN.md` — Phase 6 section updated (this section)
+
+### Phase 6E — Stop Before APIs
+- SoundCloud: not started; no credentials; no schema; no UI.
+- Uploaded MP3: not started; no storage bucket; no upload flow.
+- Music Bank schema: not started; no migration files.
+- AI-generated music: not started.
+- All deferred phases require explicit owner approval before implementation begins.
+
 *This document is updated in-place as each phase completes.*

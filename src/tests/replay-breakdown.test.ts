@@ -71,6 +71,55 @@ describe("buildReplayBreakdown", () => {
     expect(result?.warning).toContain("unavailable");
   });
 
+  it("builds replay breakdown for metronome-free attempt with metronomeSettings in rawOutput", () => {
+    const result = buildReplayBreakdown({
+      latest: {
+        challengeSlug: "metronome-free",
+        challengeName: "Metronome Free Lift",
+        targetBpm: 80,
+        rhythmScore: 88,
+        tempoAccuracy: 91,
+        movementScore: null,
+        fatigueDropPercent: null,
+        source: "heuristic",
+        confidence: 0.6,
+        createdAt: "2026-05-02T10:00:00.000Z",
+        rawOutput: {
+          metronomeSettings: {
+            bpm: 80,
+            subdivision: "1/1",
+            beatsPerRep: 1,
+            movementPhase: "full_rep",
+          },
+          rhythm: {
+            detectedRepCount: 8,
+            avgRepDurationMs: 730,
+            timingMissMs: 20,
+          },
+        },
+      },
+      previous: {
+        challengeSlug: "metronome-free",
+        challengeName: "Metronome Free Lift",
+        targetBpm: 80,
+        rhythmScore: 74,
+        tempoAccuracy: 76,
+        movementScore: null,
+        fatigueDropPercent: null,
+        source: "heuristic",
+        confidence: 0.6,
+        createdAt: "2026-05-01T10:00:00.000Z",
+      },
+    });
+
+    expect(result).not.toBeNull();
+    expect(result?.detectedRepCount).toBe(8);
+    expect(result?.avgRepDurationMs).toBe(730);
+    expect(result?.timingMissMs).toBe(20);
+    expect(result?.rhythmDelta).toBe(14);
+    expect(result?.tempoDelta).toBe(15);
+  });
+
   it("surfaces heuristic/demo warnings", () => {
     const heuristic = buildReplayBreakdown({
       latest: {

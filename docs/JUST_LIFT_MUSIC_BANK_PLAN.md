@@ -1,0 +1,279 @@
+# Just Lift Music Bank Plan
+
+Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (save-path fix applied)**
+
+## Phase Status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 6A | Architecture planning doc (this file) | COMPLETE |
+| 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
+| 6C | Tests and verification | COMPLETE — 526/526 PASS, type-check PASS, build PASS |
+| 6D | Docs updated | COMPLETE |
+| 6E | Stop before APIs | CONFIRMED — SoundCloud, MP3, Music Bank schema, Stripe all deferred |
+| 6F | SoundCloud metadata/embed | DEFERRED — requires Phase 6B stable + owner approval |
+| 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |
+
+---
+
+## 1. Current Just Lift State
+
+Just Lift is the optional game mode inside Vanta (`FLAGS.gameMode`, default `false`).
+
+### What exists today
+- Six internal BPM challenge templates defined in `src/lib/game/challenge-templates.ts`:
+  - Tempo Squat (60 BPM), Push-Up Rhythm (50 BPM), Lunge Control (50 BPM), Jump Timing (70 BPM), Deadlift Tempo (40 BPM), **Metronome Free Lift (60 BPM default, athlete-adjustable 20–240)**.
+  - `metronome-free` is the template backing the Adjustable Metronome Mode save path.
+- Rhythm scoring engine in `src/lib/game/rhythm-scoring.ts`:
+  - `computeRhythmScore` computes `justLiftScore`, `rhythmScore`, `tempoAccuracy`, and `timingMissMs` from rep timestamps or durations versus a target BPM.
+  - Sources: `pose`, `velocity`, `heuristic`, `demo`, `unavailable`.
+  - Score hidden when timing data is unavailable (never false-precision).
+- Personal leaderboard and replay breakdown (private, athlete-scoped only).
+- Challenge attempts persisted to Supabase via existing server actions; RLS enforces athlete self-access only.
+- Coach can read attempts only for their assigned athletes via `is_assigned_athlete()`.
+- No real music source exists yet.
+- No BPM detection from audio or video.
+- No metronome playback or adjustable BPM in the current UI.
+
+### What exists (as of Phase 6B complete)
+- Adjustable Metronome Mode at `/app/metronome` with Web Audio click, visual pulse, BPM slider (20–240), rep marking, scoring, and save.
+- `metronome-free` challenge template registered; save path end-to-end functional.
+
+### What does not exist yet
+- Song Sync Mode (any music source).
+- Music Bank schema or uploaded track support.
+- SoundCloud or any external audio API integration.
+
+---
+
+## 2. New Mode Structure
+
+Three modes are planned in sequence. Only Metronome Mode is built in Phase 6B.
+
+### Metronome Mode
+An adjustable BPM metronome integrated into Just Lift. Athletes set BPM, subdivisions, and movement sync targets. The metronome plays audio clicks and visual pulses. After a set, the athlete scores the attempt against the active BPM.
+
+### Song Sync Mode (Phase 6F and beyond)
+Music-driven BPM. The athlete selects a track from the Music Bank, locks the BPM, and the system provides beat guidance synchronized to that track's beat grid. Scoring evaluates movement timing against the beat grid of the selected song.
+
+### Challenge Mode (existing)
+Fixed BPM challenges from pre-set templates. Scoring and leaderboard behavior unchanged from MVP5.
+
+---
+
+## 3. Adjustable Metronome MVP (Phase 6B)
+
+Delivered as a separate route at `/app/metronome`, gated by `FLAGS.gameMode`.
+
+### User controls
+- **BPM slider**: range 20–240 (aligns with attempt normalization clamp).
+- **Manual BPM input**: numeric text input synchronized with the slider; same BPM variable.
+- **Start / Pause / Reset**: stable lifecycle; no duplicate timer nodes; safe on unmount and challenge switch.
+- **Subdivision selector**: `1/1` (one click per rep), `1/2` (half-rep subdivisions), `1/4` (quarter-rep subdivisions).
+- **Beats-per-rep selector**: how many beats constitute one full rep cycle (default 1).
+- **Movement phase target**: `full_rep`, `eccentric`, `concentric`, `isometric`.
+- **Score attempt**: triggers `computeRhythmScore` with current effective BPM + captured rep timing.
+- **Save attempt**: persists via `submitChallengeAttemptAction` with effective BPM in payload; disabled in demo mode.
+
+### UI feedback
+- **Visual pulse**: on-beat indicator visible to the athlete during a set.
+- **Beat counter**: displays current beat number relative to beats-per-rep.
+- **Target rep duration**: computed from BPM and beats-per-rep, shown in ms and approximate tempo description.
+- **Audio click**: pure tone per beat/subdivision via Web Audio API (no credentials, no external API dependency).
+
+### Scoring
+- `buildBeatGrid(settings)` converts `MetronomeSettings` to a deterministic `BeatGrid`.
+- The scored `targetBpm` that appears in `computeRhythmScore` and in the saved attempt record is always the effective BPM from the metronome, not a template default.
+- Confidence and source semantics (`velocity`, `heuristic`, `demo`, `unavailable`) are unchanged; metronome does not change how movement timing data is sourced.
+
+---
+
+## 4. Music Bank Data Model (Phase 6C)
+
+The Music Bank will be a future Supabase table with one row per available track.
+
+### Track source types
+
+| source | Description |
+|---|---|
+| `manual` | BPM entered manually by athlete; no audio file. |
+| `soundcloud` | Track from SoundCloud; metadata and embed only; no ripping. |
+| `uploaded_mp3` | Athlete-uploaded MP3; private by default. |
+| `royalty_free` | License-confirmed royalty-free track in app asset store. |
+| `ai_generated` | AI-generated track; must include generation source metadata. |
+| `app_preset` | Curated app-distributed track; license metadata required. |
+
+### Planned columns (indicative, not final schema)
+- `id` UUID primary key
+- `source` — enum above
+- `title` text
+- `artist_or_origin` text nullable
+- `bpm` numeric nullable
+- `license_metadata` jsonb — required for `royalty_free`, `ai_generated`, `app_preset`
+- `soundcloud_track_id` text nullable — `soundcloud` source only
+- `storage_path` text nullable — `uploaded_mp3` source only; private bucket
+- `is_public` boolean default false — must stay false for Phase 6D
+- `owner_athlete_id` uuid nullable — owner for uploaded tracks
+- `created_at` timestamptz
+
+### New feature flag (future)
+`NEXT_PUBLIC_ENABLE_MUSIC_BANK` — default `false`; gates Music Bank UI.
+
+---
+
+## 5. Rights and Safety Model
+
+This model applies to all future music phases and must not be weakened.
+
+### User-uploaded tracks
+- Private by default (`is_public = false`, private Supabase storage bucket).
+- Accessible only to the uploading athlete; not shared with coaches or other users.
+- No public URL; accessed via signed URL only.
+- Phase 6D scope: upload flow, private storage, private playback.
+
+### SoundCloud tracks
+- Use embed/widget or server-side metadata only.
+- No direct audio stream ripping, no unauthorized playback of `downloadable: false` tracks.
+- Playback subject to track permissions and API access at time of use.
+- `soundcloud_track_id` is stored; title/artist/BPM pulled from API metadata response.
+- Integration only after metronome engine is built (Phase 6F minimum).
+
+### Royalty-free tracks
+- `license_metadata` field must be populated before a track is surfaced in the app.
+- Do not label a track as royalty-free unless `license_metadata` is present and verified.
+- License type, source URL, and effective date should be stored in `license_metadata`.
+
+### AI-generated tracks
+- `license_metadata` must include the generation tool/service, model version, and any usage restrictions.
+- Must not claim to be human-performed or copyright-free without verified metadata.
+
+### App preset tracks
+- Curated and licensed by Vanta directly; license record required.
+- May be surfaced to all athletes; stored in app-controlled storage bucket.
+
+### General defaults
+- No track is shared publicly unless `is_public = true` and full license metadata is confirmed.
+- No track from an athlete's private library is visible to coaches.
+- No track content is included in export PDFs or result cards without consent.
+
+---
+
+## 6. BPM Sync Model
+
+Phased maturity model for aligning movement timing to a beat grid.
+
+### Phase 6B: Metronome-only (pure BPM)
+- BPM is set manually by the athlete.
+- `buildBeatGrid` converts BPM to millisecond intervals.
+- Scoring compares rep timing captured from the analysis pipeline to the beat grid interval.
+- No audio source required; audio click is synthetic.
+
+### Phase 6F: Known BPM from SoundCloud/Music Bank metadata
+- Track BPM is read from stored `bpm` column or SoundCloud API metadata.
+- Manual BPM override available if stored BPM is incorrect.
+- Beat grid is derived from track BPM.
+- Scoring is the same as Phase 6B but seeded from track metadata.
+
+### Phase 6G: BPM detection (future)
+- Audio analysis pipeline to detect BPM from uploaded MP3.
+- Detection result populates the `bpm` column after upload.
+- Manual override remains available.
+- Low-confidence detection hides score in the same pattern as `heuristic` timing source.
+
+### Beat grid
+- `beatIntervalMs = 60000 / bpm`
+- `subdivisionIntervalMs = beatIntervalMs / subdivisionFactor` (factor: 1, 2, 4)
+- `targetRepDurationMs = beatIntervalMs * beatsPerRep`
+- Beat index for a given elapsed time: `Math.floor(elapsedMs / subdivisionIntervalMs)`
+
+### Movement scoring against beat grid
+- Uses `computeRhythmScore` with `targetBpm` set to effective track or manual BPM.
+- Rep timestamps (from analysis pipeline) are compared to beat grid interval.
+- `tempoAccuracy` and `justLiftScore` are the scoring outputs.
+- Score is hidden when timing data is unavailable (no false precision).
+
+---
+
+## 7. Phased Implementation
+
+### Phase 6B: Adjustable Metronome Mode
+- `src/lib/game/metronome.ts` — deterministic types and pure functions.
+- `src/components/athlete/metronome-mode.tsx` — athlete UI.
+- `src/app/app/metronome/page.tsx` — separate route.
+- `src/tests/metronome.test.ts` — unit tests.
+- Navigation link from existing Just Lift (`/app/trials`) to `/app/metronome`.
+
+### Phase 6C: Music Bank Schema
+- Supabase migration: `music_bank` table with columns above.
+- RLS: athlete can read public tracks and own private tracks; no coach read of private athlete tracks.
+- New feature flag `NEXT_PUBLIC_ENABLE_MUSIC_BANK=false`.
+
+### Phase 6D: Uploaded MP3 Private Storage
+- Private storage bucket `user-music` (or similar).
+- Upload flow for athletes (file validation, size limits).
+- Track row written to `music_bank` with `source = uploaded_mp3`, `is_public = false`.
+- Signed URL playback only; no public CDN URL.
+
+### Phase 6E: Royalty-Free / App Preset Bank
+- Curated `app_preset` and `royalty_free` tracks added to `music_bank`.
+- License metadata verified and stored before any track surfaces in UI.
+- Track list surfaced in Metronome/Song Sync Mode selectors.
+
+### Phase 6F: SoundCloud Metadata and Embed Integration
+- Requires metronome engine (Phase 6B) and schema (Phase 6C) to be stable.
+- Fetch track metadata (BPM, title, artwork) via SoundCloud API.
+- Embed widget for playback; do not rip audio stream.
+- Store `soundcloud_track_id` in `music_bank`; mark `source = soundcloud`.
+- Add `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_REDIRECT_URI` to environment (see Section 8).
+
+### Phase 6G: BPM Detection
+- Automated BPM detection from uploaded MP3.
+- Populated into `music_bank.bpm` post-upload.
+- Low-confidence detection triggers manual review or score suppression.
+- Timeline deferred; technical scope TBD at Phase 6F completion.
+
+---
+
+## 8. Required Future Environment Variables
+
+These variables are placeholders only. Do not add credentials until Phase 6F is ready.
+
+| Variable | Phase | Purpose |
+|---|---|---|
+| `SOUNDCLOUD_CLIENT_ID` | 6F | SoundCloud API application client identifier |
+| `SOUNDCLOUD_CLIENT_SECRET` | 6F | SoundCloud API secret; server-side only |
+| `SOUNDCLOUD_REDIRECT_URI` | 6F | OAuth redirect URI for SoundCloud auth flow |
+
+**Do not add these to `.env.local`, `.env.example`, or any deployed environment before Phase 6F.**
+
+---
+
+## 9. Known API Constraints
+
+### SoundCloud
+- Playback of a track via API depends on the track owner's `downloadable` and `sharing` settings.
+- Tracks set to `private` or `no_download` cannot be played via the streaming API.
+- The SoundCloud embed widget respects the same access restrictions and is the safer integration point for beta.
+- Unauthorized streaming (ripping, circumventing stream restrictions) violates SoundCloud Terms of Service and must never be implemented.
+- SoundCloud API access requires application registration and may have rate limits.
+- Do not scrape copyrighted music or save streamed audio to Supabase storage.
+
+### General copyright
+- Do not claim a track is royalty-free, copyright-free, or safe for use without verified license metadata in the `music_bank` record.
+- AI-generated tracks may have uncertain copyright status depending on jurisdiction; always store generation source metadata and do not make usage claims beyond what the generation service explicitly licenses.
+
+---
+
+## 10. Hard Constraints (Non-Negotiable)
+
+These constraints carry forward from MVP5 into all Music Bank phases.
+
+- Do not start or integrate Stripe billing in any music or metronome phase.
+- Do not add paid challenges or paid tracks.
+- Do not add a public or global leaderboard.
+- Do not expose private video URLs through music or metronome surfaces.
+- Do not weaken auth middleware, RLS policies, or row-level access rules.
+- Do not integrate SoundCloud until the metronome engine (Phase 6B) is complete and stable.
+- Do not add SoundCloud credentials to any environment before Phase 6F is planned.
+- Do not scrape or rip copyrighted music.
+- Do not label any track as copyright-free or royalty-free without a verified `license_metadata` record.
