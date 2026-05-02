@@ -253,7 +253,7 @@ function kpiStatsFromAggregates(
           ? "green"
           : "neutral",
     },
-    { label: "Trials completed", value: a.trialsCompleted, note: dataNote },
+    { label: "Just Lift attempts", value: a.trialsCompleted, note: dataNote },
     { label: "Missions completed", value: a.missionsCompleted, note: dataNote },
     { label: "Coach reviews", value: a.coachReviewsCompleted, note: dataNote },
     {
@@ -361,8 +361,9 @@ function DatabaseAnalyticsSection({
           )}
           {result.code === "forbidden" && (
             <p className="mt-3 text-xs text-vanta-smoke">
-              Internal tools require <code className="text-vanta-white">user_metadata.role</code>{" "}
-              <code className="text-vanta-white">admin</code> on the Supabase session JWT (same rule as
+              Internal tools require{" "}
+              <code className="text-vanta-white">app_metadata.role === &quot;admin&quot;</code> on the
+              Supabase session JWT (same rule as
               middleware for <code className="text-vanta-white">/internal/*</code>).{" "}
               <code className="text-vanta-white">profiles.role</code> is not used for this gate.
             </p>
@@ -594,7 +595,7 @@ function DemoModeDashboard({ ws }: { ws: CoachWorkspaceState }) {
     { label: "Analyses Completed", value: analyticsKpis.analysesCompleted, note: "Since page load" },
     { label: "Retry Rate", value: analyticsKpis.retryRate !== null ? `${analyticsKpis.retryRate}%` : analyticsKpis.clipUploads > 0 ? "0%" : "—", note: "Session retry rate" },
     { label: "Avg Session Delta", value: analyticsKpis.avgImprovementDelta !== null ? `${analyticsKpis.avgImprovementDelta > 0 ? "+" : ""}${analyticsKpis.avgImprovementDelta} pts` : "—", note: "Across tracked retries", highlight: analyticsKpis.avgImprovementDelta !== null && analyticsKpis.avgImprovementDelta > 0 ? "green" : "neutral" },
-    { label: "Trials Completed", value: analyticsKpis.trialsCompleted },
+    { label: "Just Lift Attempts", value: analyticsKpis.trialsCompleted },
     { label: "Missions Completed", value: analyticsKpis.missionsCompleted, note: "This session" },
     { label: "Coach Reviews", value: analyticsKpis.coachReviewsCompleted, note: "This session" },
     { label: "Checkouts Started", value: analyticsKpis.checkoutsStarted, note: "Stripe checkout opens", highlight: analyticsKpis.checkoutsStarted > 0 ? "blue" : "neutral" },

@@ -8,7 +8,7 @@
 
 export const BRAND = {
   name: "Vanta",
-  gameMode: "Vanta Trials",
+  gameMode: "Just Lift",
   tagline: "Every rep has direction.",
   url: "https://vanta.app",
 
@@ -63,7 +63,7 @@ export const BRAND = {
     athlete: {
       home: "Home",
       capture: "Capture",
-      trials: "Trials",
+      trials: "Just Lift",
       progress: "Progress",
     },
     coach: {
@@ -126,8 +126,8 @@ export const COPY = {
     },
   },
   trials: {
-    title: "Vanta Trials",
-    description: "A skill loop. Every trial has a target. Every rep counts.",
+    title: "Just Lift",
+    description: "Move with control. Beat your rhythm. Improve your score.",
     complete: "Trial Complete — Proof of Improvement Generated",
     expired: "Trial Expired",
     inProgress: "Trial In Progress",

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/config/brand";
+import { FLAGS } from "@/config/feature-flags";
 import { Home, Video, Target, TrendingUp, Settings } from "lucide-react";
 
 interface NavItem {
@@ -15,7 +16,7 @@ interface NavItem {
   matchExact?: boolean;
 }
 
-const NAV_ITEMS: NavItem[] = [
+const BASE_NAV_ITEMS: NavItem[] = [
   {
     label: BRAND.nav.athlete.home,
     href: "/app",
@@ -28,11 +29,6 @@ const NAV_ITEMS: NavItem[] = [
     icon: Video,
   },
   {
-    label: BRAND.nav.athlete.trials,
-    href: "/app/trials",
-    icon: Target,
-  },
-  {
     label: BRAND.nav.athlete.progress,
     href: "/app/progress",
     icon: TrendingUp,
@@ -41,10 +37,21 @@ const NAV_ITEMS: NavItem[] = [
 
 /**
  * AthleteNav — fixed bottom tab bar for the athlete app shell.
- * Mobile-first. Four tabs: Home, Capture, Trials, Progress.
+ * Mobile-first. Four tabs: Home, Capture, Just Lift, Progress.
  */
 export function AthleteNav() {
   const pathname = usePathname();
+  const navItems = FLAGS.gameMode
+    ? [
+        ...BASE_NAV_ITEMS.slice(0, 2),
+        {
+          label: BRAND.nav.athlete.trials,
+          href: "/app/trials",
+          icon: Target,
+        } satisfies NavItem,
+        ...BASE_NAV_ITEMS.slice(2),
+      ]
+    : BASE_NAV_ITEMS;
 
   function isActive(item: NavItem) {
     if (item.matchExact) return pathname === item.href;
@@ -58,7 +65,7 @@ export function AthleteNav() {
     >
       <div className="container-athlete">
         <div className="flex items-center justify-around py-2">
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = isActive(item);
             const Icon = item.icon;
             return (

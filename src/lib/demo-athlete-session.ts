@@ -867,13 +867,13 @@ export function getSessionShareText(state: DemoAthleteState, sessionId: string):
   const reward = getSessionRewardSummary(state, sessionId);
 
   if (!session || !reward) {
-    return "Vanta Trials";
+    return "Just Lift";
   }
 
   const trial = getTrialDefinition(session.movementId);
 
   return [
-    `Vanta Trials • ${trial.title}`,
+    `Just Lift • ${trial.title}`,
     `Best rep: ${reward.bestRep?.result.totalScore ?? "—"}`,
     `Score delta: ${reward.scoreDelta >= 0 ? "+" : ""}${reward.scoreDelta}`,
     `Corrected reps: ${reward.correctedRepCount}`,
@@ -890,7 +890,7 @@ export function getProgressShareText(
   const progress = getMovementProgress(state, movementId);
 
   return [
-    `Vanta Trials • ${progress.trial.title}`,
+    `Just Lift • ${progress.trial.title}`,
     `Best rep: ${progress.bestRep?.result.totalScore ?? "—"}`,
     `Trend: ${
       progress.trend

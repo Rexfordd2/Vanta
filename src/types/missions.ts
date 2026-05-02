@@ -3,7 +3,7 @@ import { MovementIdSchema } from "./movements";
 import type { MovementId } from "./movements";
 
 /**
- * Vanta Trials — Skill Loop Types
+ * Just Lift — Skill Loop Types
  *
  * A Trial is NOT a game. It is a structured skill development loop:
  * coach assigns a target, athlete submits reps until threshold is met or session expires.

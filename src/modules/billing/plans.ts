@@ -30,7 +30,7 @@ export const BILLING_PLANS: BillingPlan[] = [
     features: [
       "25 athlete seats included under one coach account",
       "Coach review workflow and override controls",
-      "Vanta Trials assignment and proof-of-improvement views",
+      "Just Lift assignment and proof-of-improvement views",
       "Priority onboarding during beta",
     ],
   },
@@ -43,7 +43,7 @@ export interface BillingReadiness {
    * "ready" when hosted Checkout can be created (matches POST /api/billing/checkout
    * success preconditions). Webhook / publishable key may still be missing.
    */
-  status: "staged" | "ready";
+  status: "disabled" | "staged" | "ready";
   checkoutUrl: string | null;
   /** True when STRIPE_SECRET_KEY + STRIPE_PRICE_FOUNDING_COACH_MONTHLY are non-empty. */
   checkoutSessionConfigured: boolean;
@@ -70,11 +70,16 @@ export function getBillingReadiness(): BillingReadiness {
   const publishableKeyConfigured = Boolean(
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim()
   );
+  const status: BillingReadiness["status"] = checkoutSessionConfigured
+    ? "ready"
+    : FLAGS.billingEnabled
+      ? "staged"
+      : "disabled";
 
   return {
     enabled: FLAGS.billingEnabled || checkoutSessionConfigured,
     provider: checkoutSessionConfigured ? "stripe" : "placeholder",
-    status: checkoutSessionConfigured ? "ready" : "staged",
+    status,
     checkoutUrl: null,
     checkoutSessionConfigured,
     webhookConfigured,

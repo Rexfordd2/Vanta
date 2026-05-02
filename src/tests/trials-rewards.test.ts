@@ -7,7 +7,7 @@ import {
   loadDemoAthleteState,
 } from "@/lib/demo-athlete-session";
 
-describe("Vanta Trials reward layer", () => {
+describe("Just Lift reward layer", () => {
   it("builds a session reward summary from corrected reps", () => {
     const state = loadDemoAthleteState();
     const reward = getSessionRewardSummary(state, "seed-fsa-2");

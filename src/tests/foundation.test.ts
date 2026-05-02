@@ -33,7 +33,7 @@ describe("BRAND constants", () => {
   });
 
   it("has the correct game mode name", () => {
-    expect(BRAND.gameMode).toBe("Vanta Trials");
+    expect(BRAND.gameMode).toBe("Just Lift");
   });
 
   it("has the core line", () => {
@@ -89,6 +89,10 @@ describe("Feature flags", () => {
 
   it("billingEnabled defaults to false", () => {
     expect(FLAGS.billingEnabled).toBe(false);
+  });
+
+  it("gameMode defaults to false", () => {
+    expect(FLAGS.gameMode).toBe(false);
   });
 });
 

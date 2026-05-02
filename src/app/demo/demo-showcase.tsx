@@ -514,7 +514,7 @@ function TechHonestySection() {
               "Movement scoring engine (4 movements, rule-based geometry)",
               "Fault detection + cue matching",
               "Coach review queue + override flow",
-              "Mission assignment + Vanta Trials loop",
+              "Mission assignment + Just Lift loop",
               "Session + trend score calculation",
               "Supabase auth + role-gated middleware",
               "Stripe checkout route (self-serve when Stripe keys set)",

@@ -12,7 +12,7 @@ export const ACHIEVEMENTS: Achievement[] = [
     id: "achievement-new-standard",
     code: "new-standard",
     title: "New Standard",
-    description: "Set a new movement best during a Trials session.",
+    description: "Set a new movement best during a Just Lift session.",
     unlocked: false,
   },
   {

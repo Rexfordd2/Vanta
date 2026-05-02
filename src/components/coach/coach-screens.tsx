@@ -29,8 +29,32 @@ import {
   type CoachReviewState,
 } from "@/lib/coach-workspace";
 import { getCuesForFault } from "@/modules/cues/library";
-import { getRepVideoUrlAction } from "@/app/coach/actions";
+import {
+  getRepVideoUrlAction,
+  listRepCoachCommentsAction,
+  listAthleteCoachCommentsAction,
+  createRepCoachCommentAction,
+  type CoachCommentDto,
+} from "@/app/coach/actions";
 import type { CoachRepRecord } from "@/lib/coach-workspace";
+import {
+  getLoadVelocityContext,
+  getVelocityInterpretation,
+  getVelocitySourceLabel,
+  getVelocityUnavailableReason,
+} from "@/lib/analysis/velocity-copy";
+import {
+  validateInviteEmail,
+  type InviteApiResponse,
+} from "@/lib/coach/invite-validation";
+import {
+  deriveCoachRosterRow,
+  type CoachRosterStatus,
+} from "@/lib/coach/roster-status";
+import { getReviewPriorityScore } from "@/lib/coach/review-priority";
+import { getTeamProgressSnapshot } from "@/lib/coach/team-progress";
+import { CoachReportPreview } from "@/components/coach/report-preview";
+import { buildCoachReportData } from "@/lib/coach/report-data";
 
 /**
  * VideoThumb — loads a signed URL for a clip rep and renders either a video
@@ -101,6 +125,19 @@ function formatDate(iso: string) {
   });
 }
 
+function getRosterStatusBadge(status: CoachRosterStatus) {
+  if (status === "pending_review") {
+    return { label: "Pending review", variant: "low-confidence" as const };
+  }
+  if (status === "active") {
+    return { label: "Active", variant: "success" as const };
+  }
+  if (status === "invited") {
+    return { label: "Invited", variant: "info" as const };
+  }
+  return { label: "Inactive", variant: "default" as const };
+}
+
 function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString("en-US", {
     month: "short",
@@ -147,6 +184,15 @@ function getScoreTone(score: number | null) {
     return "bg-signal-amber/10 text-signal-amber border-signal-amber/30";
   }
   return "bg-signal-red/10 text-signal-red border-signal-red/30";
+}
+
+function formatLoadLabel(
+  loadInput: { value: number | null; unit: string | null; isBodyweight: boolean } | null | undefined
+) {
+  if (!loadInput) return null;
+  if (loadInput.isBodyweight) return "Bodyweight";
+  if (loadInput.value != null && loadInput.unit) return `${loadInput.value} ${loadInput.unit}`;
+  return null;
 }
 
 function LoadingScreen({ title }: { title: string }) {
@@ -275,6 +321,12 @@ export function CoachDashboardScreen() {
     return <LoadingScreen title="Dashboard" />;
   }
 
+  const teamProgress = getTeamProgressSnapshot(state);
+  const teamAverageLabel =
+    teamProgress.averageMovementScore.value ?? teamProgress.averageMovementScore.fallbackLabel ?? "—";
+  const topIssueLabel =
+    teamProgress.mostCommonTopIssue.value ?? teamProgress.mostCommonTopIssue.fallbackLabel ?? "Not enough data yet";
+
   return (
     <div className="p-6 lg:p-10 md:pl-6">
       <CoachTopBar
@@ -291,14 +343,11 @@ export function CoachDashboardScreen() {
       />
 
       <MetricGrid className="mb-8 lg:grid-cols-5">
-        <MetricCell label="Athletes" value={dashboard.rosterSize} />
-        <MetricCell label="Awaiting review" value={dashboard.pendingReviewCount} />
-        <MetricCell label="Athletes needing review" value={dashboard.athletesNeedingReview} />
-        <MetricCell label="Mission completion" value={`${dashboard.missionCompletionRate}%`} />
-        <MetricCell
-          label="Team avg score"
-          value={average(state.reps.map((rep) => getEffectiveRepView(state, rep).score))}
-        />
+        <MetricCell label="Total athletes" value={teamProgress.totalAthletes.value ?? 0} />
+        <MetricCell label="Active athletes" value={teamProgress.activeAthletes.value ?? 0} />
+        <MetricCell label="Invited athletes" value={teamProgress.invitedAthletes.value ?? 0} />
+        <MetricCell label="Athletes pending review" value={teamProgress.athletesPendingReview.value ?? 0} />
+        <MetricCell label="Total submitted analyses" value={teamProgress.totalSubmittedAnalyses.value ?? 0} />
       </MetricGrid>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -310,7 +359,8 @@ export function CoachDashboardScreen() {
                   Coach leverage
                 </Badge>
                 <p className="text-vanta-white text-xl font-semibold">
-                  {dashboard.pendingReviewCount} uploads need a coach decision, while {dashboard.fastestImprovers[0]?.athlete.name ?? "the roster"} is already trending up.
+                  {dashboard.pendingReviewCount} uploads need a coach decision, while{" "}
+                  {teamProgress.topImprovingAthlete.value?.athleteName ?? "the roster"} is already trending up.
                 </p>
                 <p className="text-vanta-smoke text-sm mt-2">
                   The product surfaces who needs eyes now, who is improving fastest, and where the team keeps leaking reps.
@@ -332,6 +382,22 @@ export function CoachDashboardScreen() {
 
           <Card flush>
             <div className="p-4">
+              <p className="label mb-3">Team progress snapshot</p>
+              <MetricRow label="Average movement score" value={teamAverageLabel} />
+              <MetricRow label="Most common top issue" value={topIssueLabel} />
+              <MetricRow
+                label="Top improving athlete"
+                value={
+                  teamProgress.topImprovingAthlete.value
+                    ? `${teamProgress.topImprovingAthlete.value.athleteName} (+${teamProgress.topImprovingAthlete.value.delta})`
+                    : "Not enough data yet"
+                }
+              />
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
               <p className="label mb-3">Most common faults across athletes</p>
               <div className="flex flex-col gap-3">
                 {dashboard.commonFaults.map((fault) => (
@@ -348,6 +414,9 @@ export function CoachDashboardScreen() {
                     </span>
                   </div>
                 ))}
+                {dashboard.commonFaults.length === 0 && (
+                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
+                )}
               </div>
             </div>
           </Card>
@@ -356,46 +425,48 @@ export function CoachDashboardScreen() {
         <div className="flex flex-col gap-6">
           <Card flush>
             <div className="p-4">
-              <p className="label mb-3">Fastest improvers</p>
+              <p className="label mb-3">Recent review activity</p>
               <div className="flex flex-col gap-3">
-                {dashboard.fastestImprovers.map((item) => (
-                  <Link key={item.athlete.id} href={`/coach/athletes/${item.athlete.id}`}>
-                    <div className="flex items-center justify-between gap-3 border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                {teamProgress.recentReviewActivity.map((item) => (
+                  <div key={`${item.repId}-${item.reviewedAt}`} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-vanta-white text-sm font-medium">{item.athlete.name}</p>
-                        <p className="text-vanta-smoke text-xs">
-                          {item.recurringFault ?? "No recurring fault"} · {item.activeMission?.targetScore ?? getMovementTarget(item.athlete.primaryMovementId)} target
-                        </p>
+                        <p className="text-vanta-white text-sm font-medium">{item.athleteName}</p>
+                        <p className="text-vanta-smoke text-xs">{formatDateTime(item.reviewedAt)}</p>
                       </div>
-                      <Badge variant="success">
-                        +{item.deltaFromBaseline}
+                      <Badge variant={item.status === "overridden" ? "warning" : "success"}>
+                        {item.status}
                       </Badge>
                     </div>
-                  </Link>
+                  </div>
                 ))}
+                {teamProgress.recentReviewActivity.length === 0 && (
+                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
+                )}
               </div>
             </div>
           </Card>
 
           <Card flush>
             <div className="p-4">
-              <p className="label mb-3">Athletes with low consistency</p>
+              <p className="label mb-3">Low-score attention list</p>
               <div className="flex flex-col gap-3">
-                {dashboard.lowConsistencyAthletes.map((item) => (
-                  <div key={item.athlete.id} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
+                {teamProgress.lowScoreAttentionList.map((item) => (
+                  <div key={item.athleteId} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
                     <div className="flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-vanta-white text-sm font-medium">{item.athlete.name}</p>
+                        <p className="text-vanta-white text-sm font-medium">{item.athleteName}</p>
                         <p className="text-vanta-smoke text-xs">
-                          {item.latestRep?.cue?.athleteCue ?? "Needs a cleaner repeat pattern"}
+                          {item.topIssue ?? "No repeated issue yet"}
                         </p>
                       </div>
-                      <span className="text-signal-amber text-sm font-mono">
-                        {item.consistencyIndex}
-                      </span>
+                      <span className="text-signal-amber text-sm font-mono">{item.latestScore}</span>
                     </div>
                   </div>
                 ))}
+                {teamProgress.lowScoreAttentionList.length === 0 && (
+                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
+                )}
               </div>
             </div>
           </Card>
@@ -418,9 +489,44 @@ export function CoachDashboardScreen() {
 
 export function CoachAthletesScreen() {
   const { ready, athleteSummaries, dashboard } = useCoachWorkspace();
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
+  const [recentInvites, setRecentInvites] = useState<string[]>([]);
 
   if (!ready || !dashboard) {
     return <LoadingScreen title="Athletes" />;
+  }
+
+  async function sendInvite() {
+    const validation = validateInviteEmail(inviteEmail);
+    if (!validation.ok) {
+      setInviteState("error");
+      setInviteMessage("Enter a valid athlete email address before sending.");
+      return;
+    }
+    setInviteState("sending");
+    setInviteMessage(null);
+    try {
+      const res = await fetch("/api/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: validation.email }),
+      });
+      const body = (await res.json()) as InviteApiResponse;
+      if (!res.ok || !body.invited) {
+        setInviteState("error");
+        setInviteMessage(body.message ?? "Unable to send invite.");
+        return;
+      }
+      setInviteState("sent");
+      setInviteMessage(body.message);
+      setRecentInvites((prev) => (prev.includes(body.email) ? prev : [body.email, ...prev].slice(0, 5)));
+      setInviteEmail("");
+    } catch {
+      setInviteState("error");
+      setInviteMessage("Network error while sending invite.");
+    }
   }
 
   return (
@@ -429,6 +535,41 @@ export function CoachAthletesScreen() {
         title="Athlete List"
         subtitle="Who needs review, who is improving, and who needs a tighter mission"
       />
+
+      <Card flush className="mb-6">
+        <div className="p-4 flex flex-col gap-3">
+          <p className="label">Invite athlete</p>
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="email"
+              placeholder="athlete@email.com"
+              value={inviteEmail}
+              maxLength={254}
+              onChange={(event) => {
+                setInviteEmail(event.target.value);
+                if (inviteState !== "idle") {
+                  setInviteState("idle");
+                  setInviteMessage(null);
+                }
+              }}
+              className="flex-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+            />
+            <Button type="button" variant="coach" onClick={() => void sendInvite()} disabled={inviteState === "sending"}>
+              {inviteState === "sending" ? "Sending…" : "Invite Athlete"}
+            </Button>
+          </div>
+          {inviteMessage && (
+            <p className={`text-xs ${inviteState === "error" ? "text-signal-red" : "text-signal-green"}`}>
+              {inviteMessage}
+            </p>
+          )}
+          {recentInvites.length > 0 && (
+            <p className="text-vanta-smoke text-xs">
+              Pending invites this session: {recentInvites.join(", ")}
+            </p>
+          )}
+        </div>
+      </Card>
 
       <MetricGrid className="mb-8">
         <MetricCell label="Roster" value={athleteSummaries.length} />
@@ -441,13 +582,26 @@ export function CoachAthletesScreen() {
       </MetricGrid>
 
       <div className="flex flex-col gap-4">
-        {athleteSummaries.map((item) => (
-          <Link key={item.athlete.id} href={`/coach/athletes/${item.athlete.id}`}>
-            <Card flush interactive accent={item.reviewCount > 0 ? "amber" : "blue"}>
+        {athleteSummaries.map((item) => {
+          const rosterRow = deriveCoachRosterRow({
+            athleteId: item.athlete.id,
+            name: item.athlete.name,
+            relationshipStatus: "connected",
+            lastUploadAt: item.latestRep?.rep.createdAt ?? null,
+            pendingReviewCount: item.reviewCount,
+            latestMovementScore: item.latestRep?.score ?? null,
+            latestTopIssue: item.latestRep?.rep.topIssue ?? item.recurringFault ?? null,
+          });
+          const statusBadge = getRosterStatusBadge(rosterRow.status);
+
+          return (
+            <Link key={item.athlete.id} href={`/coach/athletes/${item.athlete.id}`}>
+              <Card flush interactive accent={item.reviewCount > 0 ? "amber" : "blue"}>
               <div className="p-4 grid grid-cols-1 lg:grid-cols-5 gap-4 items-center">
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <p className="text-vanta-white text-base font-medium">{item.athlete.name}</p>
+                    <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
                     {item.reviewCount > 0 && (
                       <Badge variant="low-confidence">{item.reviewCount} needs review</Badge>
                     )}
@@ -466,9 +620,10 @@ export function CoachAthletesScreen() {
                   </p>
                 </div>
               </div>
-            </Card>
-          </Link>
-        ))}
+              </Card>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );
@@ -479,10 +634,33 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
     useCoachWorkspace();
   const detail = getAthleteDetail(athleteId);
   const [note, setNote] = useState("");
+  const [athleteComments, setAthleteComments] = useState<CoachCommentDto[]>([]);
 
   useEffect(() => {
     setNote(detail?.latestNote ?? "");
   }, [detail?.latestNote]);
+
+  useEffect(() => {
+    if (!detail) {
+      setAthleteComments([]);
+      return;
+    }
+    let cancelled = false;
+    listAthleteCoachCommentsAction(detail.athlete.id)
+      .then((comments) => {
+        if (!cancelled) {
+          setAthleteComments(comments);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAthleteComments([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [detail]);
 
   if (!ready) {
     return <LoadingScreen title="Athlete Detail" />;
@@ -498,6 +676,23 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
 
   const pendingRep = detail.reps.find((rep) => rep.status === "pending");
   const activeMission = detail.activeMission;
+  const rosterRow = deriveCoachRosterRow({
+    athleteId: detail.athlete.id,
+    name: detail.athlete.name,
+    email: detail.athlete.email ?? null,
+    relationshipStatus: "connected",
+    lastUploadAt: detail.summary.latestRep?.rep.createdAt ?? null,
+    pendingReviewCount: detail.summary.reviewCount,
+    latestMovementScore: detail.summary.latestRep?.score ?? null,
+    latestTopIssue: detail.summary.latestRep?.rep.topIssue ?? detail.recurringFault ?? null,
+  });
+  const statusBadge = getRosterStatusBadge(rosterRow.status);
+  const latestRep = detail.summary.latestRep;
+  const latestCoachingPriority = latestRep?.rep.coachingNote?.topPriority ?? "Not enough data yet";
+  const velocitySummary =
+    latestRep?.rep.velocityMetrics?.avgConcentricMps != null
+      ? `${latestRep.rep.velocityMetrics.avgConcentricMps.toFixed(2)} m/s avg`
+      : "Not enough data yet";
 
   return (
     <div className="p-6 lg:p-10">
@@ -539,6 +734,9 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
                   Baseline to latest: {detail.summary.deltaFromBaseline >= 0 ? "+" : ""}
                   {detail.summary.deltaFromBaseline} points. Recurring issue: {detail.recurringFault ?? "No clear recurring issue"}.
                 </p>
+                <p className="text-vanta-smoke text-xs mt-2">
+                  {detail.athlete.email ?? "No athlete email on file"} · Status <span className="text-vanta-white">{statusBadge.label}</span>
+                </p>
               </div>
               {detail.summary.latestRep && (
                 <ScoreChip score={detail.summary.latestRep.score} size="lg" showBand />
@@ -547,10 +745,13 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
           </Card>
 
           <MetricGrid>
-            <MetricCell label="Recent reps" value={detail.reps.length} />
-            <MetricCell label="Average score" value={detail.summary.averageScore ?? "—"} />
-            <MetricCell label="Best score" value={detail.summary.bestScore ?? "—"} />
-            <MetricCell label="Consistency" value={detail.summary.consistencyIndex} />
+            <MetricCell label="Recent analyses" value={detail.reps.length} />
+            <MetricCell label="Pending review count" value={detail.summary.reviewCount} />
+            <MetricCell label="Latest movement score" value={latestRep?.score ?? "—"} />
+            <MetricCell label="Last upload" value={latestRep ? formatDate(latestRep.rep.createdAt) : "—"} />
+            <MetricCell label="Latest top issue" value={latestRep?.rep.topIssue ?? detail.recurringFault ?? "—"} />
+            <MetricCell label="Latest coaching priority" value={latestCoachingPriority} />
+            <MetricCell label="Velocity summary" value={velocitySummary} />
           </MetricGrid>
 
           <Card flush>
@@ -572,6 +773,9 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
             <div className="p-4">
               <p className="label mb-3">Recent reps and scores</p>
               <div className="flex flex-col gap-3">
+                {detail.reps.length === 0 && (
+                  <EmptyState title="No analyses yet." description="Uploads will appear here once this athlete submits a rep." compact />
+                )}
                 {detail.reps.map((rep) => (
                   <div key={rep.rep.repId} className="grid grid-cols-1 lg:grid-cols-[1.1fr_0.6fr_0.8fr_1fr_auto] gap-3 border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
                     <div>
@@ -667,7 +871,7 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
 
           <Card flush>
             <div className="p-4">
-              <p className="label mb-3">Coach notes</p>
+              <p className="label mb-3">Coach notes and history</p>
               <textarea
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
@@ -682,6 +886,58 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
               >
                 Save note
               </Button>
+              <div className="mt-4 flex flex-col gap-2 max-h-48 overflow-y-auto pr-1">
+                {athleteComments.length === 0 ? (
+                  <p className="text-vanta-smoke text-xs">No coach comments saved yet.</p>
+                ) : (
+                  athleteComments.map((comment) => (
+                    <div key={comment.id} className="border border-vanta-steel/60 rounded-sm px-3 py-2">
+                      <p className="text-vanta-ash text-sm">{comment.body}</p>
+                      <p className="text-vanta-smoke text-xs mt-1">{formatDateTime(comment.createdAt)}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Just Lift insights (read-only)</p>
+              {detail.challengeInsights.length === 0 ? (
+                <EmptyState
+                  title="No Just Lift attempts yet."
+                  description="Athlete attempts appear here after they score and save Just Lift runs."
+                  compact
+                />
+              ) : (
+                <div className="flex flex-col gap-3">
+                  {detail.challengeInsights.map((insight) => (
+                    <div
+                      key={insight.challengeSlug}
+                      className="border border-vanta-steel/60 rounded-sm px-3 py-3"
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-vanta-white text-sm font-medium">{insight.challengeName}</p>
+                        <Badge variant="info">{insight.latestSource}</Badge>
+                      </div>
+                      <p className="text-vanta-smoke text-xs mt-1">
+                        Latest {formatDateTime(insight.latestAt)} · confidence{" "}
+                        {Math.round(insight.latestConfidence * 100)}%
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 mt-3">
+                        <MetricCell label="Best rhythm" value={insight.bestRhythmScore ?? "—"} />
+                        <MetricCell label="Latest rhythm" value={insight.latestRhythmScore ?? "—"} />
+                        <MetricCell
+                          label="Latest movement"
+                          value={insight.latestMovementScore ?? "—"}
+                        />
+                        <MetricCell label="Attempts" value={insight.attemptCount} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </Card>
 
@@ -720,6 +976,10 @@ export function CoachReviewQueueScreen() {
     (review) => review.status === "overridden"
   ).length;
   const averageConfidence = average(reviewQueue.map((item) => item.rep.result.confidenceScore));
+  const pendingByAthlete = reviewQueue.reduce<Record<string, number>>((acc, item) => {
+    acc[item.rep.athleteId] = (acc[item.rep.athleteId] ?? 0) + 1;
+    return acc;
+  }, {});
 
   return (
     <div className="p-6 lg:p-10">
@@ -759,6 +1019,16 @@ export function CoachReviewQueueScreen() {
                   <div className="flex items-center gap-3">
                     <ScoreChip score={item.rep.result.totalScore} size="sm" />
                     <ConfidenceBadge confidence={item.rep.result.confidenceRating.level} />
+                    <Badge
+                      variant="warning"
+                      title="Priority combines confidence, age, and athlete queue pressure."
+                    >
+                      P{getReviewPriorityScore({
+                        confidenceScore: item.rep.result.confidenceScore,
+                        createdAt: item.rep.createdAt,
+                        pendingForAthlete: pendingByAthlete[item.rep.athleteId] ?? 1,
+                      })}
+                    </Badge>
                   </div>
                   <div>
                     <p className="text-vanta-ash text-sm">{item.fault?.name ?? "No fault tagged"}</p>
@@ -797,6 +1067,11 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
   const [message, setMessage] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [publishAction, setPublishAction] = useState<"approve" | "override" | null>(null);
+  const [comments, setComments] = useState<CoachCommentDto[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
+  const [commentError, setCommentError] = useState<string | null>(null);
+  const [commentSaving, setCommentSaving] = useState(false);
 
   const reviewComplete = effective ? effective.status !== "pending" : false;
 
@@ -837,6 +1112,27 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
     }
   }, [cueId, cueOptions]);
 
+  useEffect(() => {
+    if (!rep || !athlete) {
+      return;
+    }
+    let cancelled = false;
+    listRepCoachCommentsAction(rep.repId, athlete.id)
+      .then((loaded) => {
+        if (!cancelled) {
+          setComments(loaded);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setComments([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [athlete, rep]);
+
   if (!ready || !state) {
     return <LoadingScreen title="Rep Review" />;
   }
@@ -848,6 +1144,18 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
       </div>
     );
   }
+
+  const reportData = buildCoachReportData({
+    athleteName: athlete.name,
+    athleteEmail: athlete.email ?? null,
+    coachName: state.coachName,
+    rep,
+    effectiveScore: effective.score,
+    effectiveFaultName: effective.fault?.name ?? null,
+    effectiveCue: effective.cue?.athleteCue ?? null,
+    confidenceScore: rep.result.confidenceScore,
+    coachComments: comments,
+  });
 
   return (
     <div className="p-6 lg:p-10">
@@ -937,6 +1245,49 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
               <MetricRow label="Detected fault" value={rep.result.primaryFault?.name ?? "No primary fault"} accent />
               <MetricRow label="Selected cue" value={rep.result.primaryCue?.athleteCue ?? "Coach should set one"} />
               <MetricRow label="Next action" value={rep.result.nextAction} />
+              <MetricRow label="Exercise type" value={rep.exerciseType ?? "Not set"} />
+              {formatLoadLabel(rep.loadInput ?? null) && (
+                <MetricRow label="Load" value={formatLoadLabel(rep.loadInput ?? null) ?? "—"} />
+              )}
+              <MetricRow label="Analysis source" value={rep.analysisSource ?? "heuristic"} />
+              <MetricRow
+                label="Top issue"
+                value={rep.topIssue ?? rep.result.primaryFault?.name ?? "No major issue"}
+              />
+              <MetricRow
+                label="Velocity avg"
+                value={
+                  rep.velocityMetrics?.avgConcentricMps != null
+                    ? `${rep.velocityMetrics.avgConcentricMps.toFixed(2)} m/s`
+                    : "Unavailable"
+                }
+                sublabel={
+                  rep.velocityMetrics
+                    ? `Source ${getVelocitySourceLabel(rep.velocityMetrics.source)} • Confidence ${Math.round(rep.velocityMetrics.confidence * 100)}%`
+                    : "Velocity tracking unavailable for this rep."
+                }
+              />
+              <MetricRow
+                label="Velocity interpretation"
+                value={getVelocityInterpretation(rep.velocityMetrics ?? null)}
+                sublabel={
+                  getLoadVelocityContext(rep.loadInput ?? { value: null, unit: null, isBodyweight: false, notes: null }, rep.velocityMetrics ?? null) ??
+                  getVelocityUnavailableReason(rep.velocityMetrics ?? null)
+                }
+              />
+              {rep.coachingNote && (
+                <>
+                  <MetricRow label="Coaching summary" value={rep.coachingNote.summary} />
+                  <MetricRow
+                    label="Correction drill"
+                    value={
+                      rep.coachingNote.coachingCues.find((cue) => cue.startsWith("Correction drill:")) ??
+                      "Use controlled technical reps."
+                    }
+                  />
+                  <MetricRow label="Next session focus" value={rep.coachingNote.nextSessionFocus} />
+                </>
+              )}
             </div>
           </Card>
 
@@ -966,6 +1317,21 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                 <p className="label">{COPY.coach.overrideLabel}</p>
                 <Badge variant="coach">Coach only</Badge>
               </div>
+              <MetricRow
+                label="Current status"
+                value={getReviewBadgeLabel(effective.status)}
+                sublabel="Publish makes this result visible in athlete app."
+              />
+              <MetricRow
+                label="Published to athlete"
+                value={reviewComplete ? "Yes" : "No"}
+                sublabel={reviewComplete ? "Already published." : "Will publish on approve or override."}
+              />
+              <MetricRow
+                label="Athlete-visible preview"
+                value={effective.cue?.athleteCue ?? "Coach cue not selected"}
+                sublabel={`Score ${effective.score} · ${effective.fault?.name ?? "No major fault"}`}
+              />
 
               {submitError && (
                 <div
@@ -1077,6 +1443,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                   onClick={() => {
                     setSubmitError(null);
                     setMessage("");
+                    setPublishAction("approve");
                     startTransition(() => {
                       void (async () => {
                         try {
@@ -1087,12 +1454,14 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                           setSubmitError(
                             e instanceof Error ? e.message : "Could not save review."
                           );
+                        } finally {
+                          setPublishAction(null);
                         }
                       })();
                     });
                   }}
                 >
-                  {isPending ? "Saving…" : "Approve as-is"}
+                  {isPending && publishAction === "approve" ? "Publishing…" : "Approve and publish"}
                 </Button>
 
                 <Button
@@ -1104,6 +1473,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                   onClick={() => {
                     setSubmitError(null);
                     setMessage("");
+                    setPublishAction("override");
                     startTransition(() => {
                       void (async () => {
                         try {
@@ -1119,12 +1489,14 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                           setSubmitError(
                             e instanceof Error ? e.message : "Could not save review."
                           );
+                        } finally {
+                          setPublishAction(null);
                         }
                       })();
                     });
                   }}
                 >
-                  {isPending ? "Saving…" : "Save override"}
+                  {isPending && publishAction === "override" ? "Publishing…" : "Save override and publish"}
                 </Button>
               </div>
             </div>
@@ -1136,11 +1508,109 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
               <MetricRow label="Score" value={effective.score} />
               <MetricRow label="Fault" value={effective.fault?.name ?? "No major fault"} />
               <MetricRow label="Cue" value={effective.cue?.athleteCue ?? "No cue selected"} />
+              <MetricRow label="Exercise" value={rep.exerciseType ?? "Not set"} />
+              {formatLoadLabel(rep.loadInput ?? null) && (
+                <MetricRow label="Load" value={formatLoadLabel(rep.loadInput ?? null) ?? "—"} />
+              )}
+              <MetricRow label="Analysis source" value={rep.analysisSource ?? "heuristic"} />
+              <MetricRow
+                label="Velocity peak"
+                value={
+                  rep.velocityMetrics?.peakConcentricMps != null
+                    ? `${rep.velocityMetrics.peakConcentricMps.toFixed(2)} m/s`
+                    : "Unavailable"
+                }
+                sublabel={
+                  rep.velocityMetrics?.warning ??
+                  getVelocityUnavailableReason(rep.velocityMetrics ?? null)
+                }
+              />
               {effective.review?.note && (
                 <MetricRow label="Note" value={effective.review.note} />
               )}
             </div>
           </Card>
+
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Coach comments</p>
+              <div className="flex flex-col gap-3 mb-4 max-h-44 overflow-y-auto pr-1">
+                {comments.length === 0 ? (
+                  <p className="text-vanta-smoke text-xs">
+                    No comments yet. Add context for follow-up coaching.
+                  </p>
+                ) : (
+                  comments.map((comment) => (
+                    <div key={comment.id} className="border border-vanta-steel/60 rounded-sm px-3 py-2">
+                      <p className="text-vanta-white text-sm">{comment.body}</p>
+                      <p className="text-vanta-smoke text-[10px] mt-1">
+                        {formatDateTime(comment.createdAt)}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+              {commentError && (
+                <p className="text-signal-red text-xs mb-2" role="alert">
+                  {commentError}
+                </p>
+              )}
+              <textarea
+                rows={3}
+                value={commentDraft}
+                onChange={(event) => {
+                  setCommentDraft(event.target.value);
+                  if (commentError) {
+                    setCommentError(null);
+                  }
+                }}
+                placeholder="Add coach-only context for this rep."
+                className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm resize-none placeholder:text-vanta-iron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="mt-3"
+                disabled={commentSaving}
+                onClick={() => {
+                  const body = commentDraft.trim();
+                  if (!body) {
+                    setCommentError("Enter a comment before saving.");
+                    return;
+                  }
+                  setCommentSaving(true);
+                  setCommentError(null);
+                  void createRepCoachCommentAction({
+                    repCaptureId: rep.repId,
+                    athleteId: athlete.id,
+                    body,
+                  })
+                    .then((result) => {
+                      if (!result.ok) {
+                        setCommentError(result.error);
+                        return;
+                      }
+                      setComments((prev) => [...prev, result.comment]);
+                      setCommentDraft("");
+                    })
+                    .catch(() => {
+                      setCommentError("Unable to save comment.");
+                    })
+                    .finally(() => {
+                      setCommentSaving(false);
+                    });
+                }}
+              >
+                {commentSaving ? "Saving…" : "Add comment"}
+              </Button>
+              {!commentSaving && !commentError && (
+                <p className="text-vanta-smoke text-[10px] mt-2">Comment save state is independent from publish state.</p>
+              )}
+            </div>
+          </Card>
+
+          <CoachReportPreview data={reportData} />
 
           <Card flush>
             <div className="p-4">
