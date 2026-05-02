@@ -915,7 +915,11 @@ export function getTodayFocus(state: DemoAthleteState) {
 
   if (openSession) {
     const latestRep = getSessionRepRecords(state, openSession.sessionId).at(-1) ?? null;
-    const movement = ACTIVE_MOVEMENTS.find((item) => item.id === openSession.movementId)!;
+    const movement =
+      ACTIVE_MOVEMENTS.find((item) => item.id === openSession.movementId) ?? ACTIVE_MOVEMENTS[0];
+    if (!movement) {
+      throw new Error("No active movements configured");
+    }
     return {
       movement,
       label: "Live session",

@@ -20,12 +20,17 @@ import type {
   DemoSessionRecord,
 } from "@/lib/demo-athlete-session";
 import type { AnalysisCameraAngle } from "@/types/analysis";
-import type { MovementId } from "@/types/movements";
+import { MovementIdSchema, type MovementId } from "@/types/movements";
 import type { Mission, MissionStatus, MissionType } from "@/types/missions";
 import { assertSupabaseResult } from "./shared";
 import { reconstructScoringResultFromBundle } from "./coach-analysis-reconstructor";
 
 type JsonObj = Record<string, unknown>;
+
+function parseMovementId(value: string): MovementId | null {
+  const parsed = MovementIdSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 // ─── Mission reconstruction ───────────────────────────────────────────────────
 
@@ -45,6 +50,7 @@ interface DbMissionRow {
 
 function dbMissionToMission(row: DbMissionRow): Mission {
   const config = (row.config ?? {}) as JsonObj;
+  const movementId = parseMovementId(row.movement_id) ?? "first-step-acceleration";
   const goalTypeToMissionType: Record<string, MissionType> = {
     score_target: "threshold",
     consistency: "technique",
@@ -64,7 +70,7 @@ function dbMissionToMission(row: DbMissionRow): Mission {
 
   return {
     id: row.id,
-    movementId: row.movement_id as MovementId,
+    movementId,
     type: goalTypeToMissionType[row.goal_type] ?? "threshold",
     title: row.title,
     description: row.description ?? "",
@@ -232,6 +238,9 @@ export async function readAthleteStateFromDb(
   // Latest active mission per movement
   const missionByMovement = new Map<string, DbMissionRow>();
   for (const m of [...(missionRows ?? [])].reverse()) {
+    if (!parseMovementId(m.movement_id)) {
+      continue;
+    }
     missionByMovement.set(m.movement_id, m as DbMissionRow);
   }
 
@@ -242,6 +251,8 @@ export async function readAthleteStateFromDb(
   for (const capture of captureRows ?? []) {
     const analysis = analysisByCapture.get(capture.id);
     if (!analysis) continue;
+    const movementId = parseMovementId(capture.movement_id);
+    if (!movementId) continue;
 
     const metrics = metricsByAnalysis.get(analysis.id) ?? [];
     const faults = faultsByAnalysis.get(analysis.id) ?? [];
@@ -257,7 +268,7 @@ export async function readAthleteStateFromDb(
     reps.push({
       repId: capture.id,
       sessionId: capture.session_id,
-      movementId: capture.movement_id as MovementId,
+      movementId,
       createdAt: capture.captured_at,
       source:
         (uploadMeta.source as DemoRepRecord["source"]) ?? "upload",
@@ -285,31 +296,36 @@ export async function readAthleteStateFromDb(
     repsBySession.set(rep.sessionId, list);
   }
 
-  const sessions: DemoSessionRecord[] = sessionRows.map((s) => {
+  const sessions: DemoSessionRecord[] = [];
+  for (const s of sessionRows) {
+    const movementId = parseMovementId(s.movement_id);
+    if (!movementId) {
+      continue;
+    }
     const movementMission = missionByMovement.get(s.movement_id);
-    return {
+    sessions.push({
       sessionId: s.id,
-      movementId: s.movement_id as MovementId,
+      movementId,
       startedAt: s.started_at ?? s.created_at,
       finishedAt: s.ended_at,
       repIds: repsBySession.get(s.id) ?? [],
       mission: movementMission
         ? dbMissionToMission(movementMission)
         : undefined,
-    };
-  });
+    });
+  }
 
   // ── 11. Determine currentSessionId ──────────────────────────────────────────
 
   const openSession =
-    sessionRows.find(
-      (s) => s.status === "active" || (s.ended_at === null && s.status !== "cancelled")
+    sessions.find(
+      (s) => s.finishedAt === null
     ) ?? null;
 
   const lastRep = reps.at(-1);
   const lastMovementId: MovementId =
     lastRep?.movementId ??
-    (openSession?.movement_id as MovementId) ??
+    openSession?.movementId ??
     "first-step-acceleration";
 
   // ── 12. Assemble final state ─────────────────────────────────────────────────
@@ -323,7 +339,7 @@ export async function readAthleteStateFromDb(
     athleteName: displayName,
     athleteTag: sport,
     lastMovementId,
-    currentSessionId: openSession?.id ?? null,
+    currentSessionId: openSession?.sessionId ?? null,
     sessions,
     reps,
   };

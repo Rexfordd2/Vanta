@@ -8,11 +8,10 @@
  *   NEXT_PUBLIC_DEMO_MODE=true
  *   NEXT_PUBLIC_BILLING_ENABLED=true
  *   NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK=false
+ *   NEXT_PUBLIC_ENABLE_GAME_MODE=true
  */
 
-function envBool(key: string, defaultValue: boolean): boolean {
-  if (typeof process === "undefined") return defaultValue;
-  const val = process.env[key];
+function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
   if (val === undefined || val === "") return defaultValue;
   return val === "true" || val === "1";
 }
@@ -38,12 +37,19 @@ export interface FeatureFlags {
    * Default: false (MVP ships without billing gate)
    */
   billingEnabled: boolean;
+
+  /**
+   * Game mode (MVP5) enabled — surfaces optional trials/challenge UX.
+   * Default: false (kept out of closed-beta readiness requirements)
+   */
+  gameMode: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
-  demoMode: envBool("NEXT_PUBLIC_DEMO_MODE", false),
-  manualReviewFallback: envBool("NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK", true),
-  billingEnabled: envBool("NEXT_PUBLIC_BILLING_ENABLED", false),
+  demoMode: envBoolValue(process.env.NEXT_PUBLIC_DEMO_MODE, false),
+  manualReviewFallback: envBoolValue(process.env.NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK, true),
+  billingEnabled: envBoolValue(process.env.NEXT_PUBLIC_BILLING_ENABLED, false),
+  gameMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_GAME_MODE, false),
 };
 
 /**
@@ -51,8 +57,8 @@ export const FLAGS: FeatureFlags = {
  * Accessible in Server Components, API routes, and server actions.
  */
 export const SERVER_FLAGS = {
-  enableDebugLogging: envBool("ENABLE_DEBUG_LOGGING", false),
-  skipAnalysisCache: envBool("SKIP_ANALYSIS_CACHE", false),
+  enableDebugLogging: envBoolValue(process.env.ENABLE_DEBUG_LOGGING, false),
+  skipAnalysisCache: envBoolValue(process.env.SKIP_ANALYSIS_CACHE, false),
 } as const;
 
 export type FlagKey = keyof FeatureFlags;

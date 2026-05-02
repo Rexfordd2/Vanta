@@ -74,3 +74,11 @@
   - mailbox receipt evidence.
 - MVP5 does not alter those blocker tracks and should not be used as readiness criteria.
 
+## 2026-05-01 Hotfix Notes
+
+- Athlete home runtime break fixed by filtering invalid legacy movement ids during athlete-state hydration.
+- Just Lift staging mismatch fixed by switching feature-flag reads to static `process.env.NEXT_PUBLIC_*` access so client bundles receive `NEXT_PUBLIC_ENABLE_GAME_MODE` correctly.
+- Browser re-smoke after redeploy confirms:
+  - `/app` no longer falls back with `athletePrompt` error.
+  - `/app/trials` renders the enabled Just Lift experience when flag is true.
+

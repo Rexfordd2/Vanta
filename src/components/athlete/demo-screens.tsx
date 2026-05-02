@@ -112,6 +112,15 @@ const CAMERA_OPTIONS: Record<
   ],
 };
 
+function resolveMovementById(movementId: string | null | undefined) {
+  const fallbackMovement = ACTIVE_MOVEMENTS[0];
+  const movement = ACTIVE_MOVEMENTS.find((item) => item.id === movementId) ?? fallbackMovement;
+  if (!movement) {
+    throw new Error("No active movements configured");
+  }
+  return movement;
+}
+
 function formatShortDate(input: string) {
   return new Date(input).toLocaleDateString("en-US", {
     month: "short",
@@ -768,7 +777,7 @@ export function AthleteCaptureScreen() {
   const { state, ready, persist, startRealSession, submitRealRep, refreshFromServer } =
     useDemoAthlete();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const movementParam = searchParams.get("movement") as MovementId | null;
+  const movementParam = searchParams.get("movement");
   const retryOfRepId = searchParams.get("retryOf");
   const [movementId, setMovementId] = useState<MovementId>("first-step-acceleration");
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
@@ -786,20 +795,20 @@ export function AthleteCaptureScreen() {
       return;
     }
 
-    const nextMovement = movementParam ?? state.lastMovementId;
-    setMovementId(nextMovement);
-    setCameraAngle(CAMERA_OPTIONS[nextMovement][0].id);
-    setExerciseType(normalizeExerciseType(undefined, nextMovement));
+    const nextMovement = resolveMovementById(movementParam ?? state.lastMovementId);
+    setMovementId(nextMovement.id);
+    setCameraAngle(CAMERA_OPTIONS[nextMovement.id][0].id);
+    setExerciseType(normalizeExerciseType(undefined, nextMovement.id));
   }, [movementParam, state]);
 
   if (!ready || !state) {
     return <ScreenLoading title="Capture" detail="Loading movement options." />;
   }
 
-  const movement = ACTIVE_MOVEMENTS.find((item) => item.id === movementId)!;
-  const movementProgress = getMovementProgress(state, movementId);
+  const movement = resolveMovementById(movementId);
+  const movementProgress = getMovementProgress(state, movement.id);
   const retryRep = retryOfRepId ? getRepRecord(state, retryOfRepId) : null;
-  const selectedAngle = CAMERA_OPTIONS[movementId].find(
+  const selectedAngle = CAMERA_OPTIONS[movement.id].find(
     (option) => option.id === cameraAngle
   );
   const parsedLoadValue = Number.parseFloat(loadValue);
@@ -1181,7 +1190,7 @@ export function AthleteCaptureScreen() {
             role="group"
             aria-labelledby="capture-angle-heading"
           >
-            {CAMERA_OPTIONS[movementId].map((option) => (
+            {CAMERA_OPTIONS[movement.id].map((option) => (
               <button
                 key={option.id}
                 type="button"
@@ -1598,7 +1607,7 @@ export function AthleteRepResultScreen() {
   }
 
   const comparison = getDemoComparison(state, rep.repId);
-  const movement = ACTIVE_MOVEMENTS.find((item) => item.id === rep.movementId)!;
+  const movement = resolveMovementById(rep.movementId);
   const weakestMetrics = [...rep.result.metricScores]
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
@@ -2016,7 +2025,7 @@ export function AthleteSessionSummaryScreen() {
     ? Math.round(scores.reduce((sum, value) => sum + value, 0) / scores.length)
     : 0;
   const reward = getSessionRewardSummary(state, session.sessionId);
-  const movement = ACTIVE_MOVEMENTS.find((item) => item.id === session.movementId)!;
+  const movement = resolveMovementById(session.movementId);
 
   return (
     <>

@@ -777,3 +777,46 @@ Environment:
 - **Carry-forward warnings:**
   - Just Lift feature flag is currently off in staging UI shell.
   - Athlete home path for smoke account can hit runtime error (`athletePrompt` undefined), preventing complete athlete Just Lift loop walkthrough in-browser.
+
+## 2026-05-01 Just Lift Hotfix Re-Smoke (Runtime + Flag)
+
+Environment:
+
+- Alias: `https://vanta-beta.vercel.app`
+- Final deployment URL: `https://vanta-o59n4hl7v-athleteledger.vercel.app`
+- Deploy mode: production alias with forced rebuild (`--force`) and explicit game-mode env at build/runtime.
+
+### Hotfix scope
+
+- Fixed athlete runtime break by normalizing invalid legacy movement ids (`smoke-first-step`) when hydrating athlete state from Supabase (`readAthleteStateFromDb`).
+- Fixed client-side feature flag resolution so `NEXT_PUBLIC_ENABLE_GAME_MODE` is read via static `process.env.NEXT_PUBLIC_*` access (instead of dynamic key lookup that fails client inlining).
+
+### Athlete UI lane (real browser)
+
+- Signed in as `athlete-smoke@vanta.test`.
+- Opened `/app` and confirmed no runtime fallback; home rendered normally (no `athletePrompt` crash).
+- Opened `/app/trials` and confirmed Just Lift is **enabled** (not off-state):
+  - header rendered (`Just Lift` + coaching copy),
+  - challenge cards rendered,
+  - attempt/result/next-action/personal leaderboard panels rendered,
+  - disabled states remained honest (`Save attempt` disabled until score exists).
+
+### Coach UI lane (real browser)
+
+- Signed in as `coach-smoke@vanta.test`.
+- Opened athlete detail `/coach/athletes/df8486d1-934b-41d1-8b94-3ab3429e5d33`.
+- Confirmed `Just Lift insights (read-only)` still renders with live athlete attempt data and without crash.
+
+### Verification rerun (post-hotfix)
+
+- `npm test`: `PASS` (`57` files, `549` tests).
+- `npm run build`: `PASS` (non-blocking test-file lint warnings only).
+- `npm run type-check`: `PASS`.
+- `npm run smoke:staging`: `PASS WITH STAGED ITEMS` (`closedBeta.status=ready`).
+
+### Hotfix decision
+
+- **Status:** `PASS WITH STAGED WARNINGS`
+- **Resolved from prior run:**
+  - `/app` runtime fallback for `athletePrompt` is no longer reproduced.
+  - `/app/trials` no longer shows feature-flag-off state when staging flag is enabled.
