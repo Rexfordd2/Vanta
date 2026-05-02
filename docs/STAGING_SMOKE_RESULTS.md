@@ -330,3 +330,450 @@ Regression coverage added:
 - `src/tests/invite-accept-action.test.ts` (new)
   - verifies invite accept creates profile rows and `team_athletes` relationship before redirecting to `/app`.
   - verifies missing session redirects to `/invite?error=session-expired`.
+
+---
+
+## 2026-04-29 Staging Verification Run (Post-deploy Invite Recheck)
+
+- Date/time (local): `2026-04-29 21:03-21:18 -07:00`
+- Environment URL: `https://vanta-beta.vercel.app`
+- Deployed commit: `45fd25a3479b129ab28c06864ba476145e3d26bf`
+- Scope: deploy invite-fix commit + fresh invite callback/session acceptance verification + profile/roster persistence check
+
+### Deploy + Version Confirmation
+
+- Pushed `main` commit: `45fd25a` (`fix: hydrate fragment invite sessions in staging`).
+- Deployed with:
+  - `vercel deploy --prod --yes`
+- Alias confirmed:
+  - `https://vanta-beta.vercel.app`
+- Health check:
+  - `GET /api/health` returns `status=ok` and `appVersion=45fd25a3479b129ab28c06864ba476145e3d26bf`.
+
+### Fresh Invite Verification Attempt A (Fresh generated invite link)
+
+- Generated a brand-new invite verification URL (Supabase invite verify endpoint with redirect target:
+  - `/auth/callback?next=/invite?coach=<coach-id>`).
+- Browser run evidence:
+  - initial redirect reached `/invite?coach=<coach-id>#access_token=...&refresh_token=...`
+  - invite page briefly showed hydration status (`Finishing invite sign-in. One moment...`)
+  - flow ended at:
+    - `/invite?coach=<coach-id>&error=session-expired`
+  - subsequent hash error observed:
+    - `#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`
+- Result:
+  - session hydration did **not** establish a usable invite session
+  - accept form was not reachable
+  - athlete did not land on `/app`
+
+### Fresh Invite Verification Attempt B (Real coach UI send path)
+
+- Reset coach smoke credential and signed in successfully as coach.
+- Attempted to send invite from coach UI at `/coach/athletes`.
+- Blocker observed:
+  - page crashes with:
+    - `Error: No movement profile for movement: smoke-first-step`
+- Because the invite screen crashes, UI invite send could not be completed in this run.
+- Mailbox inbox opened and reachable, but no new invite message arrived (expected with blocked send step).
+
+### DB State Check for New Invitee (Post-attempt)
+
+- Checked invited athlete auth + profile + roster persistence after fresh link open attempt.
+- Observed:
+  - auth user exists
+  - `app_metadata.role=athlete`
+  - `app_metadata.invited_by_coach_id=<coach-id>` present
+  - `profiles`: missing
+  - `athlete_profiles`: missing
+  - `team_athletes`: no active row for invited athlete
+  - no coach-roster membership link for inviter coach teams
+- Result:
+  - invite acceptance did not complete
+  - roster update did not occur
+
+### Closed-beta Decision (updated)
+
+- **Decision:** `NO-GO`
+- **Why:**
+  - deployment is healthy and invite-fix commit is live
+  - but fresh invite acceptance still fails to establish/retain valid invite session in browser (`session-expired`/`otp_expired`)
+  - and coach invite UI path is blocked by `/coach/athletes` crash (`smoke-first-step` movement-profile error), preventing clean end-to-end resend/retry via UI
+  - required gate (fresh invite acceptance -> profile creation -> team link -> athlete `/app`) remains unproven/failing
+- **Stripe:** deferred (unchanged)
+- **MVP5:** deferred/optional (unchanged)
+
+---
+
+## 2026-04-30 Staging Verification Run (Commit `11c5173`)
+
+- Date/time (local): `2026-04-30 11:11-11:27 -07:00`
+- Environment URL: `https://vanta-beta.vercel.app`
+- Scope: deploy latest invite/session hardening commit + smoke + admin-generated invite acceptance rerun + artifact/roster verification
+
+### Deploy + Version Confirmation
+
+- Deployed with:
+  - `vercel deploy --prod --yes`
+- Alias confirmation:
+  - `https://vanta-beta.vercel.app`
+- `/api/launch/status` confirmation:
+  - `deployment.appVersion=11c5173d09ecb54b2400e8a66747ed4ba8a56ea8`
+  - `closedBeta.status=ready`
+
+### Automated Smoke
+
+Command:
+
+- `npm run smoke:staging` with `STAGING_BASE_URL=https://vanta-beta.vercel.app`
+
+Result:
+
+- `/api/health`: `PASS`
+- `/api/launch/status`: `PASS`
+  - demo mode enforced off (`demoMode=false`, `demoModeSetting=false`)
+  - storage configured (`rep-videos`, `rep-thumbnails`)
+  - app version matches deployed commit
+- `/api/internal/readiness`: `WARN` (401 without bearer token in this shell session)
+- Roll-up: `PASS WITH STAGED ITEMS`
+
+### Admin-Generated Invite Link Acceptance (No Email Send)
+
+Command path:
+
+- `node scripts/generate-invite-link.mjs --email <fresh-mailbox> --coach-id <coach-smoke-id>`
+
+Observed browser flow (opened one-time Supabase verify link directly):
+
+- Invite page loaded and form was fillable.
+- Submit attempted with fresh name/password.
+- Final state redirected to:
+  - `/invite?error=session-expired`
+- Visible message:
+  - `Your invite link has expired. Ask your coach to resend it.`
+- Athlete `/app` did not load.
+
+### Profile / Team Artifact Verification (Post-attempt)
+
+Invitee checked: `inviteverify20260430112543@mailinator.com`
+
+- auth user exists: `true`
+- `app_metadata.role=athlete`
+- `app_metadata.invited_by_coach_id=<coach-smoke-id>`
+- `profiles` rows: `0`
+- `athlete_profiles` rows: `0`
+- active `team_athletes` links on inviter coach teams: `0`
+
+Result:
+
+- invite acceptance did not complete writes
+- coach roster did not update with the invitee
+
+### Closed-beta Decision (updated)
+
+- **Decision:** `NO-GO`
+- **Why:**
+  - deploy and smoke baseline are healthy at commit `11c5173`
+  - but admin-link invite acceptance still ends in `session-expired`
+  - required gate (invite accept -> `/app` landing -> profile/team writes -> coach roster update) remains unresolved
+- **Stripe:** deferred (unchanged)
+- **MVP5:** deferred/optional (unchanged)
+
+---
+
+## 2026-04-30 Invite Session Completion Refactor + Diagnostics
+
+- Date/time (local): `2026-04-30 11:37-11:46 -07:00`
+- Scope: stop hash-hydration loop, add deterministic invite completion route, add token-safe stage diagnostics
+
+### Exact Failing Stage (identified)
+
+The failure is at the **session visibility boundary** between client hash hydration and server invite acceptance:
+
+- Invite links consistently reach `/invite` with hash tokens and hydration UI.
+- Final state still lands at `/invite?error=session-expired`.
+- No `profiles`, `athlete_profiles`, or `team_athletes` rows are created.
+- Therefore the break is before writes, when server-side invite acceptance cannot read a valid authenticated user/cookie-backed session.
+- Stage label: `acceptInviteAction -> supabase.auth.getUser()` returns no usable invite session (or fails metadata gate) before profile/team upserts.
+
+### Instrumentation Added (safe, no token values logged)
+
+Structured `invite-debug` logs now capture booleans and safe user identifiers only:
+
+1. Initial URL received (`/invite/complete`) with booleans for:
+   - `code` query param
+   - `token_hash` query param
+   - `access_token` hash param
+   - `refresh_token` hash param
+   - `error_code` hash param
+2. Client `supabase.auth.setSession()` success/failure (boolean only).
+3. Immediate client `supabase.auth.getSession()` result (has user boolean + safe user id/email).
+4. Supabase-cookie presence check after hydration (boolean).
+5. Server `/invite` render session visibility (`hasSession` + safe metadata booleans).
+6. `acceptInviteAction` user visibility and metadata booleans.
+7. `acceptInviteAction` success/failure checkpoints before redirect.
+
+### Deterministic Invite Completion Architecture
+
+Implemented new dedicated route:
+
+- `/invite/complete?coach=<coachId>#access_token=...&refresh_token=...`
+
+Behavior:
+
+- `/invite/complete` is now the only place that consumes hash tokens client-side.
+- It sets session via `supabase.auth.setSession`, confirms with `supabase.auth.getSession`, checks for auth cookie presence, then redirects to `/invite` (without hash) for form acceptance.
+- It redirects to `/invite?error=session-expired` only if setSession/getSession fails.
+- `/invite` no longer runs a hash-token hydrator.
+
+### Invite Redirect Target Updated
+
+Invite generation now targets deterministic completion directly:
+
+- `src/app/api/invite/route.ts` -> `redirectTo: /invite/complete?coach=<coachId>`
+- `scripts/generate-invite-link.mjs` -> `redirectTo: /invite/complete?coach=<coachId>`
+- `src/app/auth/callback/route.ts` now normalizes invite destinations to `/invite/complete?...` for legacy callback-style links.
+
+---
+
+## 2026-04-30 Invite Handoff Diagnostics Continuation (Controlled Single Attempt)
+
+- Date/time (local): `2026-04-30 18:03-18:24 -07:00`
+- Scope: secure env load verification, safe invite link shape check, single controlled handoff probe, 401 classification update
+
+### Env Load (local shell, values not printed)
+
+Loaded in-order:
+
+- `.env.production.secure`
+- `.env.preview.secure`
+- `.env.local` (fallback required for missing service-role key in secure files)
+
+Required runtime keys for invite-link generation now present in shell:
+
+- `NEXT_PUBLIC_SUPABASE_URL`: set
+- `SUPABASE_SERVICE_ROLE_KEY`: set
+- `NEXT_PUBLIC_APP_URL`: set
+
+### Safe Invite Link Shape Diagnostic
+
+Command path:
+
+- `node scripts/generate-invite-link.mjs --email <fresh-mailbox> --coach-id <coach-smoke-id> --safe --show-link`
+
+Token-safe diagnostic summary observed:
+
+- host/path: `*.supabase.co/auth/v1/verify`
+- query keys include: `type`, `token`, `redirect_to`
+- `type=invite`
+- redirect parse flags from script output:
+  - `hasRedirectTo=true`
+  - `decodedRedirectToOriginPath=null`
+  - `redirectToExactMatch=false`
+
+Interpretation:
+
+- Link shape is invite-verify as expected (`/auth/v1/verify` + `type/token/redirect_to`).
+- Redirect normalization in this run did not resolve to an origin/path string, so exact-match confirmation remains unresolved from safe summary alone.
+- Live Supabase redirect allowlist is still not dashboard-confirmed in this run.
+
+### Controlled Handoff Probe (exactly one)
+
+Executed exactly one handoff fetch against the generated one-time verify URL (no token output captured):
+
+- verify response status: `303`
+- no direct `401` reproduced in this controlled handoff
+
+### 401 Classification Update
+
+- **Classification:** `401 not reproduced on fresh single handoff; prior 401 most likely token-state related (invalid/expired/previously consumed link context), not yet evidenced as redirect-allowlist rejection in this run.`
+- **Confidence:** medium (based on one fresh controlled handoff only; allowlist still requires manual dashboard confirmation).
+
+### Closed-beta Decision Impact
+
+- **Decision:** `NO-GO` (unchanged)
+- **Why:** invite acceptance gate remains unresolved; redirect allowlist confirmation and successful invite completion proof are still outstanding.
+
+---
+
+## 2026-04-30 Controlled Invite Handoff Continuation (303 Location Analysis)
+
+- Date/time (local): `2026-04-30 18:27-18:42 -07:00`
+- Scope: safe redirect parser hardening + fresh safe link shape + one controlled handoff Location check
+
+### Safe Redirect Parser Fix Applied
+
+Updated `scripts/generate-invite-link.mjs` safe diagnostics to:
+
+- decode `redirect_to` across raw/encoded/double-encoded variants
+- normalize pathname trailing slashes for comparison
+- compare redirect exactness by normalized origin/path + sorted query pairs
+- report token-safe redirect fields:
+  - `decodedRedirectToOrigin`
+  - `decodedRedirectToPathname`
+  - `decodedRedirectToSearchParamNames`
+  - `decodedRedirectToCoachMatches`
+  - `redirectToExactMatch`
+
+Additional safe debug fields added for diagnostics:
+
+- `redirectToRaw`
+- `redirectToDecodeCandidateCount`
+- `redirectToSelectedDecodedValue`
+
+### Fresh Safe Link Shape (new athlete email)
+
+Command:
+
+- `node scripts/generate-invite-link.mjs --email <fresh-unused-athlete-email> --coach-id <coach-smoke-id> --safe`
+
+Observed safe output:
+
+- verify endpoint shape remains valid:
+  - host: Supabase auth domain
+  - path: `/auth/v1/verify`
+  - query keys: `type`, `token`, `redirect_to`
+  - `type=invite`
+- decoded redirect diagnostic:
+  - `redirectToRaw="Site URL: https://vanta-beta.vercel.app"`
+  - `decodedRedirectToOrigin="https://vanta-beta.vercel.app"`
+  - `decodedRedirectToPathname="/Site%20URL:%20https://vanta-beta.vercel.app"`
+  - `decodedRedirectToCoachMatches=false`
+  - `redirectToExactMatch=false`
+
+Interpretation:
+
+- `redirect_to` is present and now decodes deterministically (no null parse state).
+- Supabase-provided `redirect_to` value is not the expected invite completion URL.
+- Expected value remains:
+  - `https://vanta-beta.vercel.app/invite/complete?coach=<coach-id>`
+
+### One Controlled Handoff (exactly one new attempt)
+
+Executed one fresh controlled verify handoff (token values not printed):
+
+- verify status: `303`
+- Location header presence: `true`
+- Location parse outcome (token-safe): `unparseable`
+
+Interpretation:
+
+- Supabase verify is accepting request transport-wise (`303`).
+- Redirect destination could not be validated as `https://vanta-beta.vercel.app/invite/complete` in this single controlled probe.
+- Given safe link diagnostics now show `redirectToRaw="Site URL: https://vanta-beta.vercel.app"`, redirect wiring remains misconfigured upstream (dashboard allowlist/site-url configuration), not proven fixed in live config.
+
+### Browser Follow + Invite Acceptance
+
+- Not executed in this pass because controlled handoff did not produce a safely parseable/validated `/invite/complete` Location target.
+- Invite acceptance/DB artifact/coach roster verification remain blocked pending correct redirect destination.
+
+### Decision
+
+- **Decision:** `NO-GO` (unchanged)
+- **Why:** required gate (`/auth/v1/verify` -> `https://vanta-beta.vercel.app/invite/complete?...` -> invite accept -> profile/team writes) is still not proven end-to-end.
+
+---
+
+## 2026-05-01 Closed-beta Final Signoff (Invite Gate Cleared)
+
+- Date/time (local): `2026-05-01 17:32 -07:00`
+- Environment URL: `https://vanta-beta.vercel.app`
+- Scope: final safe redirect verification + fresh invite acceptance + artifact/roster confirmation + final automated checks
+
+### Final Invite Success Evidence
+
+Safe check command:
+
+- `node scripts/generate-invite-link.mjs --email <fresh-unused-email> --coach-id <coach-uuid> --safe`
+
+Safe result fields (all required gates passed):
+
+- `redirectToRaw` starts with `https://vanta-beta.vercel.app/invite/complete?coach=`
+- `decodedRedirectToOrigin=https://vanta-beta.vercel.app`
+- `decodedRedirectToPathname=/invite/complete`
+- `decodedRedirectToCoachMatches=true`
+- `redirectToExactMatch=true`
+
+Single fresh acceptance run result:
+
+- Invite completion reached `/invite/complete?coach=<coach-id>` and then `/invite`.
+- Invite form submit completed and redirected athlete to `/app`.
+
+DB artifact and roster verification (fresh invitee):
+
+- `profiles` row exists with `role=athlete` and expected identity fields.
+- `athlete_profiles` row exists for the same athlete id.
+- Active `team_athletes` row exists with invite metadata (`source=invite_accept`, `invited_by_coach_id=<coach-id>`).
+- Coach roster linkage confirmed via active `team_coaches` row on the athlete-linked team.
+
+### Final Automated Checks
+
+Commands required for final signoff:
+
+- `npm test`
+- `npm run build`
+- `npm run type-check`
+- `npm run smoke:staging`
+
+Result in this signoff update:
+
+- `npm test`: `PASS` (`57` files, `549` tests).
+- `npm run build`: `PASS` (Next.js production build completed; non-blocking lint warnings only in test files).
+- `npm run type-check`: `PASS` (`tsc --noEmit` clean).
+- `npm run smoke:staging`: `PASS WITH STAGED ITEMS` (`4 PASS / 1 WARN / 0 FAIL`).
+  - `closedBeta.status=ready`
+  - `analysis.sourceStatus=heuristic`
+  - `storage.configured=true` with expected buckets present
+  - readiness endpoint returned `401` without bearer in this shell session (staged warning; transport path remains healthy)
+
+Auth/RLS/storage/invite regression status:
+
+- No blocking auth/RLS/storage/invite regressions observed in this final pass.
+
+### Closed-beta Decision
+
+- **Decision:** `GO WITH STAGED WARNINGS`
+- **Why:** critical invite acceptance gate is now proven end-to-end on `vanta-beta` (safe redirect target, `/app` landing, profile/team writes, coach roster linkage), and no blocking auth/RLS/storage/invite regression evidence remains.
+
+### Staged Warnings (carry forward)
+
+- Stripe readiness remains deferred/staged (no Stripe startup in this signoff pass).
+- Analysis provider remains heuristic/limited where currently designed.
+- MVP5 remains optional and feature-flagged (no MVP5 scope changes in this pass).
+- Print/PDF browser behavior should receive final human confirmation in the exact target browser if that browser-specific check is still pending.
+
+## 2026-05-01 Just Lift Browser UI Smoke (Post-polish)
+
+Environment:
+
+- Alias: `https://vanta-beta.vercel.app`
+- Deployment URL: `https://vanta-3zhp8y85a-athleteledger.vercel.app`
+- App version observed in launch status: `72dc07d789a7793985833f47dd019cdbb489b7d0`
+
+### Athlete UI lane (real browser)
+
+- Navigated to `/app/trials` as signed-in athlete and confirmed the **feature-flag-off** state renders cleanly:
+  - headline: `Just Lift is off.`
+  - supporting copy: `This mode is optional in closed beta. Core analyzer flows remain active.`
+  - explicit CTA back to home.
+- Signed in as `athlete-smoke@vanta.test` and reproduced a runtime failure on `/app`:
+  - fallback screen: `Something went wrong.`
+  - browser console: `TypeError: Cannot read properties of undefined (reading 'athletePrompt')`
+  - additional React minified errors in same session (`#310`, `#418`).
+- Result: athlete **off-state** is verified; full athlete Just Lift in-browser loop remains blocked in this deployment by runtime instability plus current flag-off posture.
+
+### Coach UI lane (real browser)
+
+- Signed in as `coach-smoke@vanta.test`.
+- Opened `/coach/athletes`, then athlete detail for `Athlete Smoke`.
+- Verified `Just Lift insights (read-only)` renders without crash and includes live attempt data:
+  - challenge card shown: `Tempo Squat`
+  - metadata shown: latest timestamp + confidence (`78%` in this run)
+  - rest of coach page remained interactive (reviews, notes, clips).
+- Result: coach Just Lift insight surface is verified in real staging browser flow.
+
+### UI smoke decision
+
+- **Status:** `PASS WITH STAGED WARNINGS`
+- **Carry-forward warnings:**
+  - Just Lift feature flag is currently off in staging UI shell.
+  - Athlete home path for smoke account can hit runtime error (`athletePrompt` undefined), preventing complete athlete Just Lift loop walkthrough in-browser.
