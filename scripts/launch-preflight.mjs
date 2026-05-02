@@ -352,9 +352,10 @@ function runLaunchRoleVerify() {
   } else {
     fail(
       `verify-launch-roles.mjs failed (exit ${r.status ?? "?"})`,
-      "Fix user_metadata.role for the affected user:\n" +
-      "  Supabase dashboard → Authentication → Users → select user → Raw user metadata\n" +
+      "Fix app_metadata.role for the affected user:\n" +
+      "  Supabase dashboard → Authentication → Users → select user → app_metadata\n" +
       "  Set role field, e.g.: { \"role\": \"coach\" }\n" +
+      "  (Do NOT use user_metadata.role; it is user-editable and not trusted.)\n" +
       "After editing, the user must sign out and back in to refresh their JWT.\n" +
       "Alternatively, unset the LAUNCH_VERIFY_ROLE_* variable to skip the check."
     );
