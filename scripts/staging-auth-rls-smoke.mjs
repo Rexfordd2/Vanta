@@ -98,6 +98,7 @@ async function ensureUser(admin, account, password) {
       email_confirm: true,
       app_metadata: { role: account.role },
       user_metadata: {
+        role: account.role,
         full_name: account.fullName,
         smoke_user: true,
         smoke_scope: "staging",
@@ -113,6 +114,7 @@ async function ensureUser(admin, account, password) {
     email_confirm: true,
     app_metadata: { role: account.role },
     user_metadata: {
+      role: account.role,
       full_name: account.fullName,
       smoke_user: true,
       smoke_scope: "staging",
