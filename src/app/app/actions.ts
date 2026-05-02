@@ -60,7 +60,9 @@ import {
   createChallengeAttempt,
   listChallengeAttemptsForAthlete,
 } from "@/lib/supabase/repositories/challenge-attempts";
-import type { Json } from "@/lib/supabase/database.types";
+import { listActiveMusicBankTracks } from "@/lib/supabase/repositories/music-bank-tracks";
+import type { Json, MusicTrackSource } from "@/lib/supabase/database.types";
+import type { MusicBankTrackRecord } from "@/lib/supabase/types";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
@@ -1647,6 +1649,36 @@ export interface PersonalLeaderboardEntryDto {
   bestSource: ChallengeAttemptSource;
 }
 
+export interface MusicBankTrackDto {
+  id: string;
+  slug: string;
+  title: string;
+  artistCredit: string | null;
+  source: MusicTrackSource;
+  externalRef: string | null;
+  audioUrl: string | null;
+  bpm: number | null;
+  durationMs: number | null;
+  sortOrder: number;
+  metadata: Json;
+}
+
+function mapMusicBankTrackRecord(row: MusicBankTrackRecord): MusicBankTrackDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    title: row.title,
+    artistCredit: row.artist_credit,
+    source: row.source,
+    externalRef: row.external_ref,
+    audioUrl: row.audio_url,
+    bpm: row.bpm,
+    durationMs: row.duration_ms,
+    sortOrder: row.sort_order,
+    metadata: row.metadata,
+  };
+}
+
 function mapChallengeAttemptRecord(
   row: Awaited<ReturnType<typeof listChallengeAttemptsForAthlete>>[number]
 ): ChallengeAttemptDto {
@@ -1746,6 +1778,12 @@ export async function listPersonalChallengeAttemptsAction(
   const { user, supabase } = await getAuthenticatedUser();
   const rows = await listChallengeAttemptsForAthlete(supabase, user.id, limit);
   return rows.map(mapChallengeAttemptRecord);
+}
+
+export async function listMusicBankTracksAction(): Promise<MusicBankTrackDto[]> {
+  const { supabase } = await getAuthenticatedUser();
+  const rows = await listActiveMusicBankTracks(supabase);
+  return rows.map(mapMusicBankTrackRecord);
 }
 
 export async function listPersonalChallengeLeaderboardAction(): Promise<

@@ -42,6 +42,7 @@ export type CameraAngle =
   | "rear_45"
   | "three_quarter";
 export type MovementCategory = "speed" | "power" | "stability" | "agility";
+export type MusicTrackSource = "manual";
 
 type WithTimestamps = {
   created_at: string;
@@ -759,6 +760,40 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["challenge_attempts"]["Insert"]>;
         Relationships: [];
       };
+      music_bank_tracks: {
+        Row: WithTimestamps & {
+          id: string;
+          slug: string;
+          title: string;
+          artist_credit: string | null;
+          source: MusicTrackSource;
+          external_ref: string | null;
+          audio_url: string | null;
+          bpm: number | null;
+          duration_ms: number | null;
+          sort_order: number;
+          is_active: boolean;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          title: string;
+          artist_credit?: string | null;
+          source?: MusicTrackSource;
+          external_ref?: string | null;
+          audio_url?: string | null;
+          bpm?: number | null;
+          duration_ms?: number | null;
+          sort_order?: number;
+          is_active?: boolean;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["music_bank_tracks"]["Insert"]>;
+        Relationships: [];
+      };
       beta_leads: {
         Row: {
           id: string;
@@ -843,6 +878,7 @@ export interface Database {
       goal_status: GoalStatus;
       camera_angle: CameraAngle;
       movement_category: MovementCategory;
+      music_track_source: MusicTrackSource;
     };
     CompositeTypes: Record<string, never>;
   };

@@ -22,8 +22,10 @@ import {
   submitChallengeAttemptAction,
   listPersonalChallengeAttemptsAction,
   listPersonalChallengeLeaderboardAction,
+  listMusicBankTracksAction,
   type ChallengeAttemptDto,
   type PersonalLeaderboardEntryDto,
+  type MusicBankTrackDto,
 } from "@/app/app/actions";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -123,6 +125,13 @@ export function MetronomeModeScreen() {
     []
   );
 
+  const [musicBankTracks, setMusicBankTracks] = useState<MusicBankTrackDto[]>(
+    []
+  );
+  const [selectedMusicTrackId, setSelectedMusicTrackId] = useState<string | null>(
+    null
+  );
+
   // Refs (stable across renders)
   const audioCtxRef = useRef<AudioContext | null>(null);
   const schedulerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -168,6 +177,23 @@ export function MetronomeModeScreen() {
           setAttempts([]);
           setLeaderboard([]);
         }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (FLAGS.demoMode || !FLAGS.gameMode) return;
+
+    let cancelled = false;
+    listMusicBankTracksAction()
+      .then((rows) => {
+        if (!cancelled) setMusicBankTracks(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setMusicBankTracks([]);
       });
 
     return () => {
@@ -291,6 +317,15 @@ export function MetronomeModeScreen() {
     if (e.key === "Enter") handleBpmInputCommit();
   }
 
+  function applyMusicBankTrack(track: MusicBankTrackDto | null) {
+    setSelectedMusicTrackId(track?.id ?? null);
+    if (track?.bpm != null) {
+      const safe = sanitizeMetronomeBpm(track.bpm);
+      setBpm(safe);
+      setBpmInput(String(safe));
+    }
+  }
+
   // ── Rep marking ───────────────────────────────────────────────────────────
 
   function markRep() {
@@ -347,6 +382,14 @@ export function MetronomeModeScreen() {
     setSaveNote(null);
 
     try {
+      const selectedTrack =
+        selectedMusicTrackId != null
+          ? musicBankTracks.find((t) => t.id === selectedMusicTrackId)
+          : undefined;
+      const musicBankTrackPayload = selectedTrack
+        ? { id: selectedTrack.id, slug: selectedTrack.slug, title: selectedTrack.title }
+        : undefined;
+
       const saved = await submitChallengeAttemptAction({
         repAnalysisId: null,
         challengeSlug: METRONOME_SLUG,
@@ -370,6 +413,9 @@ export function MetronomeModeScreen() {
           },
           repTimestampsMs: repTimestamps.map((r) => r.capturedAt),
           scoreModel: "Metronome: tempo accuracy from rep timing vs target BPM.",
+          ...(musicBankTrackPayload
+            ? { musicBankTrack: musicBankTrackPayload }
+            : {}),
         },
       });
 
@@ -521,6 +567,51 @@ export function MetronomeModeScreen() {
             </div>
           </Card>
         </section>
+
+        {!FLAGS.demoMode && musicBankTracks.length > 0 && (
+          <section>
+            <p className="label mb-3">Music bank</p>
+            <Card flush>
+              <div className="p-4 flex flex-col gap-2">
+                <p className="text-vanta-smoke text-xs">
+                  Pick a track to suggest BPM. You can still adjust BPM manually.
+                </p>
+                <div className="flex flex-col gap-2">
+                  <Button
+                    variant={selectedMusicTrackId === null ? "primary" : "secondary"}
+                    size="sm"
+                    fullWidth
+                    onClick={() => applyMusicBankTrack(null)}
+                    disabled={isRunning}
+                  >
+                    No bank track
+                  </Button>
+                  {musicBankTracks.map((track) => (
+                    <Button
+                      key={track.id}
+                      variant={
+                        selectedMusicTrackId === track.id ? "primary" : "secondary"
+                      }
+                      size="sm"
+                      fullWidth
+                      onClick={() => applyMusicBankTrack(track)}
+                      disabled={isRunning}
+                    >
+                      <span className="flex w-full justify-between gap-2 text-left">
+                        <span className="truncate">{track.title}</span>
+                        {track.bpm != null && (
+                          <span className="font-mono shrink-0 tabular-nums">
+                            {track.bpm} BPM
+                          </span>
+                        )}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </Card>
+          </section>
+        )}
 
         {/* Playback controls */}
         <section>
