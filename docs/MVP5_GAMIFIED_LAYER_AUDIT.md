@@ -94,8 +94,8 @@
   - `src/lib/supabase/database.types.ts`
   - `src/lib/supabase/types.ts`
 - Operational posture:
-  - migration is created in repo,
-  - **not applied to staging/production in this pass**.
+  - migration is present in repo and confirmed applied on staging (`20260429181000` local/remote aligned),
+  - `challenge_attempts` RLS matrix is now validated in staging smoke (athlete self-only write, assigned coach read-only).
 
 ## Privacy and RLS Requirements
 
@@ -139,3 +139,24 @@
 - MVP5 remains optional and flag-gated.
 - Closed-beta readiness for MVP1-4 should remain independent of MVP5 completion.
 - Existing closed-beta NO-GO blockers (coach browser login/print-export proof + mailbox evidence) remain separate and are not solved by MVP5 changes.
+
+## 2026-05-02 Validation Addendum
+
+- Staging beta env flag for Just Lift was set to `NEXT_PUBLIC_ENABLE_GAME_MODE=true` and deployed from clean committed source.
+- API transport checks are healthy (`/api/health`, `/api/launch/status`, readiness bearer path).
+- Dedicated `challenge_attempts` RLS smoke matrix passes all required checks, including denial paths for cross-athlete and unrelated-coach access.
+- Browser-authenticated athlete/coach Just Lift walkthrough evidence is incomplete for this run due login-submit automation blocker; this is now the remaining blocker for declaring "Just Lift staging-ready" in this pass.
+
+## 2026-05-02 Phase 4G–4K Completion Addendum
+
+- Browser auth automation blocker resolved: smoke accounts lacked `user_metadata.role`; `staging-auth-rls-smoke.mjs` updated to include it going forward; existing accounts fixed via admin API.
+- Authenticated athlete browser smoke confirms:
+  - `/app` loads as athlete home with Just Lift nav and "Open Just Lift" button.
+  - `/app/trials` loads as "Just Lift | Vanta" with 5 challenge cards and honest empty states.
+  - No private video URL exposed.
+- Authenticated coach browser smoke confirms:
+  - `/coach` and `/coach/athletes` load with assigned-athlete data only.
+  - Athlete detail page shows "Just Lift insights (read-only)" with live Tempo Squat attempt data.
+  - No unrelated athlete data visible; no write controls in Just Lift section.
+- `npm test` → 473/473 PASS; `npm run type-check` → PASS; `npm run smoke:staging` → PASS WITH STAGED ITEMS.
+- Just Lift staging-ready declaration: **COMPLETE**. All required browser evidence is now on record.

@@ -331,4 +331,117 @@ None. Closed beta can proceed with staged warnings acknowledged.
 
 ---
 
+## 9. Phase 4D/4E/4F Execution (2026-05-02)
+
+### Phase 4D - Enable Just Lift in staging/beta
+
+- `NEXT_PUBLIC_ENABLE_GAME_MODE` was explicitly set to `true` in Vercel **Production** env (`vercel env update NEXT_PUBLIC_ENABLE_GAME_MODE production --value true --yes`).
+- Environment backing `https://vanta-beta.vercel.app` was re-validated (`vercel env pull --environment=production`) and showed `NEXT_PUBLIC_ENABLE_GAME_MODE="true"`.
+- Redeploy was executed from a clean detached worktree at `HEAD` (`e9b625d760e4dc624c270cf4f2f718d0d963b2e8`) using:
+  - `vercel deploy --prod --yes`
+- Production alias now points at:
+  - deployment id `dpl_6eEnQ8asifSEmnGs7uGXhoPCit7o`
+  - deployment URL `https://vanta-b3uzexgw4-athleteledger.vercel.app`
+  - alias `https://vanta-beta.vercel.app`
+- Required probes:
+  - `curl.exe -k https://vanta-beta.vercel.app/api/health` -> `200`, `{ status: "ok" }`
+  - `curl.exe -k https://vanta-beta.vercel.app/api/launch/status` -> `200`
+
+### Phase 4D status interpretation
+
+- `deployment.appVersion` is **not present** in current `/api/launch/status` payload.
+- `/api/health` payload also does not expose an appVersion key.
+- Deployed appVersion vs source commit cannot be strictly compared from public payload fields in this deployment shape.
+- `closedBeta` is also not emitted directly in the payload; compatibility smoke (`scripts/smoke-check.mjs --allow-staged`) reports `closedBeta.status=ready` with staged warnings.
+- Feature-flag visibility in `/api/launch/status`: `NEXT_PUBLIC_ENABLE_GAME_MODE` is **not surfaced** as a dedicated field in current payload schema.
+
+### Phase 4E - Browser Just Lift smoke
+
+- Real browser automation was run against staging login + app routes.
+- Browser snapshots confirm login page exists (`/login?next=%2Fapp%2Ftrials`) with working fields and submit button.
+- Blocker: automation could not trigger an auth submit request (no login POST request observed in captured network events), so authenticated athlete/coach checks could not be completed end-to-end in this run.
+- Unauthenticated route protection remains correct (`/app` and `/coach/athletes` redirect to `/login?...`).
+
+### Phase 4E.2 - Just Lift RLS smoke
+
+- Existing full auth/RLS smoke script run:
+  - `node scripts/staging-auth-rls-smoke.mjs` -> `25 PASS / 0 FAIL`
+- Dedicated `challenge_attempts` RLS smoke helper added and run:
+  - `node scripts/challenge-attempts-rls-smoke.mjs`
+  - Results:
+    - athlete can read own challenge attempts -> PASS
+    - athlete can insert own challenge attempts -> PASS
+    - athlete cannot read another athlete attempts -> PASS
+    - athlete cannot insert attempts for another athlete -> PASS (RLS reject)
+    - assigned coach can read assigned athlete attempts -> PASS
+    - unrelated coach cannot read attempts -> PASS
+
+### Phase 4F - Final verification command run
+
+- `npm test` -> PASS (`473/473`)
+- `npm run build` -> PASS (non-blocking test lint warnings only)
+- `npm run type-check` -> PASS after clearing stale `.next` type artifacts
+- `npm run smoke:staging` -> FAIL (`Missing script: smoke:staging`)
+- `INTERNAL_READINESS_SECRET` probe performed without printing token:
+  - `GET /api/internal/readiness` with bearer -> `200`
+
+### Phase 4G - Restore smoke:staging script wiring
+
+- Added `"smoke:staging": "node scripts/smoke-check.mjs"` to `package.json` scripts block.
+- Committed: `chore: restore staging smoke script` (`3577334`).
+- `npm run smoke:staging` with `STAGING_BASE_URL=https://vanta-beta.vercel.app` -> `PASS WITH STAGED ITEMS` (`4 PASS / 5 WARN / 0 FAIL`).
+- Staged items are expected: billing disabled, compatibility payload warnings.
+
+### Phase 4H - Browser auth automation blocker diagnosis
+
+- Root cause identified: the login form uses a Next.js Server Action (`<form action={loginAction}>`).
+- On submit, browser POSTs to the same origin; Supabase auth runs server-side (`signInWithPassword` in `actions.ts`).
+- No `supabase.co` XHR is ever visible in the browser. The correct assertion is URL change to `/app` or `/coach`.
+- Second root cause: smoke accounts were provisioned by `staging-auth-rls-smoke.mjs` with `app_metadata.role` but not `user_metadata.role`.
+- `getSessionRole` (in `src/lib/auth/session-role.ts`) reads `user_metadata.role`; real users created via the signup flow have both.
+- Middleware therefore redirected smoke accounts to `/` (marketing home) even after successful login.
+- Fix: set `user_metadata.role` on all four smoke accounts via admin API (in-session fix).
+- Fix also applied to `staging-auth-rls-smoke.mjs` to include `user_metadata.role` in all future provisioning runs.
+- Committed: `fix: include user_metadata.role when provisioning smoke accounts` (`4cef701`).
+
+### Phase 4I - Repeatable browser smoke procedure
+
+- No new Playwright/Cypress dependency added.
+- Cursor browser automation is the repeatable procedure.
+- Smoke credentials: `athlete-smoke@vanta.test` / `coach-smoke@vanta.test`, password from `challenge-attempts-rls-smoke.mjs` constant.
+- Procedure: navigate to `/login`, fill `#email` + `#password`, click Submit, assert URL redirect to `/app` or `/coach`.
+
+### Phase 4J - Authenticated browser Just Lift smoke
+
+**Athlete proof:**
+- Login as `athlete-smoke@vanta.test` → redirected to `/app` (athlete dashboard).
+- `/app` loaded: "Home | Vanta", athlete nav shows **Just Lift** link, "Open Just Lift" button present.
+- `/app/trials` loaded: title "Just Lift | Vanta" — enabled experience, NOT off-state.
+- 5 challenge cards rendered: Tempo Squat, Push-Up Rhythm, Lunge Control, Jump Timing, Deadlift Tempo.
+- Attempt scoring panel with "Score attempt" / disabled "Save attempt".
+- "No Just Lift result yet" / "No saved Just Lift attempts yet" → honest empty states.
+- No private video URL exposed in accessibility tree.
+
+**Coach proof:**
+- Login as `coach-smoke@vanta.test` → redirected to `/coach` (coach dashboard).
+- `/coach` loaded: "Dashboard | Vanta", "Smoke Team A" team context, review queue for Athlete Smoke.
+- `/coach/athletes` loaded: Athlete Smoke (assigned) visible; Athlete Unrelated Smoke NOT visible.
+- Athlete detail (`/coach/athletes/df8486d1-...`) loaded: "Just Lift insights (read-only)" section present.
+- Tempo Squat attempt shown: "Latest May 2, 11:04 AM · confidence 84%".
+- No edit controls in Just Lift section (read-only confirmed by label and absence of write buttons).
+- No private video URL exposed in accessibility tree.
+
+### Phase 4K - Final verification command run
+
+- `npm test` -> PASS (`473/473`)
+- `npm run type-check` -> PASS
+- `npm run smoke:staging` -> PASS WITH STAGED ITEMS (`4 PASS / 5 WARN / 0 FAIL`)
+
+### Current consolidated decision
+
+- Just Lift browser smoke: **PASS**.
+- Just Lift staging-ready: **YES** — authenticated athlete + coach browser smoke passes with all required evidence.
+- Closed-beta core remains `ready` in compatibility smoke output with staged warnings.
+- Stripe remains deferred.
+
 *This document is updated in-place as each phase completes.*

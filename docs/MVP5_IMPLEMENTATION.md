@@ -52,10 +52,13 @@
 
 ## Operational Notes
 
-- Migration file is created but not applied to staging/production in this pass.
-- To ship MVP5 persistence, run normal migration review and approval workflow first.
-- If migration is not yet applied, game-mode challenge writes will fail safely (UI shows error).
-- Coach challenge read surface fails gracefully when `challenge_attempts` is missing (empty insights, no dashboard crash).
+- `challenge_attempts` migration is now confirmed applied on staging (local/remote migration list in sync).
+- Staging RLS matrix for `challenge_attempts` is now exercised with dedicated smoke checks:
+  - athlete own read/insert allowed
+  - cross-athlete read/insert denied
+  - assigned coach read allowed
+  - unrelated coach read denied
+- Coach challenge read surface still degrades safely when rows are absent.
 
 ## Deferred
 
@@ -81,4 +84,20 @@
 - Browser re-smoke after redeploy confirms:
   - `/app` no longer falls back with `athletePrompt` error.
   - `/app/trials` renders the enabled Just Lift experience when flag is true.
+
+## 2026-05-02 Phase 4D/4E/4F Notes
+
+- `NEXT_PUBLIC_ENABLE_GAME_MODE` was set to `true` in Vercel production env for the beta alias deployment.
+- Clean-source production redeploy completed from detached `HEAD` (`e9b625d760e4dc624c270cf4f2f718d0d963b2e8`).
+- API probes passed (`/api/health`, `/api/launch/status`, readiness with bearer).
+- Authenticated browser Just Lift walkthrough for athlete + coach remains blocked in automation due login-submit execution not producing auth network requests in the test session.
+- Overall MVP5 status for this pass: persistence and RLS are validated; browser evidence for full athlete/coach Just Lift UX remains pending.
+
+## 2026-05-02 Phase 4G–4K Notes
+
+- Smoke script wiring restored: `"smoke:staging": "node scripts/smoke-check.mjs"` added to `package.json`.
+- Browser auth blocker diagnosed: smoke accounts lacked `user_metadata.role` (only `app_metadata.role`); middleware reads `user_metadata.role` via `getSessionRole`. All four smoke accounts updated via admin API; `staging-auth-rls-smoke.mjs` updated to include `user_metadata.role` in future runs.
+- Athlete browser smoke: login → `/app` authenticated; `/app/trials` renders enabled Just Lift with 5 challenge cards; honest empty states for result/leaderboard/replay; no private video URLs.
+- Coach browser smoke: login → `/coach` authenticated; `/coach/athletes` shows only assigned athlete; athlete detail shows "Just Lift insights (read-only)" with live Tempo Squat attempt; no unrelated athlete data; no private video URLs.
+- Overall MVP5 status: **staging-ready**. Persistence, RLS, and browser evidence for full athlete/coach Just Lift UX are all validated.
 
