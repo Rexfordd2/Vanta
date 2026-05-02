@@ -2,6 +2,9 @@ import type { AnalysisCameraAngle, MovementScoringResult } from "@/types/analysi
 import type { DetectedFault, FaultDefinition } from "@/types/faults";
 import type { RecommendedCue } from "@/types/cues";
 import type { MovementId } from "@/types/movements";
+import type { LoadInput } from "@/types/load-input";
+import type { CoachingNote } from "@/lib/coach/coaching-note-types";
+import type { VelocityMetrics } from "@/lib/analysis/velocity-metrics";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { CUE_LIBRARY, getCuesForFault } from "@/modules/cues/library";
 import { getFaultById, getFaultsForMovement } from "@/modules/faults";
@@ -19,6 +22,7 @@ export type CoachMissionState = "assigned" | "in_progress" | "completed";
 export interface CoachAthleteProfile {
   id: string;
   name: string;
+  email?: string;
   team: string;
   sport: string;
   position: string;
@@ -41,6 +45,18 @@ export interface CoachRepRecord {
   videoPath?: string | null;
   /** Bucket that holds the video (e.g. "rep-videos"). */
   storageBucket?: string | null;
+  /** Optional exercise mode tagged at capture time (sprint, squat, etc.). */
+  exerciseType?: string | null;
+  /** Optional load metadata captured with the rep. */
+  loadInput?: LoadInput | null;
+  /** Analysis provider label for safe coach context. */
+  analysisSource?: string | null;
+  /** Optional top issue from feedback extraction. */
+  topIssue?: string | null;
+  /** Optional velocity metrics shown when confidence is sufficient. */
+  velocityMetrics?: VelocityMetrics | null;
+  /** Deterministic coaching note persisted from analysis payload. */
+  coachingNote?: CoachingNote | null;
 }
 
 export interface CoachReviewDecision {
@@ -67,12 +83,41 @@ export interface CoachMissionRecord {
   basedOnRepId?: string;
 }
 
+export interface CoachChallengeAttemptRecord {
+  id: string;
+  athleteId: string;
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  targetBpm: number;
+  rhythmScore: number | null;
+  tempoAccuracy: number | null;
+  movementScore: number | null;
+  fatigueDropPercent: number | null;
+  source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
+  confidence: number;
+  createdAt: string;
+}
+
+export interface CoachChallengeInsightSummary {
+  challengeSlug: string;
+  challengeName: string;
+  bestRhythmScore: number | null;
+  latestRhythmScore: number | null;
+  latestMovementScore: number | null;
+  latestSource: CoachChallengeAttemptRecord["source"];
+  latestConfidence: number;
+  latestAt: string;
+  attemptCount: number;
+}
+
 export interface CoachWorkspaceState {
   version: 1;
   coachName: string;
   teamName: string;
   athletes: CoachAthleteProfile[];
   reps: CoachRepRecord[];
+  challengeAttempts: CoachChallengeAttemptRecord[];
   missions: CoachMissionRecord[];
   reviews: Record<string, CoachReviewDecision>;
   athleteNotes: Record<string, string>;
@@ -119,6 +164,7 @@ export interface CoachAthleteDetailData {
   recurringFault: string | null;
   activeMission: CoachMissionRecord | null;
   latestClips: EffectiveRepView[];
+  challengeInsights: CoachChallengeInsightSummary[];
   latestNote: string;
 }
 
@@ -619,6 +665,7 @@ function buildSeedWorkspace(): CoachWorkspaceState {
     teamName: "Northside Falcons",
     athletes,
     reps: reps.sort((left, right) => right.createdAt.localeCompare(left.createdAt)),
+    challengeAttempts: [],
     missions,
     reviews,
     athleteNotes,
@@ -909,8 +956,56 @@ export function getAthleteDetailData(
     recurringFault: summary.recurringFault,
     activeMission: summary.activeMission,
     latestClips: reps.slice(0, 3),
+    challengeInsights: getChallengeInsightsForAthlete(state, athlete.id),
     latestNote: state.athleteNotes[athlete.id] ?? "",
   };
+}
+
+export function getChallengeInsightsForAthlete(
+  state: CoachWorkspaceState,
+  athleteId: string
+): CoachChallengeInsightSummary[] {
+  const attempts = state.challengeAttempts
+    .filter((attempt) => attempt.athleteId === athleteId)
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+  const grouped = new Map<string, CoachChallengeInsightSummary>();
+
+  for (const attempt of attempts) {
+    const existing = grouped.get(attempt.challengeSlug);
+    if (!existing) {
+      grouped.set(attempt.challengeSlug, {
+        challengeSlug: attempt.challengeSlug,
+        challengeName: attempt.challengeName,
+        bestRhythmScore: attempt.rhythmScore,
+        latestRhythmScore: attempt.rhythmScore,
+        latestMovementScore: attempt.movementScore,
+        latestSource: attempt.source,
+        latestConfidence: attempt.confidence,
+        latestAt: attempt.createdAt,
+        attemptCount: 1,
+      });
+      continue;
+    }
+
+    const bestScore =
+      existing.bestRhythmScore == null
+        ? attempt.rhythmScore
+        : attempt.rhythmScore == null
+          ? existing.bestRhythmScore
+          : Math.max(existing.bestRhythmScore, attempt.rhythmScore);
+    grouped.set(attempt.challengeSlug, {
+      ...existing,
+      bestRhythmScore: bestScore,
+      attemptCount: existing.attemptCount + 1,
+    });
+  }
+
+  return [...grouped.values()].sort((left, right) => {
+    const leftBest = left.bestRhythmScore ?? -1;
+    const rightBest = right.bestRhythmScore ?? -1;
+    if (rightBest !== leftBest) return rightBest - leftBest;
+    return right.latestAt.localeCompare(left.latestAt);
+  });
 }
 
 export function getInsightsData(state: CoachWorkspaceState): CoachInsightsData {

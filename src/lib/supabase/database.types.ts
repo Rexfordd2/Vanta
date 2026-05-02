@@ -34,7 +34,13 @@ export type GoalStatus =
   | "completed"
   | "expired"
   | "cancelled";
-export type CameraAngle = "front" | "side" | "rear" | "three_quarter";
+export type CameraAngle =
+  | "front"
+  | "front_45"
+  | "side"
+  | "rear"
+  | "rear_45"
+  | "three_quarter";
 export type MovementCategory = "speed" | "power" | "stability" | "agility";
 
 type WithTimestamps = {
@@ -689,6 +695,68 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["coach_reviews"]["Insert"]>;
+        Relationships: [];
+      };
+      coach_comments: {
+        Row: WithTimestamps & {
+          id: string;
+          rep_capture_id: string | null;
+          athlete_id: string;
+          coach_id: string;
+          body: string;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          rep_capture_id?: string | null;
+          athlete_id: string;
+          coach_id: string;
+          body: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["coach_comments"]["Insert"]>;
+        Relationships: [];
+      };
+      challenge_attempts: {
+        Row: WithTimestamps & {
+          id: string;
+          athlete_id: string;
+          rep_analysis_id: string | null;
+          challenge_slug: string;
+          challenge_name: string;
+          exercise_type: string;
+          target_bpm: number;
+          rhythm_score: number | null;
+          tempo_accuracy: number | null;
+          movement_score: number | null;
+          velocity_avg_mps: number | null;
+          fatigue_drop_percent: number | null;
+          source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
+          confidence: number;
+          raw_output: Json;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          rep_analysis_id?: string | null;
+          challenge_slug: string;
+          challenge_name: string;
+          exercise_type: string;
+          target_bpm: number;
+          rhythm_score?: number | null;
+          tempo_accuracy?: number | null;
+          movement_score?: number | null;
+          velocity_avg_mps?: number | null;
+          fatigue_drop_percent?: number | null;
+          source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
+          confidence?: number;
+          raw_output?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["challenge_attempts"]["Insert"]>;
         Relationships: [];
       };
       beta_leads: {

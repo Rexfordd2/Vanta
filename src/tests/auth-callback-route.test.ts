@@ -35,7 +35,7 @@ describe("GET /auth/callback", () => {
     expect(response.headers.get("location")).toContain("/invite?error=session-expired");
   });
 
-  it("redirects successful invite callbacks to the original next URL", async () => {
+  it("redirects successful invite callbacks to invite completion", async () => {
     const req = new Request(
       "http://localhost:3000/auth/callback?token_hash=abc&type=invite&next=/invite?coach=1"
     );
@@ -43,7 +43,7 @@ describe("GET /auth/callback", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/invite?coach=1"
+      "http://localhost:3000/invite/complete?coach=1"
     );
     expect(mockVerifyOtp).toHaveBeenCalledWith({
       token_hash: "abc",
@@ -76,7 +76,7 @@ describe("GET /auth/callback", () => {
     );
   });
 
-  it("lets invite-flow requests missing query tokens continue to /invite", async () => {
+  it("lets invite-flow requests missing query tokens continue to /invite/complete", async () => {
     const req = new Request(
       "http://localhost:3000/auth/callback?next=/invite?coach=1"
     );
@@ -84,7 +84,7 @@ describe("GET /auth/callback", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      "http://localhost:3000/invite?coach=1"
+      "http://localhost:3000/invite/complete?coach=1"
     );
   });
 

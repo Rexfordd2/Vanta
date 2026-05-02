@@ -148,7 +148,7 @@ describe("POST /api/invite", () => {
     expect(body.invited).toBe(true);
     expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
     expect(mockInviteUserByEmail).toHaveBeenCalledWith("athlete@example.com", {
-      redirectTo: "http://localhost:3000/auth/callback?next=/invite?coach=coach-1",
+      redirectTo: "http://localhost:3000/invite/complete?coach=coach-1",
       data: {
         role: "athlete",
         invited_by_coach_id: "coach-1",
@@ -175,6 +175,23 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(503);
     expect(body.state).toBe("provider_failure");
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses malformed NEXT_PUBLIC_APP_URL with label prefix", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "Site URL: https://vanta-beta.vercel.app";
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body.state).toBe("provider_failure");
+    expect(String(body.message)).toContain("NEXT_PUBLIC_APP_URL");
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 });

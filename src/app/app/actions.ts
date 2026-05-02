@@ -46,6 +46,25 @@ import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
 import { CUE_LIBRARY } from "@/modules/cues/library";
 import { getSessionRole } from "@/lib/auth/session-role";
+import {
+  normalizeChallengeAttempt,
+  type ChallengeAttemptSource,
+} from "@/lib/game/challenge-attempts";
+import { listChallengeTemplates } from "@/lib/game/challenge-templates";
+import {
+  buildPersonalLeaderboard,
+  getChallengeReplayBreakdown,
+  type ChallengeAttemptSummary,
+} from "@/lib/game/personal-leaderboard";
+import {
+  createChallengeAttempt,
+  listChallengeAttemptsForAthlete,
+} from "@/lib/supabase/repositories/challenge-attempts";
+import type { Json } from "@/lib/supabase/database.types";
+import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
+import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
+import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
+import type { LoadInput } from "@/types/load-input";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -140,6 +159,8 @@ export interface SubmitRepInput {
   cameraAngle: AnalysisCameraAngle;
   retryOfRepId?: string | null;
   clipLabel?: string;
+  exerciseType?: string;
+  loadInput?: LoadInput;
 }
 
 export interface SubmitRepResult {
@@ -168,6 +189,8 @@ export interface CreateRepCaptureInput {
   durationMs?: number | null;
   /** Camera frame rate (fps), stored in upload_metadata. */
   frameRate?: number | null;
+  exerciseType?: ExerciseTypeId;
+  loadInput?: LoadInput;
 }
 
 export interface CreateRepCaptureResult {
@@ -200,6 +223,8 @@ export interface AnalyzeRepInput {
   thumbnailBucket?: string | null;
   /** Video duration in milliseconds. */
   durationMs?: number | null;
+  exerciseType?: ExerciseTypeId;
+  loadInput?: LoadInput;
 }
 
 // ─── Private analysis helper ──────────────────────────────────────────────────
@@ -1427,4 +1452,310 @@ async function grantSessionAchievementsAction(
       });
     }
   }
+}
+
+// ─── Athlete history ──────────────────────────────────────────────────────────
+
+function normalizeLoadInput(input: unknown): LoadInput {
+  if (!input || typeof input !== "object") {
+    return { value: null, unit: null, isBodyweight: false, notes: null };
+  }
+  const row = input as Record<string, unknown>;
+  const maybeValue =
+    typeof row.value === "number" && Number.isFinite(row.value)
+      ? Number(row.value)
+      : null;
+  const maybeUnit = row.unit === "lb" || row.unit === "kg" ? row.unit : null;
+  const isBodyweight = row.isBodyweight === true;
+  const maybeNotes =
+    typeof row.notes === "string" && row.notes.trim().length > 0
+      ? row.notes.trim()
+      : null;
+  return {
+    value: isBodyweight ? null : maybeValue,
+    unit: isBodyweight ? null : maybeUnit,
+    isBodyweight,
+    notes: maybeNotes,
+  };
+}
+
+export interface AthleteHistoryItem {
+  repId: string;
+  sessionId: string;
+  movementId: string;
+  exerciseType: ExerciseTypeId;
+  capturedAt: string;
+  analysisStatus: AnalysisStatus;
+  analysisSource: string;
+  movementScore: number;
+  movementScoreLabel: string;
+  topIssue: string | null;
+  velocityAvgMps: number | null;
+  loadLabel: string | null;
+  coachingSummary: string | null;
+  coachingTopPriority: string | null;
+  coachingNextSessionFocus: string | null;
+}
+
+export async function listAthleteHistoryAction(
+  limit = 120
+): Promise<AthleteHistoryItem[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const maxRows = Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 400) : 120;
+
+  const { data: captures } = await supabase
+    .from("rep_captures")
+    .select("id, session_id, movement_id, captured_at, analysis_status, upload_metadata")
+    .eq("athlete_id", user.id)
+    .order("captured_at", { ascending: false })
+    .limit(maxRows);
+
+  if (!captures || captures.length === 0) {
+    return [];
+  }
+
+  const captureIds = captures.map((capture) => capture.id);
+  const { data: analyses } = await supabase
+    .from("rep_analyses")
+    .select("rep_capture_id, primary_score, analyzed_at, raw_output")
+    .in("rep_capture_id", captureIds);
+
+  const analysisByCapture = new Map(
+    (analyses ?? []).map((analysis) => [analysis.rep_capture_id, analysis])
+  );
+
+  return captures.map((capture) => {
+    const uploadMeta = (capture.upload_metadata ?? {}) as Record<string, unknown>;
+    const analysis = analysisByCapture.get(capture.id);
+    const rawOutput = (analysis?.raw_output ?? {}) as Record<string, unknown>;
+    const movementScoreObject =
+      typeof rawOutput.movementScore === "object" && rawOutput.movementScore !== null
+        ? (rawOutput.movementScore as Record<string, unknown>)
+        : null;
+    const feedbackItems = Array.isArray(rawOutput.feedbackItems)
+      ? (rawOutput.feedbackItems as Array<Record<string, unknown>>)
+      : [];
+    const velocityMetrics = getVelocityMetricsFromRawOutput(rawOutput);
+    const velocityAvgMps = velocityMetrics?.avgConcentricMps ?? null;
+    const loadInput = normalizeLoadInput(uploadMeta.loadInput ?? rawOutput.loadInput);
+    const loadLabel = loadInput.isBodyweight
+      ? "Bodyweight"
+      : loadInput.value != null && loadInput.unit
+        ? `${loadInput.value} ${loadInput.unit}`
+        : null;
+    const exerciseType = normalizeExerciseType(uploadMeta.exerciseType, capture.movement_id);
+    const movementScore =
+      movementScoreObject && typeof movementScoreObject.total === "number"
+        ? Number(movementScoreObject.total)
+        : Number(analysis?.primary_score ?? 0);
+    const movementScoreLabel =
+      movementScoreObject && typeof movementScoreObject.label === "string"
+        ? String(movementScoreObject.label)
+        : "Solid";
+    const topIssue =
+      feedbackItems.length > 0 && typeof feedbackItems[0].issueTitle === "string"
+        ? String(feedbackItems[0].issueTitle)
+        : null;
+    const coachingNote = normalizeCoachingNote({
+      persisted: rawOutput.coachingNote,
+      exerciseType,
+      movementScore,
+      movementScoreLabel,
+      feedbackItems: feedbackItems
+        .filter(
+          (item): item is { issueTitle: string; correctionCue: string; severity: "low" | "medium" | "high" } =>
+            typeof item.issueTitle === "string" &&
+            typeof item.correctionCue === "string" &&
+            (item.severity === "low" || item.severity === "medium" || item.severity === "high")
+        )
+        .map((item) => ({
+          issueTitle: item.issueTitle,
+          correctionCue: item.correctionCue,
+          severity: item.severity,
+        })),
+      topIssue,
+      velocityMetrics,
+      loadInput,
+      previousHistorySummary: null,
+    });
+
+    return {
+      repId: capture.id,
+      sessionId: capture.session_id,
+      movementId: capture.movement_id,
+      exerciseType,
+      capturedAt: analysis?.analyzed_at ?? capture.captured_at,
+      analysisStatus: capture.analysis_status,
+      analysisSource:
+        typeof rawOutput.analysisSource === "string" ? rawOutput.analysisSource : "heuristic",
+      movementScore,
+      movementScoreLabel,
+      topIssue,
+      velocityAvgMps,
+      loadLabel,
+      coachingSummary: coachingNote.summary,
+      coachingTopPriority: coachingNote.topPriority,
+      coachingNextSessionFocus: coachingNote.nextSessionFocus,
+    };
+  });
+}
+
+// ─── Challenge attempts ────────────────────────────────────────────────────────
+
+export interface SubmitChallengeAttemptInput {
+  repAnalysisId?: string | null;
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  targetBpm: number;
+  rhythmScore: number | null;
+  tempoAccuracy: number | null;
+  movementScore?: number | null;
+  velocityAvgMps?: number | null;
+  fatigueDropPercent?: number | null;
+  source: ChallengeAttemptSource;
+  confidence: number;
+  rawOutput?: Record<string, unknown>;
+}
+
+export interface ChallengeAttemptDto {
+  id: string;
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  targetBpm: number;
+  rhythmScore: number | null;
+  tempoAccuracy: number | null;
+  movementScore: number | null;
+  velocityAvgMps: number | null;
+  fatigueDropPercent: number | null;
+  source: ChallengeAttemptSource;
+  confidence: number;
+  rawOutput: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface PersonalLeaderboardEntryDto {
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  bestRhythmScore: number | null;
+  bestTempoAccuracy: number | null;
+  bestMovementScore: number | null;
+  attemptCount: number;
+  lastAttemptedAt: string;
+  bestSource: ChallengeAttemptSource;
+}
+
+function mapChallengeAttemptRecord(
+  row: Awaited<ReturnType<typeof listChallengeAttemptsForAthlete>>[number]
+): ChallengeAttemptDto {
+  return {
+    id: row.id,
+    challengeSlug: row.challenge_slug,
+    challengeName: row.challenge_name,
+    exerciseType: row.exercise_type,
+    targetBpm: row.target_bpm,
+    rhythmScore: row.rhythm_score,
+    tempoAccuracy: row.tempo_accuracy,
+    movementScore: row.movement_score,
+    velocityAvgMps: row.velocity_avg_mps,
+    fatigueDropPercent: row.fatigue_drop_percent,
+    source: row.source,
+    confidence: row.confidence,
+    rawOutput:
+      row.raw_output && typeof row.raw_output === "object"
+        ? (row.raw_output as Record<string, unknown>)
+        : {},
+    createdAt: row.created_at,
+  };
+}
+
+function toAttemptSummary(input: ChallengeAttemptDto): ChallengeAttemptSummary {
+  return {
+    challengeSlug: input.challengeSlug,
+    challengeName: input.challengeName,
+    exerciseType: input.exerciseType,
+    rhythmScore: input.rhythmScore,
+    tempoAccuracy: input.tempoAccuracy,
+    movementScore: input.movementScore,
+    source: input.source,
+    confidence: input.confidence,
+    createdAt: input.createdAt,
+  };
+}
+
+export async function submitChallengeAttemptAction(
+  input: SubmitChallengeAttemptInput
+): Promise<{ ok: true; attempt: ChallengeAttemptDto } | { ok: false; error: string }> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const normalized = normalizeChallengeAttempt({
+    athleteId: user.id,
+    repAnalysisId: input.repAnalysisId ?? null,
+    challengeSlug: input.challengeSlug,
+    challengeName: input.challengeName,
+    exerciseType: input.exerciseType,
+    targetBpm: input.targetBpm,
+    rhythmScore: input.rhythmScore,
+    tempoAccuracy: input.tempoAccuracy,
+    movementScore: input.movementScore ?? null,
+    velocityAvgMps: input.velocityAvgMps ?? null,
+    fatigueDropPercent: input.fatigueDropPercent ?? null,
+    source: input.source,
+    confidence: input.confidence,
+    rawOutput: input.rawOutput ?? {},
+  });
+
+  const template = listChallengeTemplates(true).find(
+    (row) => row.slug === normalized.challengeSlug && row.isActive
+  );
+  if (!template) {
+    return { ok: false, error: "Challenge template is unavailable." };
+  }
+
+  try {
+    const created = await createChallengeAttempt(supabase, {
+      athlete_id: normalized.athleteId,
+      rep_analysis_id: normalized.repAnalysisId,
+      challenge_slug: normalized.challengeSlug,
+      challenge_name: normalized.challengeName,
+      exercise_type: normalized.exerciseType,
+      target_bpm: normalized.targetBpm,
+      rhythm_score: normalized.rhythmScore,
+      tempo_accuracy: normalized.tempoAccuracy,
+      movement_score: normalized.movementScore,
+      velocity_avg_mps: normalized.velocityAvgMps,
+      fatigue_drop_percent: normalized.fatigueDropPercent,
+      source: normalized.source,
+      confidence: normalized.confidence,
+      raw_output: normalized.rawOutput as Json,
+    });
+    return { ok: true, attempt: mapChallengeAttemptRecord(created) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : "Unable to save challenge attempt.",
+    };
+  }
+}
+
+export async function listPersonalChallengeAttemptsAction(
+  limit = 100
+): Promise<ChallengeAttemptDto[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const rows = await listChallengeAttemptsForAthlete(supabase, user.id, limit);
+  return rows.map(mapChallengeAttemptRecord);
+}
+
+export async function listPersonalChallengeLeaderboardAction(): Promise<
+  PersonalLeaderboardEntryDto[]
+> {
+  const attempts = await listPersonalChallengeAttemptsAction(200);
+  return buildPersonalLeaderboard(attempts.map(toAttemptSummary));
+}
+
+export async function getChallengeReplayBreakdownAction(challengeSlug: string) {
+  const attempts = await listPersonalChallengeAttemptsAction(200);
+  return getChallengeReplayBreakdown(attempts.map(toAttemptSummary), challengeSlug);
 }

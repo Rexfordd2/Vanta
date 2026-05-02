@@ -31,5 +31,7 @@ export type SessionScoreRecord = Row<"session_scores">;
 export type TrendScoreRecord = Row<"trend_scores">;
 export type AchievementRecord = Row<"achievements">;
 export type CoachReviewRecord = Row<"coach_reviews">;
+export type CoachCommentRecord = Row<"coach_comments">;
+export type ChallengeAttemptRecord = Row<"challenge_attempts">;
 export type BetaLeadRecord = Row<"beta_leads">;
 export type BillingCustomerRecord = Row<"billing_customers">;

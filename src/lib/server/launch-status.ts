@@ -63,7 +63,7 @@ export interface LaunchStatusPayload {
     configuredAppOrigin: string | null;
   };
   billing: {
-    status: "staged" | "ready";
+    status: "disabled" | "staged" | "ready";
     provider: "placeholder" | "stripe";
     checkoutSessionConfigured: boolean;
     webhookConfigured: boolean;
