@@ -60,9 +60,16 @@ import {
   createChallengeAttempt,
   listChallengeAttemptsForAthlete,
 } from "@/lib/supabase/repositories/challenge-attempts";
-import { listActiveMusicBankTracks } from "@/lib/supabase/repositories/music-bank-tracks";
-import type { Json, MusicTrackSource } from "@/lib/supabase/database.types";
-import type { MusicBankTrackRecord } from "@/lib/supabase/types";
+import {
+  createMusicTrack,
+  deleteMusicTrack,
+  getMusicTrackById,
+  listAppPresetTracks,
+  listMyMusicTracks,
+} from "@/lib/supabase/repositories/music-tracks";
+import type { Json } from "@/lib/supabase/database.types";
+import type { MusicTrackRecord } from "@/lib/supabase/types";
+import { normalizeManualMusicTrackForm } from "@/lib/music/music-track-validation";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
@@ -1649,34 +1656,108 @@ export interface PersonalLeaderboardEntryDto {
   bestSource: ChallengeAttemptSource;
 }
 
-export interface MusicBankTrackDto {
+export interface MusicTrackDto {
   id: string;
-  slug: string;
+  createdBy: string | null;
+  provider: MusicTrackRecord["provider"];
   title: string;
-  artistCredit: string | null;
-  source: MusicTrackSource;
-  externalRef: string | null;
-  audioUrl: string | null;
+  artist: string | null;
   bpm: number | null;
   durationMs: number | null;
-  sortOrder: number;
-  metadata: Json;
+  playbackType: MusicTrackRecord["playback_type"];
+  rightsStatus: MusicTrackRecord["rights_status"];
+  movementTags: string[];
+  moodTags: string[];
+  visibility: MusicTrackRecord["visibility"];
+  isAppPreset: boolean;
 }
 
-function mapMusicBankTrackRecord(row: MusicBankTrackRecord): MusicBankTrackDto {
+function mapMusicTrackRecord(row: MusicTrackRecord): MusicTrackDto {
   return {
     id: row.id,
-    slug: row.slug,
+    createdBy: row.created_by,
+    provider: row.provider,
     title: row.title,
-    artistCredit: row.artist_credit,
-    source: row.source,
-    externalRef: row.external_ref,
-    audioUrl: row.audio_url,
+    artist: row.artist,
     bpm: row.bpm,
     durationMs: row.duration_ms,
-    sortOrder: row.sort_order,
-    metadata: row.metadata,
+    playbackType: row.playback_type,
+    rightsStatus: row.rights_status,
+    movementTags: row.movement_tags ?? [],
+    moodTags: row.mood_tags ?? [],
+    visibility: row.visibility,
+    isAppPreset: row.is_app_preset,
   };
+}
+
+export type CreateManualMusicTrackPayload = {
+  title: string;
+  artist?: string | null;
+  bpm?: number | null;
+  movementTags?: string[];
+  moodTags?: string[];
+};
+
+export async function createManualMusicTrackAction(
+  input: CreateManualMusicTrackPayload
+): Promise<{ ok: true; track: MusicTrackDto } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const normalized = normalizeManualMusicTrackForm({
+      title: input.title,
+      artist: input.artist,
+      bpm: input.bpm ?? null,
+      movementTags: input.movementTags,
+      moodTags: input.moodTags,
+    });
+    if (normalized.provider !== "manual" || normalized.visibility !== "private") {
+      return { ok: false, error: "Only private manual tracks are allowed in this phase." };
+    }
+    const row = await createMusicTrack(supabase, user.id, normalized);
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to create music track.",
+    };
+  }
+}
+
+export async function listMyMusicTracksAction(): Promise<MusicTrackDto[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const rows = await listMyMusicTracks(supabase, user.id);
+  return rows.map(mapMusicTrackRecord);
+}
+
+export async function listAppPresetMusicTracksAction(): Promise<MusicTrackDto[]> {
+  const { supabase } = await getAuthenticatedUser();
+  const rows = await listAppPresetTracks(supabase);
+  return rows.map(mapMusicTrackRecord);
+}
+
+export async function deleteMyMusicTrackAction(
+  trackId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const row = await getMusicTrackById(supabase, trackId);
+    if (!row) {
+      return { ok: false, error: "Track not found." };
+    }
+    if (row.is_app_preset) {
+      return { ok: false, error: "Cannot delete app preset tracks." };
+    }
+    if (row.created_by !== user.id) {
+      return { ok: false, error: "You can only delete your own tracks." };
+    }
+    await deleteMusicTrack(supabase, trackId);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to delete track.",
+    };
+  }
 }
 
 function mapChallengeAttemptRecord(
@@ -1778,12 +1859,6 @@ export async function listPersonalChallengeAttemptsAction(
   const { user, supabase } = await getAuthenticatedUser();
   const rows = await listChallengeAttemptsForAthlete(supabase, user.id, limit);
   return rows.map(mapChallengeAttemptRecord);
-}
-
-export async function listMusicBankTracksAction(): Promise<MusicBankTrackDto[]> {
-  const { supabase } = await getAuthenticatedUser();
-  const rows = await listActiveMusicBankTracks(supabase);
-  return rows.map(mapMusicBankTrackRecord);
 }
 
 export async function listPersonalChallengeLeaderboardAction(): Promise<

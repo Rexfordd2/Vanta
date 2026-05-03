@@ -17,6 +17,7 @@ import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import type { LoadInput, LoadUnit } from "@/types/load-input";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
+import { MusicBankPanel } from "@/components/athlete/music-bank-panel";
 import { Button } from "@/components/ui/button";
 import { Badge, ConfidenceBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -55,6 +56,7 @@ import {
   type AthleteHistoryItem,
   type ChallengeAttemptDto,
   type PersonalLeaderboardEntryDto,
+  type MusicTrackDto,
   startSessionAction,
   submitRepAction,
   finishSessionAction,
@@ -82,6 +84,7 @@ import {
   type ExerciseTypeId,
 } from "@/lib/analysis/exercises";
 import { listChallengeTemplates } from "@/lib/game/challenge-templates";
+import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 import { computeRhythmScore } from "@/lib/game/rhythm-scoring";
 import { buildReplayBreakdown } from "@/lib/game/replay-breakdown";
 import { AthleteReplayBreakdown } from "@/components/athlete/replay-breakdown";
@@ -2635,6 +2638,15 @@ export function AthleteTrialsScreen() {
   const [savePending, setSavePending] = useState(false);
   const [challengeError, setChallengeError] = useState<string | null>(null);
   const [lastSaveNote, setLastSaveNote] = useState<string | null>(null);
+  const [challengeBpmOverride, setChallengeBpmOverride] = useState<number | null>(null);
+  const [challengeMusicTrack, setChallengeMusicTrack] = useState<MusicTrackDto | null>(
+    null
+  );
+
+  useEffect(() => {
+    setChallengeBpmOverride(null);
+    setChallengeMusicTrack(null);
+  }, [selectedChallengeSlug]);
 
   useEffect(() => {
     if (!ready || !state || FLAGS.demoMode || !FLAGS.gameMode) {
@@ -2668,6 +2680,10 @@ export function AthleteTrialsScreen() {
     challengeTemplates.find((template) => template.slug === selectedChallengeSlug) ??
     challengeTemplates[0] ??
     null;
+
+  const effectiveTargetBpm = sanitizeMetronomeBpm(
+    challengeBpmOverride ?? selectedChallenge?.targetBpm ?? 60
+  );
 
   useEffect(() => {
     if (!selectedChallenge && challengeTemplates[0]) {
@@ -2824,7 +2840,7 @@ export function AthleteTrialsScreen() {
       const confidence =
         inferredSource === "velocity" ? 0.78 : inferredSource === "demo" ? 0.45 : 0.6;
       const result = computeRhythmScore({
-        targetBpm: selectedChallenge.targetBpm,
+        targetBpm: effectiveTargetBpm,
         repTimestampsMs: timestamps,
         movementScore: selectedCandidate.movementScore ?? null,
         source: inferredSource,
@@ -2866,7 +2882,7 @@ export function AthleteTrialsScreen() {
         challengeSlug: selectedChallenge.slug,
         challengeName: selectedChallenge.name,
         exerciseType: selectedChallenge.exerciseType,
-        targetBpm: selectedChallenge.targetBpm,
+        targetBpm: effectiveTargetBpm,
         rhythmScore: scoredResult.justLiftScore,
         tempoAccuracy: scoredResult.tempoAccuracy,
         movementScore: selectedCandidate?.movementScore ?? null,
@@ -2880,6 +2896,16 @@ export function AthleteTrialsScreen() {
           selectedRepId: selectedCandidate?.id ?? null,
           scoreModel:
             "Just Lift Score blends rhythm/control with movement score when available.",
+          targetBpmEffective: effectiveTargetBpm,
+          ...(challengeMusicTrack
+            ? {
+                musicTrack: {
+                  id: challengeMusicTrack.id,
+                  title: challengeMusicTrack.title,
+                  provider: challengeMusicTrack.provider,
+                },
+              }
+            : {}),
         },
       });
 
@@ -2959,6 +2985,16 @@ export function AthleteTrialsScreen() {
             </div>
           </Link>
         </section>
+
+        {!FLAGS.demoMode && (
+          <MusicBankPanel
+            mode="just-lift"
+            onUseBpmChallenge={(bpm, track) => {
+              setChallengeBpmOverride(bpm);
+              setChallengeMusicTrack(track);
+            }}
+          />
+        )}
 
         <section>
           <p className="label mb-3">Choose a Just Lift challenge</p>
@@ -3138,7 +3174,16 @@ export function AthleteTrialsScreen() {
                           : "—"
                     }
                   />
-                  <MetricRow label="Target BPM" value={selectedChallenge?.targetBpm ?? "—"} />
+                  <MetricRow
+                    label="Target BPM"
+                    value={
+                      selectedChallenge
+                        ? `${effectiveTargetBpm}${
+                            challengeBpmOverride != null ? " (Music Bank)" : ""
+                          }`
+                        : "—"
+                    }
+                  />
                   <MetricRow
                     label="Source / confidence"
                     value={`${scoredResult?.source ?? replayBreakdown?.source ?? "unavailable"} · ${Math.round((scoredResult?.confidence ?? replayBreakdown?.confidence ?? 0) * 100)}%`}

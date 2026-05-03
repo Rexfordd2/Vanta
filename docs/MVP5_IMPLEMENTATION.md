@@ -31,6 +31,13 @@
   - `src/lib/supabase/types.ts`
   - `src/lib/supabase/repositories/challenge-attempts.ts`
   - `src/app/app/actions.ts` (submit/list leaderboard/replay actions)
+- **Music Bank (manual + app presets)** — `public.music_tracks`:
+  - Migration: `supabase/migrations/20260503120000_music_tracks.sql`
+  - Types / validation: `src/lib/music/music-track-types.ts`, `src/lib/music/music-track-validation.ts`
+  - Repository: `src/lib/supabase/repositories/music-tracks.ts`
+  - Server actions: `createManualMusicTrackAction`, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` in `src/app/app/actions.ts`
+  - UI: `src/components/athlete/music-bank-panel.tsx`; wired in `metronome-mode.tsx` and `demo-screens.tsx` (Just Lift)
+  - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`
 - Athlete Just Lift UI integration:
   - `src/components/athlete/demo-screens.tsx`
 - Replay breakdown:
@@ -68,6 +75,9 @@
 - Public video sharing.
 - Paid challenges.
 - Any Stripe/billing coupling.
+- **SoundCloud** track resolution, OAuth, embed playback.
+- **Uploaded MP3** music bank path (storage bucket + signed URLs).
+- Royalty-free / **AI** auto-catalog ingestion.
 
 ## Closed-Beta Separation
 

@@ -33,6 +33,6 @@ export type AchievementRecord = Row<"achievements">;
 export type CoachReviewRecord = Row<"coach_reviews">;
 export type CoachCommentRecord = Row<"coach_comments">;
 export type ChallengeAttemptRecord = Row<"challenge_attempts">;
-export type MusicBankTrackRecord = Row<"music_bank_tracks">;
+export type MusicTrackRecord = Row<"music_tracks">;
 export type BetaLeadRecord = Row<"beta_leads">;
 export type BillingCustomerRecord = Row<"billing_customers">;

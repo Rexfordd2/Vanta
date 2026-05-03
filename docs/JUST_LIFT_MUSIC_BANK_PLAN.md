@@ -8,9 +8,9 @@ Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (
 |---|---|---|
 | 6A | Architecture planning doc (this file) | COMPLETE |
 | 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
-| 6C | Tests and verification | COMPLETE — 526/526 PASS, type-check PASS, build PASS |
+| 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — see `supabase/migrations/20260503120000_music_tracks.sql`; `music_bank_tracks` legacy table retained (no drop) |
 | 6D | Docs updated | COMPLETE |
-| 6E | Stop before APIs | CONFIRMED — SoundCloud, MP3, Music Bank schema, Stripe all deferred |
+| 6E | External audio APIs | CONFIRMED — SoundCloud API, MP3 **upload bucket**, AI generation, Stripe remain **deferred** |
 | 6F | SoundCloud metadata/embed | DEFERRED — requires Phase 6B stable + owner approval |
 | 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |
 
@@ -31,18 +31,24 @@ Just Lift is the optional game mode inside Vanta (`FLAGS.gameMode`, default `fal
 - Personal leaderboard and replay breakdown (private, athlete-scoped only).
 - Challenge attempts persisted to Supabase via existing server actions; RLS enforces athlete self-access only.
 - Coach can read attempts only for their assigned athletes via `is_assigned_athlete()`.
-- No real music source exists yet.
-- No BPM detection from audio or video.
-- No metronome playback or adjustable BPM in the current UI.
+- Adjustable metronome click track is the only in-app audio for rhythm today (no song streaming).
+
+### Historical note (pre–Phase 6B)
+- Earlier snapshots had no adjustable metronome UI; Phase 6B+ delivered `/app/metronome`.
 
 ### What exists (as of Phase 6B complete)
 - Adjustable Metronome Mode at `/app/metronome` with Web Audio click, visual pulse, BPM slider (20–240), rep marking, scoring, and save.
 - `metronome-free` challenge template registered; save path end-to-end functional.
 
 ### What does not exist yet
-- Song Sync Mode (any music source).
-- Music Bank schema or uploaded track support.
-- SoundCloud or any external audio API integration.
+- Song Sync Mode (beat grid locked to real track audio playback).
+- **SoundCloud** integration (API credentials, embed, resolve).
+- **Uploaded MP3** storage flow (no athlete upload bucket policy for music).
+- AI-generated or vendor copyright-free catalog automation.
+
+### What exists (Music Bank manual MVP)
+- Supabase table `public.music_tracks` with provider/playback/visibility/rights enums enforced via `CHECK` constraints; row-level security (no `anon` policies): private rows creator-only, `team` visibility uses existing `team_athletes` / `team_coaches` membership patterns, `app`/`is_app_preset` readable by authenticated users; app presets inserted only via migration/service role (users cannot mutate preset rows).
+- App code: `src/lib/music/music-track-types.ts`, `music-track-validation.ts`, repository `music-tracks.ts`, server actions in `src/app/app/actions.ts`, **Music Bank** panel on `/app/metronome` and **Just Lift** (`/app/trials`) for manual private tracks + app presets; BPM can drive Metronome and challenge `targetBpm` when set (`musicTrack` + `targetBpmEffective` in `raw_output` where applicable).
 
 ---
 

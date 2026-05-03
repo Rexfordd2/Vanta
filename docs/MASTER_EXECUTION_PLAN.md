@@ -4,7 +4,7 @@
 - **Branch:** `chore/source-control-stabilization`
 - **App version:** 0.1.0
 - **Node:** v22.22.0
-- **Last updated:** 2026-05-02
+- **Last updated:** 2026-05-03
 
 ---
 
@@ -18,6 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
+| Music Bank (`music_tracks`) | SHIPPED (code) | Manual + app presets; migration `20260503120000`; SoundCloud / MP3 upload / AI catalog **deferred** |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 

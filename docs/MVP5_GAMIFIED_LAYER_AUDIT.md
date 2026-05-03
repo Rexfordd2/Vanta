@@ -48,6 +48,8 @@
   - Athlete game-mode challenge submission, personal leaderboard, and replay delta.
   - Coach-facing read-only athlete challenge insights (graceful empty fallback when table/data unavailable).
   - Replay breakdown utility/component/tests (no video replay required).
+  - Adjustable Metronome (`/app/metronome`) + save path.
+  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / MP3 upload / external stream playback in this phase.
 - Remaining non-blocking gaps:
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
