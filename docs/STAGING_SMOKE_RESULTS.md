@@ -1,5 +1,36 @@
 ﻿# Staging Smoke Results
 
+## 2026-05-04 — Full Music Bank + Just Lift + Metronome pre-cohort smoke (`vanta-beta`)
+
+- **Date/time (UTC):** `2026-05-04T19:48Z` (CLI) / `~19:38–19:45Z` (browser MCP, approximate)
+- **Environment URL:** `https://vanta-beta.vercel.app`
+- **Deploy `appVersion`:** **`2c4884b0d76dcd2f8c8e707c984e2876a4f745b8`** (matches production alias; confirmed via `/api/health` and `smoke:staging`)
+- **Workspace `HEAD` (docs + tree):** **`ad72a013e7b43e74df8ef6d83c270842f6ecd9bf`** — docs-only advance beyond app deploy SHA; **no app redeploy required** for this commit.
+- **Billing:** `billing.status=disabled` — **Stripe not activated** (deferred).
+
+### Final report (operator)
+
+1. **Manual track:** **PASS** — created “E2E Manual Smoke May 04” @ **130 BPM**, **Use BPM for Metronome** (header/slider **130**), **delete** cleared row.
+2. **Uploaded MP3:** **NOT RUN (browser)** — native file picker not exercised in MCP session; **storage + signed URL + isolation** covered by **`npm run music-upload:smoke` → PASS** (no raw URLs logged).
+3. **Spotify:** **PASS** — search **`lofi`**, import **Lofi · Domknowz** @ manual **94 BPM**, **`spotify` badge**, embed toggle only (no persisted preview/stream URL in UX); **Use BPM for Metronome** → **94**; **delete** cleared row.
+4. **Metronome save:** **PASS** — **Start** → **Mark rep** ×2 → **Pause** → **Score attempt** → **Save attempt** → copy **“Attempt saved. Replay what happened. Fix one thing. Run it back.”** (`metronome-free` / **Metronome**; source **Spotify-backed** BPM).
+5. **Just Lift:** **PARTIAL / honest unavailable** — `/app/trials` loads; **Tempo Squat**, **Push-Up Rhythm**, **Lunge Control**, **Jump Timing**, **Deadlift Tempo**, **Metronome Free Lift** cards render; **Recent analyses** combobox **disabled** (no analyzed set) so **Score/Save not completed** — expected empty state + **personal** leaderboard empty (not public).
+6. **Coach insight:** **NOT RUN** — no coach session in automation; **challenge RLS** confirms assigned vs unrelated coach access model.
+7. **Report/export:** **NOT RUN** — requires coach login + candidate **`/coach/review/[repId]`**; UI still ships **`CoachReportPreview`** + print in repo.
+8. **RLS smokes:** **`npm run music-tracks:rls-smoke`** **PASS**; **`npm run music-upload:smoke`** **PASS**; **`node scripts/challenge-attempts-rls-smoke.mjs`** **PASS** (script seeds deterministic `challenge_attempts` rows for assertions).
+9. **Tests / build / type-check / smoke:** **`npm test`** **PASS** (**584** tests); **`npm run build`** **PASS** (ESLint **warnings** in test files only); **`npm run type-check`** **PASS**; **`STAGING_BASE_URL=https://vanta-beta.vercel.app npm run smoke:staging`** **PASS WITH STAGED ITEMS** — **4 PASS / 5 WARN / 0 FAIL** (readiness **401** without `INTERNAL_READINESS_SECRET`; payload compatibility WARNs).
+10. **Docs + commit hash:** changelog in `docs/STAGING_SMOKE_RESULTS.md` (this section), `docs/MASTER_EXECUTION_PLAN.md`, `docs/BETA_COHORT_RUNBOOK.md`; **integrating `git` commit** recorded at rollout time (**do not rely on a hash embedded inline** — run `git log -1 --format=%H` on the integrating branch).
+11. **Tiny beta cohort:** **GO** for **athlete** Music Bank + Metronome + trials **on this deploy**, with **operator follow-ups before widening**: (1) one **browser** uploaded-MP3 pass with a **tiny** file + rights checkbox, (2) **coach** athlete-detail **Just Lift insights (read-only)** + **Metronome** card + unrelated-athlete isolation, (3) **print** from review when a rep exists.
+12. **Stripe:** **Remains deferred** — do not enable billing.
+
+### Browser notes
+
+- Spotify: **≤10** search results; **no** Spotify audio URLs stored beyond **embed/external** UX.
+- SoundCloud: **not connected** (expected).
+- **Do not** paste signed or public object URLs into tickets or docs.
+
+---
+
 ## 2026-05-04 — Spotify `vanta-beta` verified (`SPOTIFY_MARKET` + search `limit`)
 
 - **Date/time (UTC):** `2026-05-04T19:26Z` (deploy + checks approximate)

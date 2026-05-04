@@ -28,6 +28,8 @@ Run these before inviting anyone:
 
 - [ ] `npm run preflight:closed-beta` exits 0 (requires `SUPABASE_SERVICE_ROLE_KEY` in shell)
 - [ ] `npm run smoke:staging` → PASS WITH STAGED ITEMS (4 PASS / ≤5 WARN / 0 FAIL)
+- [ ] After smoke auth identities exist: `node scripts/challenge-attempts-rls-smoke.mjs` → 6 PASS / 0 FAIL (`challenge_attempts` RLS)
+- [ ] Cumulative Music Bank + Just Lift + Metronome athlete smoke: latest section in [`STAGING_SMOKE_RESULTS.md`](STAGING_SMOKE_RESULTS.md) (operators copy PASS/FAIL into cohort notes)
 - [ ] `/api/internal/readiness` with bearer returns `200` (staged warnings for billing are expected and acceptable)
 - [ ] `node scripts/verify-storage.mjs` exits 0 — both buckets writable
 - [ ] `node scripts/staging-auth-rls-smoke.mjs` → 25 PASS / 0 FAIL

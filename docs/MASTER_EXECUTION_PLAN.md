@@ -16,7 +16,7 @@
 | Auth / invite / coach roster | VERIFIED | `authGatingStatus=enforced`, `demoMode=false`, `/auth/callback → 307` |
 | Storage / RLS / upload path | VERIFIED (staged warning) | Buckets exist, private, `configured=true`; `verify-storage.mjs` requires service role key (credential-blocked) |
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
-| Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
+| Closed-beta core | GO WITH STAGED WARNINGS | Latest `smoke:staging`: **4 PASS / 5 WARN / 0 FAIL** (`2026-05-04`); `closedBeta.status: ready`; full athlete Music Bank + Metronome browser smoke logged in [`docs/STAGING_SMOKE_RESULTS.md`](STAGING_SMOKE_RESULTS.md) — **§ 2026-05-04 — Full Music Bank + Just Lift + Metronome pre-cohort smoke** |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
 | Music Bank (`music_tracks`) | **VERIFIED — Spotify search/import live on `vanta-beta` (`appVersion` `2c4884b`)** | **`ca86bb9`:** **`SPOTIFY_MARKET`** normalization (**`UK`→`GB`**, ignore **`from_token`**, ISO allowlist). **`2c4884b`:** **`GET /v1/search`** **`limit`** capped at **10** (API max; prior **`limit=15`** → **400 Invalid limit**). Manual BPM + embed/external; **no** persisted **`preview_url`**. **SoundCloud** not connected. **`spotify:smoke:ci`:** local **`SPOTIFY_*`** absent (**blocked**). **Uploaded MP3** privacy unchanged (**`music-upload:smoke` PASS**). **Stripe** deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
