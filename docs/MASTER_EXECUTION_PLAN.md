@@ -513,7 +513,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 | `npm run type-check` | PASS | Zero errors |
 | `npm run build` | PASS | Exit 0 |
 | SoundCloud integration | DEFERRED | Phase 6F; no credentials added |
-| Uploaded MP3 storage | DEFERRED | Uploaded MP3 private storage (Phase 6D roadmap) |
+| Uploaded MP3 storage | CODE COMPLETE | Private bucket `music-tracks` migration; staging apply + `music-upload:smoke` pending |
 | Music Bank schema (`music_tracks`) | COMPLETE | Migration `20260503120000`; **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
 | Copyright-free music bank | DEFERRED | Phase 6E roadmap |
 | Stripe/billing | DEFERRED | Unchanged |
@@ -568,10 +568,10 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - `src/tests/replay-breakdown.test.ts` (4 tests): metronome-free replay with `metronomeSettings` in rawOutput.
 - Results: **526/526 PASS** (full suite), **type-check PASS**, **build PASS**
 
-### Phase 6D — Docs Updated
+### Phase 6C — Documentation updates (Phase 6A–6B era)
 - `docs/JUST_LIFT_MUSIC_BANK_PLAN.md` — created (Phase 6A); Phase 6B fix noted
 - `docs/MVP5_IMPLEMENTATION.md` — Phase 6A/6B/6C addendum + Phase 6B fix appended
-- `docs/MVP5_GAMIFIED_LAYER_AUDIT.md` — Phase 6A/6B addendum + Phase 6B fix appended
+- `docs/MVP5_GAMIFIED_LAYER_AUDIT.md` — Phase baseline addenda
 - `docs/MASTER_EXECUTION_PLAN.md` — Phase 6 section updated (this section)
 
 ## Phase 6C.2 — Manual Music Bank staging verification (2026-05-03)
@@ -581,11 +581,20 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - RLS/automation: `npm run music-tracks:rls-smoke` → **PASS** (`scripts/music-tracks-rls-smoke.mjs`).
 - Browser: athlete **`/app/metronome`** — Music Bank CRUD + BPM sync + metronome save flow **PASS** (see `docs/STAGING_SMOKE_RESULTS.md`).
 - Repo gates: **540** unit tests PASS; `npm run build` PASS; `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (billing disabled; readiness `degraded` for missing Stripe — unchanged).
-- **Next:** Phase 6D — **Uploaded MP3 private storage**. SoundCloud, Stripe checkout enablement remain **deferred**.
+- **Next:** Phase 6D — **Uploaded MP3 private storage** implemented in repo; **staging:** apply `20260504000000_music_tracks_storage_bucket.sql` and run `npm run music-upload:smoke`. SoundCloud, Stripe checkout enablement remain **deferred**.
+
+## Phase 6D — Uploaded MP3 private storage (2026-05-03, code + local gates)
+
+- **Migration:** `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql` — `music-tracks` bucket (private, 20 MB, audio/mpeg + audio/mp3), Storage RLS owner-only (`storage_path_athlete_id(name) = auth.uid()`).
+- **Application:** reuse `public.music_tracks`; uploads: `provider=uploaded_mp3`, `playback_type=upload`, `storage_path=<path>`, `rights_status=user_provided`, `visibility=private`; `uploadMp3MusicTrackAction` + `getMusicTrackSignedPlaybackUrlAction` (60s signed URL, not persisted); delete removes Storage object when applicable.
+- **Validation:** `uploaded-track-validation.ts`; extended `music-track-validation.ts` for uploaded rows.
+- **Tests:** `npm test` → **554** PASS; `npm run type-check` / `npm run build` PASS.
+- **Smoke:** `npm run music-upload:smoke` (`scripts/music-upload-smoke.mjs`) — run against staging after migration.
+- **Limitations:** no BPM detection, no waveform, no SoundCloud, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
 - SoundCloud: not started in product surface; **deferred**
-- Uploaded MP3: not started; no dedicated music upload bucket; **deferred (Phase 6D)**
+- Uploaded MP3: **Phase 6D code complete** — staging bucket migration + smoke pending per environment
 - Music Bank **`music_tracks`**: staging-shipped (**Phase 6C / 6C.2**); SoundCloud/embed/stream surfaces still off
 - AI-generated royalty-free catalog automation: **deferred**
 - All deferred API phases above require explicit owner approval before widening scope beyond manual Music Bank MVP.

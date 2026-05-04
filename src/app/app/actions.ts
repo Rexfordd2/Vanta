@@ -67,9 +67,14 @@ import {
   listAppPresetTracks,
   listMyMusicTracks,
 } from "@/lib/supabase/repositories/music-tracks";
+import {
+  removeUploadedMp3ObjectIfPresent,
+  uploadMp3MusicTrackForAthlete,
+} from "@/lib/supabase/repositories/music-track-uploads";
+import { normalizeManualMusicTrackForm } from "@/lib/music/music-track-validation";
+import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
-import { normalizeManualMusicTrackForm } from "@/lib/music/music-track-validation";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
@@ -1723,6 +1728,85 @@ export async function createManualMusicTrackAction(
   }
 }
 
+export async function uploadMp3MusicTrackAction(
+  formData: FormData
+): Promise<{ ok: true; track: MusicTrackDto } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const title = String(formData.get("title") ?? "").trim();
+    const artistRaw = formData.get("artist");
+    const artist =
+      artistRaw == null || String(artistRaw).trim() === ""
+        ? null
+        : String(artistRaw).trim().slice(0, 500);
+    const bpmRaw = String(formData.get("bpm") ?? "").trim();
+    let bpm: number | null = null;
+    if (bpmRaw !== "") {
+      const parsed = Number.parseFloat(bpmRaw);
+      if (!Number.isFinite(parsed)) {
+        return { ok: false, error: "Invalid BPM." };
+      }
+      bpm = parsed;
+    }
+    const rights = formData.get("rightsAcknowledged");
+    const rightsOk =
+      rights === "true" || rights === "on" || rights === "1";
+    if (!rightsOk) {
+      return {
+        ok: false,
+        error: "Confirm that you have the right to use this audio for your training.",
+      };
+    }
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return { ok: false, error: "Choose an MP3 file to upload." };
+    }
+    const row = await uploadMp3MusicTrackForAthlete(supabase, user.id, {
+      file,
+      title,
+      artist,
+      bpm,
+    });
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to upload music track.",
+    };
+  }
+}
+
+const SIGNED_PLAYBACK_TTL_SECONDS = 60;
+
+export async function getMusicTrackSignedPlaybackUrlAction(
+  trackId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const { supabase } = await getAuthenticatedUser();
+    const row = await getMusicTrackById(supabase, trackId);
+    if (!row) {
+      return { ok: false, error: "Track not found." };
+    }
+    if (row.provider !== "uploaded_mp3" || !row.storage_path) {
+      return { ok: false, error: "Playback is not available for this track." };
+    }
+    const signedUrl = await createMusicTrackMp3SignedUrl(
+      supabase,
+      row.storage_path,
+      SIGNED_PLAYBACK_TTL_SECONDS
+    );
+    return { ok: true, signedUrl, expiresInSeconds: SIGNED_PLAYBACK_TTL_SECONDS };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to create playback link.",
+    };
+  }
+}
+
 export async function listMyMusicTracksAction(): Promise<MusicTrackDto[]> {
   const { user, supabase } = await getAuthenticatedUser();
   const rows = await listMyMusicTracks(supabase, user.id);
@@ -1750,6 +1834,7 @@ export async function deleteMyMusicTrackAction(
     if (row.created_by !== user.id) {
       return { ok: false, error: "You can only delete your own tracks." };
     }
+    await removeUploadedMp3ObjectIfPresent(supabase, row);
     await deleteMusicTrack(supabase, trackId);
     return { ok: true };
   } catch (error) {

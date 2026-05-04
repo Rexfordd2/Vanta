@@ -33,8 +33,9 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | **REQUIRED-PROD · REQUIRED-CB** | Server-only | `src/lib/supabase/env.ts` · `src/app/api/events/route.ts` · `src/app/api/webhooks/stripe/route.ts` · `src/app/api/invite/route.ts` · `scripts/verify-storage.mjs` | `POST /api/events` → 503; webhook Supabase writes fail; invite admin calls fail; `verify-storage.mjs` skipped → preflight FAIL at "HTTP probes ran but storage not verified" |
 | `SUPABASE_REP_VIDEOS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"rep-videos"` — override only if migration used a different bucket name |
 | `SUPABASE_REP_THUMBNAILS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"rep-thumbnails"` |
+| `SUPABASE_MUSIC_TRACKS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"music-tracks"` — private athlete MP3 uploads (Phase 6D) |
 
-**Safe defaults for bucket vars:** `"rep-videos"` and `"rep-thumbnails"` — these match the names created by `supabase/migrations/20260406120000_vanta_initial_schema.sql`.
+**Safe defaults for bucket vars:** `"rep-videos"`, `"rep-thumbnails"`, and `"music-tracks"` — `rep-*` names match `supabase/migrations/20260406120000_vanta_initial_schema.sql`; `music-tracks` is created by `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`.
 
 ---
 
@@ -321,6 +322,7 @@ NEXT_PUBLIC_DEMO_MODE=true
 | `SUPABASE_SERVICE_ROLE_KEY` | `src/lib/supabase/env.ts` |
 | `SUPABASE_REP_VIDEOS_BUCKET` | `src/lib/supabase/env.ts` |
 | `SUPABASE_REP_THUMBNAILS_BUCKET` | `src/lib/supabase/env.ts` |
+| `SUPABASE_MUSIC_TRACKS_BUCKET` | `src/lib/supabase/env.ts` |
 | `NEXT_PUBLIC_APP_URL` | `src/lib/server/launch-status.ts` |
 | `NEXT_PUBLIC_DEMO_MODE` | `src/config/feature-flags.ts` |
 | `NEXT_PUBLIC_BILLING_ENABLED` | `src/config/feature-flags.ts` |

@@ -9,7 +9,7 @@ Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (
 | 6A | Architecture planning doc (this file) | COMPLETE |
 | 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
 | 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — `supabase/migrations/20260503120000_music_tracks.sql`; **staging-verified Phase 6C.2** (`docs/STAGING_SMOKE_RESULTS.md`); legacy `music_bank_tracks` retained (no drop) |
-| 6D | Uploaded MP3 private storage | DEFERRED — **next execution phase** after Phase 6C.2 |
+| 6D | Uploaded MP3 private storage | COMPLETE — private bucket `music-tracks` (`supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`); athlete upload via `uploadMp3MusicTrackAction`; optional `getMusicTrackSignedPlaybackUrlAction` (~60s signed URL, not persisted); manual BPM; rights checkbox; **no** BPM detection / waveform / public sharing / SoundCloud |
 | 6E | External audio APIs (SoundCloud, AI vendor, Stripe) | CONFIRMED **deferred** — no new integrations in Phase 6C |
 | 6F | SoundCloud metadata/embed | DEFERRED |
 | 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |
@@ -43,12 +43,12 @@ Just Lift is the optional game mode inside Vanta (`FLAGS.gameMode`, default `fal
 ### What does not exist yet
 - Song Sync Mode (beat grid locked to real track audio playback).
 - **SoundCloud** integration (API credentials, embed, resolve).
-- **Uploaded MP3** storage flow (no athlete upload bucket policy for music).
+- ~~**Uploaded MP3** storage flow~~ **Done (Phase 6D):** private `music-tracks` bucket, owner-scoped paths `{athlete_id}/{track_id}/{file}.mp3`, RLS owner-only for Storage; DB uses existing `music_tracks` with `provider=uploaded_mp3`, `playback_type=upload`, `rights_status=user_provided`, `visibility=private`.
 - AI-generated or vendor copyright-free catalog automation.
 
 ### What exists (Music Bank manual MVP)
 - Supabase table `public.music_tracks` with provider/playback/visibility/rights enums enforced via `CHECK` constraints; row-level security (no `anon` policies): private rows creator-only, `team` visibility uses existing `team_athletes` / `team_coaches` membership patterns, `app`/`is_app_preset` readable by authenticated users; app presets inserted only via migration/service role (users cannot mutate preset rows).
-- App code: `src/lib/music/music-track-types.ts`, `music-track-validation.ts`, repository `music-tracks.ts`, server actions in `src/app/app/actions.ts`, **Music Bank** panel on `/app/metronome` and **Just Lift** (`/app/trials`) for manual private tracks + app presets; BPM can drive Metronome and challenge `targetBpm` when set (`musicTrack` + `targetBpmEffective` in `raw_output` where applicable).
+- App code: `src/lib/music/music-track-types.ts`, `music-track-validation.ts`, `uploaded-track-validation.ts`, repositories `music-tracks.ts` + `music-track-uploads.ts`, `src/lib/supabase/storage.ts` (music bucket helpers), server actions in `src/app/app/actions.ts` (`uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`), **Music Bank** panel on `/app/metronome` and **Just Lift** (`/app/trials`) for manual tracks, **uploaded MP3**, and app presets; BPM can drive Metronome and challenge `targetBpm` when set (`musicTrack` + `targetBpmEffective` in `raw_output` where applicable).
 
 ---
 

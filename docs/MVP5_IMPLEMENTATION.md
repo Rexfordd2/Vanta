@@ -31,13 +31,15 @@
   - `src/lib/supabase/types.ts`
   - `src/lib/supabase/repositories/challenge-attempts.ts`
   - `src/app/app/actions.ts` (submit/list leaderboard/replay actions)
-- **Music Bank (manual + app presets)** — `public.music_tracks`:
-  - Migration: `supabase/migrations/20260503120000_music_tracks.sql`
-  - Types / validation: `src/lib/music/music-track-types.ts`, `src/lib/music/music-track-validation.ts`
-  - Repository: `src/lib/supabase/repositories/music-tracks.ts`
-  - Server actions: `createManualMusicTrackAction`, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` in `src/app/app/actions.ts`
+- **Music Bank (manual + uploaded MP3 + app presets)** — `public.music_tracks`:
+  - Migrations: `supabase/migrations/20260503120000_music_tracks.sql`, `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql` (private bucket `music-tracks`, 20 MB cap, `audio/mpeg` / `audio/mp3`)
+  - Types / validation: `src/lib/music/music-track-types.ts`, `src/lib/music/music-track-validation.ts`, `src/lib/music/uploaded-track-validation.ts`
+  - Repository: `src/lib/supabase/repositories/music-tracks.ts`, `src/lib/supabase/repositories/music-track-uploads.ts`
+  - Storage helpers: `src/lib/supabase/storage.ts`, `getMusicTracksBucket()` in `src/lib/supabase/env.ts` (optional env `SUPABASE_MUSIC_TRACKS_BUCKET`)
+  - Server actions: `createManualMusicTrackAction`, `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` (deletes Storage object for `uploaded_mp3` when present) in `src/app/app/actions.ts`
   - UI: `src/components/athlete/music-bank-panel.tsx`; wired in `metronome-mode.tsx` and `demo-screens.tsx` (Just Lift)
-  - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`
+  - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/uploaded-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`
+  - Smoke: `npm run music-upload:smoke` → `scripts/music-upload-smoke.mjs`
 - Athlete Just Lift UI integration:
   - `src/components/athlete/demo-screens.tsx`
 - Replay breakdown:
@@ -76,7 +78,7 @@
 - Paid challenges.
 - Any Stripe/billing coupling.
 - **SoundCloud** track resolution, OAuth, embed playback.
-- **Uploaded MP3** music bank path (storage bucket + signed URLs).
+- ~~**Uploaded MP3** music bank path~~ **Shipped in Phase 6D** (private bucket + signed playback only; no public URLs).
 - Royalty-free / **AI** auto-catalog ingestion.
 
 ## Closed-Beta Separation
@@ -141,10 +143,10 @@
 
 ### Deferred (Phase 6B scope boundary vs later roadmap)
 - SoundCloud API integration — deferred to Phase 6F (**unchanged**).
-- Uploaded MP3 private storage — deferred to Phase 6D (**next** execution phase).
 - Copyright-free / AI-generated Music Bank automation — deferred to roadmap Phase 6E+.
 - Stripe/billing — deferred, unchanged.
 - No SoundCloud credentials added.
+- ~~Uploaded MP3 private storage~~ **Delivered in Phase 6D** (this doc addendum).
 
 ## 2026-05-03 Phase 6C.2 — Manual Music Bank staging verification
 
@@ -153,5 +155,15 @@
 - Athlete browser smoke (`https://vanta-beta.vercel.app/app/metronome`): Music Bank CRUD, **Use BPM for Metronome**, metronome save with selected track (**PASS**); no fake audio playback beyond click track.
 - Deploy: `vercel deploy --prod --yes`; health + launch/status probes **PASS**; `/api/launch/status` does not currently expose `appVersion` (compat smoke warns).
 - `npm test` (540 PASS), `npm run type-check`, `npm run build`, `npm run smoke:staging` (with bearer for readiness): **PASS** / PASS WITH STAGED ITEMS (billing + Stripe readiness items **deferred**).
-- **SoundCloud**, **uploaded MP3**, and **Stripe** remain **deferred**. Next roadmap phase: **Phase 6D — Uploaded MP3 private storage** (`docs/JUST_LIFT_MUSIC_BANK_PLAN.md`).
+- **SoundCloud** and **Stripe** remain **deferred**; **uploaded MP3** was still deferred at 6C.2 verification time (**Phase 6D** below implements uploads).
+
+## 2026-05-03 Phase 6D — Private uploaded MP3 Music Bank
+
+- Storage: migration `20260504000000_music_tracks_storage_bucket.sql` — bucket id **`music-tracks`**, non-public, owner-scoped Storage RLS (`storage_path_athlete_id(name) = auth.uid()`), MIME allow-list, 20 MB object limit.
+- Data model: reuse `public.music_tracks` — uploads use `provider = uploaded_mp3`, `playback_type = upload`, `storage_path = <object path in bucket>`, `rights_status = user_provided`, `visibility = private`, **manual BPM** (optional row; required only for Metronome / Just Lift sync).
+- Server: `uploadMp3MusicTrackAction` (FormData: title, artist, optional bpm, file, rights acknowledgement); `getMusicTrackSignedPlaybackUrlAction` returns **~60s** signed URL (not stored). No service-role exposure to the client; `created_by` comes from the session only.
+- UI: Music Bank **Upload MP3** section + optional HTML5 preview after loading a signed URL.
+- Automated tests: **554** PASS including `uploaded-track-validation` suite; `npm run type-check` / `npm run build` PASS.
+- **Not in scope:** SoundCloud, Stripe, public/global leaderboard, paid challenges, AI music, copyright-free claims, BPM auto-detection, waveform, durable public audio URLs.
+- **Staging:** apply migration + run `npm run music-upload:smoke` after deploy; record results in `docs/STAGING_SMOKE_RESULTS.md`.
 

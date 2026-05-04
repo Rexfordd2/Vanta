@@ -60,10 +60,33 @@ describe("music-track-validation", () => {
     const n = normalizeMusicTrackInput({
       provider: "uploaded_mp3",
       title: "t",
-      storagePath: "bucket/key",
+      storagePath: "aa/bb/cc.mp3",
       rightsStatus: "licensed",
     });
-    expect(n.storagePath).toBe("bucket/key");
+    expect(n.storagePath).toBe("aa/bb/cc.mp3");
+    expect(n.rightsStatus).toBe("user_provided");
+    expect(n.playbackType).toBe("upload");
+  });
+
+  it("forces upload playback type for uploaded_mp3", () => {
+    const n = normalizeMusicTrackInput({
+      provider: "uploaded_mp3",
+      title: "t",
+      playbackType: "none",
+      rightsStatus: "user_provided",
+    });
+    expect(n.playbackType).toBe("upload");
+  });
+
+  it("rejects unsafe storage_path for uploaded_mp3", () => {
+    expect(() =>
+      normalizeMusicTrackInput({
+        provider: "uploaded_mp3",
+        title: "t",
+        storagePath: "../evil.mp3",
+        rightsStatus: "user_provided",
+      })
+    ).toThrow("Invalid storage path");
   });
 
   it("defaults manual visibility to private via normalizer", () => {

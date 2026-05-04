@@ -7,8 +7,10 @@ import { FLAGS } from "@/config/feature-flags";
 import {
   createManualMusicTrackAction,
   deleteMyMusicTrackAction,
+  getMusicTrackSignedPlaybackUrlAction,
   listAppPresetMusicTracksAction,
   listMyMusicTracksAction,
+  uploadMp3MusicTrackAction,
   type CreateManualMusicTrackPayload,
   type MusicTrackDto,
 } from "@/app/app/actions";
@@ -49,6 +51,13 @@ export function MusicBankPanel({
   const [movementTagsRaw, setMovementTagsRaw] = useState("");
   const [moodTagsRaw, setMoodTagsRaw] = useState("");
 
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadArtist, setUploadArtist] = useState("");
+  const [uploadBpm, setUploadBpm] = useState("");
+  const [uploadRights, setUploadRights] = useState(false);
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
+
   const refreshLists = useCallback(async () => {
     if (FLAGS.demoMode) return;
     setLoadError(null);
@@ -73,6 +82,10 @@ export function MusicBankPanel({
 
   const selectedTrack =
     [...myTracks, ...presets].find((t) => t.id === selectedId) ?? null;
+
+  useEffect(() => {
+    setPlaybackUrl(null);
+  }, [selectedId]);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -114,6 +127,79 @@ export function MusicBankPanel({
     }
   }
 
+  async function handleUploadMp3(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    setPlaybackUrl(null);
+    if (FLAGS.demoMode) {
+      setFormError("Music Bank is not available in demo mode.");
+      return;
+    }
+    if (!uploadFile) {
+      setFormError("Choose an MP3 file.");
+      return;
+    }
+    if (!uploadRights) {
+      setFormError("Confirm you have the right to use this audio.");
+      return;
+    }
+    const bpmParsed =
+      uploadBpm.trim() === "" ? null : Number.parseFloat(uploadBpm);
+    if (uploadBpm.trim() !== "" && !Number.isFinite(bpmParsed)) {
+      setFormError("Invalid BPM.");
+      return;
+    }
+    if (!uploadTitle.trim()) {
+      setFormError("Title is required.");
+      return;
+    }
+    const fd = new FormData();
+    fd.set("title", uploadTitle.trim());
+    fd.set("artist", uploadArtist.trim());
+    if (bpmParsed != null && Number.isFinite(bpmParsed)) {
+      fd.set("bpm", String(bpmParsed));
+    }
+    fd.set("rightsAcknowledged", uploadRights ? "true" : "false");
+    fd.set("file", uploadFile);
+
+    setPending(true);
+    try {
+      const result = await uploadMp3MusicTrackAction(fd);
+      if (!result.ok) {
+        setFormError(result.error);
+        return;
+      }
+      setUploadTitle("");
+      setUploadArtist("");
+      setUploadBpm("");
+      setUploadRights(false);
+      setUploadFile(null);
+      await refreshLists();
+      setSelectedId(result.track.id);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handlePlayPreview() {
+    if (!selectedTrack || selectedTrack.provider !== "uploaded_mp3" || FLAGS.demoMode) {
+      return;
+    }
+    setFormError(null);
+    setPending(true);
+    try {
+      const result = await getMusicTrackSignedPlaybackUrlAction(selectedTrack.id);
+      if (!result.ok) {
+        setFormError(result.error);
+        setPlaybackUrl(null);
+        return;
+      }
+      setPlaybackUrl(result.signedUrl);
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function handleDelete(id: string) {
     if (FLAGS.demoMode) return;
     setFormError(null);
@@ -143,9 +229,10 @@ export function MusicBankPanel({
       <Card flush>
         <div className="p-4 flex flex-col gap-4">
           <p className="text-vanta-smoke text-xs">
-            Manual tracks only. No playback yet—use BPM with Metronome or Just Lift.
-            Rights default: you attest this is content you may use (
-            <span className="text-vanta-ash">user_provided</span>).
+            Manual entries and private MP3 uploads. Use BPM with Metronome or Just Lift. We do not
+            verify copyright — you confirm you may use the audio (
+            <span className="text-vanta-ash">user_provided</span>). Files stay private; optional
+            preview uses a short-lived signed link (not stored).
           </p>
           {FLAGS.demoMode && (
             <p className="text-signal-amber text-xs">Music Bank is disabled in demo mode.</p>
@@ -156,7 +243,9 @@ export function MusicBankPanel({
           {formError && <p className="text-signal-red text-xs">{formError}</p>}
 
           <form onSubmit={handleCreate} className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
-            <p className="text-vanta-white text-sm font-medium">Add track manually</p>
+            <p className="text-vanta-white text-sm font-medium">
+              Add track manually (metadata only)
+            </p>
             <label className="flex flex-col gap-1">
               <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
                 Title
@@ -219,6 +308,73 @@ export function MusicBankPanel({
             </label>
             <Button type="submit" variant="secondary" disabled={disableActions} fullWidth>
               Save manual track
+            </Button>
+          </form>
+
+          <form onSubmit={handleUploadMp3} className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+            <p className="text-vanta-white text-sm font-medium">Upload MP3</p>
+            <label className="flex flex-col gap-1">
+              <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                Title
+              </span>
+              <input
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                disabled={disableActions}
+                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                Artist
+              </span>
+              <input
+                value={uploadArtist}
+                onChange={(e) => setUploadArtist(e.target.value)}
+                disabled={disableActions}
+                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                BPM (optional; required for Metronome / Just Lift sync)
+              </span>
+              <input
+                type="number"
+                value={uploadBpm}
+                onChange={(e) => setUploadBpm(e.target.value)}
+                disabled={disableActions}
+                min={20}
+                max={240}
+                className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                MP3 file
+              </span>
+              <input
+                type="file"
+                accept=".mp3,audio/mpeg,audio/mp3"
+                disabled={disableActions}
+                onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+                className="text-vanta-smoke text-xs file:mr-2"
+              />
+            </label>
+            <label className="flex items-start gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={uploadRights}
+                onChange={(e) => setUploadRights(e.target.checked)}
+                disabled={disableActions}
+                className="mt-1"
+              />
+              <span className="text-vanta-smoke text-xs leading-snug">
+                I have the right to use this audio for my own training.
+              </span>
+            </label>
+            <Button type="submit" variant="secondary" disabled={disableActions} fullWidth>
+              Upload MP3
             </Button>
           </form>
 
@@ -293,6 +449,23 @@ export function MusicBankPanel({
                   Use BPM for Just Lift challenge
                 </Button>
               )}
+              {selectedTrack.provider === "uploaded_mp3" && !FLAGS.demoMode && (
+                <div className="flex flex-col gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    fullWidth
+                    disabled={disableActions}
+                    onClick={() => void handlePlayPreview()}
+                  >
+                    Load preview (signed URL, ~60s)
+                  </Button>
+                  {playbackUrl && (
+                    <audio controls src={playbackUrl} className="w-full h-9" preload="none" />
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -328,6 +501,9 @@ function TrackRow({
         )}
         {track.bpm != null && (
           <span className="font-mono text-xs text-vanta-ash"> · {track.bpm} BPM</span>
+        )}
+        {track.provider === "uploaded_mp3" && (
+          <span className="ml-2 text-[10px] uppercase text-vanta-smoke">mp3</span>
         )}
         {track.isAppPreset && (
           <span className="ml-2 text-[10px] uppercase text-vanta-smoke">preset</span>

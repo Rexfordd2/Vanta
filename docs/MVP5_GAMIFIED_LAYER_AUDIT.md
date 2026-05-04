@@ -49,7 +49,7 @@
   - Coach-facing read-only athlete challenge insights (graceful empty fallback when table/data unavailable).
   - Replay breakdown utility/component/tests (no video replay required).
   - Adjustable Metronome (`/app/metronome`) + save path.
-  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / MP3 upload / external stream playback in this phase.
+  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / external stream URLs persisted; no public audio.
 - Remaining non-blocking gaps:
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
@@ -194,16 +194,24 @@
 | `/app/metronome` | Added — Adjustable Metronome Mode |
 | `/app/trials` | Unchanged — Just Lift challenge cards |
 
-### Privacy / RLS unchanged
+### Privacy / RLS
 - Metronome attempts use existing `challenge_attempts` table and RLS.
-- Athlete self-access only; no public sharing; no new storage bucket; no new Supabase policies.
-- No private video URLs involved.
+- Athlete self-access for private challenge data; no public/global leaderboard.
+- **Phase 6D:** private `music-tracks` Storage bucket with owner-scoped policies; no public object URLs; playback via short-lived signed URLs only.
+- No private **video** URLs introduced by Music Bank surfaces.
 
 ### Deferred (explicit)
 - SoundCloud integration: deferred to Phase 6F (**unchanged**).
-- Uploaded MP3 private storage: deferred to Phase 6D (**next** roadmap phase).
 - Copyright-free / AI music bank automation: deferred to Phase 6E+ (**unchanged**).
 - Stripe/billing: still deferred and untouched.
+
+## 2026-05-03 Phase 6D — Uploaded MP3 (code complete)
+
+- **Storage:** `music-tracks` private bucket migration; owner-only Storage RLS; optional env `SUPABASE_MUSIC_TRACKS_BUCKET`.
+- **App:** `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction` (~60s), Music Bank upload UI + optional preview; `music_tracks` rows `provider=uploaded_mp3`, `playback_type=upload`, manual BPM; rights acknowledgement required.
+- **Tests/smoke:** `src/tests/uploaded-track-validation.test.ts`; `npm run music-upload:smoke`.
+- **Still not shipped:** SoundCloud, Stripe checkout enablement, BPM auto-detect, waveform, AI catalog, public sharing.
+- **Staging verification:** pending — apply `20260504000000_music_tracks_storage_bucket.sql` + run upload smoke + browser MP3 upload on staging.
 
 ## 2026-05-03 Phase 6C.2 — Music Bank staging + RLS/browser smoke
 
@@ -211,4 +219,4 @@
 - **RLS smoke:** `npm run music-tracks:rls-smoke` → **PASS** (own CRUD vs peer isolation, presets readable, anon reads zero rows).
 - **Browser:** authenticated athlete `/app/metronome` — manual track add/select/delete, BPM sync via **Use BPM for Metronome**, save attempt after score (**PASS**); UI disclaims playback (manual foundation).
 - **Gates:** `npm test` 540 PASS; `npm run build` / `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (readiness degraded for missing Stripe vars — unchanged policy).
-- **Still deferred:** SoundCloud (6F scope), uploaded MP3 storage (**Phase 6D next**), Stripe/billing activation.
+- **Note (post–6C.2):** **Uploaded MP3** added in Phase 6D — use `music-upload:smoke` + browser upload to verify on staging after bucket migration.

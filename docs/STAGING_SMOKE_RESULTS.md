@@ -1107,10 +1107,15 @@ Result:
 ### Deferred (unchanged)
 
 - **SoundCloud:** deferred (Phase 6F)
-- **Uploaded MP3 private storage:** deferred — **Phase 6D** is the next planned phase after this verification
 - **Stripe / billing checkout:** intentionally disabled / staged on staging
+
+### Phase 6D — Uploaded MP3 (post-6C.2; **staging verification pending**)
+
+- **Code:** private Storage bucket migration `20260504000000_music_tracks_storage_bucket.sql`; server actions `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`; Music Bank upload UI + optional signed-url preview (~60s, not stored in DB).
+- **Staging owner checklist:** apply migration on linked project → `npm run music-upload:smoke` → browser: athlete uploads small MP3 → appears as **mp3** / `uploaded_mp3` → **Use BPM for Metronome** / Just Lift → save attempt → verify no durable public audio URL.
+- **Gates (local dev, 2026-05-03):** `npm test` 554 PASS; `npm run type-check` / `npm run build` PASS.
 
 ### Phase 6C.2 decision
 
 - **Manual Music Bank staging-ready:** **YES** (migration applied, RLS smoke PASS, athlete Metronome browser smoke PASS).
-- **Next phase:** Phase 6D — Uploaded MP3 private storage.
+- **Uploaded MP3 staging-ready:** **PENDING** — run Phase 6D checklist above after bucket migration on staging.

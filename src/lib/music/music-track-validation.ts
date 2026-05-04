@@ -110,12 +110,17 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
     throw new Error("Invalid provider.");
   }
 
-  const playbackType: PlaybackType = isPlaybackType(input.playbackType)
+  let playbackType: PlaybackType = isPlaybackType(input.playbackType)
     ? input.playbackType
     : "none";
+  if (provider === "uploaded_mp3") {
+    playbackType = "upload";
+  }
 
   let rightsStatus: RightsStatus;
-  if (isRightsStatus(input.rightsStatus)) {
+  if (provider === "uploaded_mp3") {
+    rightsStatus = "user_provided";
+  } else if (isRightsStatus(input.rightsStatus)) {
     rightsStatus = input.rightsStatus;
   } else if (provider === "manual") {
     rightsStatus = "user_provided";
@@ -124,7 +129,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   }
 
   const needsRightsDetail =
-    provider !== "manual" && provider !== "app_preset";
+    provider !== "manual" && provider !== "app_preset" && provider !== "uploaded_mp3";
   if (needsRightsDetail && rightsStatus === "unknown") {
     throw new Error("Rights status is required for this provider.");
   }
@@ -137,6 +142,10 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   if (input.storagePath != null && String(input.storagePath).trim() !== "") {
     if (provider !== "uploaded_mp3") {
       throw new Error("storage_path is only allowed for uploaded_mp3 provider.");
+    }
+    const sp = String(input.storagePath).trim();
+    if (sp.includes("..") || sp.startsWith("/")) {
+      throw new Error("Invalid storage path.");
     }
   }
 
@@ -233,5 +242,34 @@ export function normalizeManualMusicTrackForm(
     visibility: "private",
     playbackType: "none",
     rawMetadata: {},
+  });
+}
+
+/** Metadata-only row before or after MP3 object upload (Phase 6D). */
+export type UploadedMp3MusicTrackFormInput = {
+  title: string;
+  artist?: string | null;
+  bpm?: number | null;
+  movementTags?: string[];
+  moodTags?: string[];
+  /** When null, row is reserved before upload completes. */
+  storagePath?: string | null;
+};
+
+export function normalizeUploadedMp3MusicTrackForm(
+  input: UploadedMp3MusicTrackFormInput
+): NormalizedMusicTrack {
+  return normalizeMusicTrackInput({
+    provider: "uploaded_mp3",
+    title: input.title,
+    artist: input.artist,
+    bpm: input.bpm ?? null,
+    storagePath: input.storagePath ?? null,
+    playbackType: "upload",
+    rightsStatus: "user_provided",
+    visibility: "private",
+    movementTags: input.movementTags,
+    moodTags: input.moodTags,
+    rawMetadata: { athlete_upload: true },
   });
 }
