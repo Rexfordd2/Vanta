@@ -1,11 +1,45 @@
-# Staging Smoke Results
+﻿# Staging Smoke Results
 
-## 2026-05-04 — Spotify Music Bank staging verification (`vanta-beta`)
+## 2026-05-04 — Spotify Music Bank live deployment drift fix (`vanta-beta`)
 
-- **Date/time (Pacific):** `2026-05-04`
+- **Date/time:** `2026-05-04`
 - **Environment URL:** `https://vanta-beta.vercel.app`
-- **Vercel deployment (inspect):** `dpl_2HZE4Qxacp8Kvq6GQCvqs3NUuTLH` (dashboard short ref **`2HZE4Qxac`**)
-- **Deployed app version (`/api/launch/status`):** `81042bd80ce6b510895607e4ea7093873cb8f31a` (repo head during verification was **`92bb8ccb3b276c4b28869bc97e3be2781dd3d297`** — **ahead of staging bundle**)
+- **Branch / HEAD:** `chore/source-control-stabilization` @ **`5bf0ff7f002b63d1450c4b9f6bf69f17601ae4f7`**
+- **Deploy:** `vercel deploy --prod --yes` → **`dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N`**; production **`https://vanta-4qh0hfrg1-athleteledger.vercel.app`**; alias **`https://vanta-beta.vercel.app`** updated
+- **`GET /api/health` / `GET /api/launch/status`:** **`appVersion` `5bf0ff7f002b63d1450c4b9f6bf69f17601ae4f7`** (**matches HEAD**); **`billing.status=disabled`**; **`demoMode=false`**; **`configuredAppOrigin`** = `https://vanta-beta.vercel.app` (**drift vs prior `81042bd` bundle resolved**)
+
+### Automated (post-deploy verification)
+
+| Command | Result |
+|---------|--------|
+| `npm test` | **PASS** (580 tests) |
+| `npm run build` | **PASS** |
+| `npm run type-check` | **PASS** |
+| `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** (readiness **401**: `INTERNAL_READINESS_SECRET` not in shell) |
+| `npm run music-tracks:rls-smoke` | **PASS** |
+| `npm run music-upload:smoke` | **PASS** |
+| `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local smoke pending secure env**, not scored as deployment failure) |
+
+### Browser (`/app/metronome?cache-bust=spotify-current`, Cursor MCP, signed-in athlete)
+
+- Music Bank: **renders**; Spotify **above** SoundCloud; upload MP3 privacy/signed-preview copy unchanged (**PASS**).
+- **`getSpotifyMusicBankStatusAction`:** resolves **connected**; search controls + manual BPM + embed/external + import (**PASS** — resolves prior invisible-Spotify-bundle drift).
+- **Search (`workout`):** surfaced **`Spotify search is temporarily unavailable.`** (**`api_error`** from server action; Web API/token issue — check Vercel logs **without secret values**). **Import, BPM-from-import, delete, row audit:** **not completed** in this session.
+- **SoundCloud:** not connected (**`SOUNDCLOUD_*` absent**), **expected deferred**.
+
+### Supabase row audit (Spotify import)
+
+- **Not executed** (blocked at search failure).
+
+### Policy reminders
+
+- No persisted **`preview_url`** / Spotify stream URLs in DB or **`raw_metadata`**; catalog imports keep **manual BPM**; SoundCloud deferred; uploaded MP3 private + signed preview; Stripe deferred.
+
+---
+
+## 2026-05-04 — Spotify Music Bank staging verification (`vanta-beta`) — superseded snapshot
+
+Historical: **`appVersion=81042bd…`** vs repo **`92bb8cc`** prior to **`5bf0ff7`** redeploy; migration **`supabase db push`** for **`20260505120000`** documented in session notes below remains valid chronology.
 
 ### Vercel env (names only; values not recorded here)
 
@@ -15,33 +49,27 @@
 
 ### Supabase migration
 
-- **`supabase migration list --linked`:** `20260505120000` was **pending** → applied via **`supabase db push`**
-- **Post-push:** local and remote aligned through **`20260505120000`** (`music_tracks_provider_spotify` — extends `provider` check to include `'spotify'` only; **no** table drops; **no** RLS edits in that file)
+- **`20260505120000`:** applied (**`music_tracks` provider allows `spotify`**)
 
-### Automated checks (local workspace)
+### Automated checks (local workspace — prior session snapshot)
 
 | Command | Result |
 |---------|---------|
 | `npm test` | **PASS** (580 tests) |
 | `npm run build` | **PASS** (ESLint warnings in test files only) |
 | `npm run type-check` | **PASS** |
-| `npm run spotify:smoke -- --require` | **Not a valid gate in this shell** — npm did not forward `--require`; use **`npm run spotify:smoke:ci`** or `node scripts/spotify-smoke.mjs --require` |
-| `node scripts/spotify-smoke.mjs --require` (no Spotify in `.env.local`) | **FAIL** at **env missing** stage (`--require` honored) |
-| `vercel env pull` → Spotify keys in file | **Empty values** (`SPOTIFY_CLIENT_ID=""`) — pull does not expose encrypted secret payload locally; smoke cannot obtain tokens from that file alone |
-| `STAGING_BASE_URL=https://vanta-beta.vercel.app` + `INTERNAL_READINESS_SECRET` (from secure local env, not printed) + `npm run smoke:staging` | **PASS WITH STAGED ITEMS** — Stripe checks fail as expected (billing disabled); health + launch/status **PASS**; readiness **200** |
-| `npm run music-tracks:rls-smoke` (env via secure local merge + `node --env-file` to production pull for Supabase keys when needed) | **PASS** |
-| `npm run music-upload:smoke` | **PASS** (private **`music-tracks`** bucket + signed URL rules; **no** public MP3 URLs logged) |
+| `npm run spotify:smoke -- --require` | **Not valid** on Windows npm; prefer **`npm run spotify:smoke:ci`** |
+| Local `spotify:smoke` with `--require` | **FAIL** absent `.env.local` secrets |
+| `smoke:staging` + bearer (when loaded) | **PASS WITH STAGED ITEMS** |
+| `music-tracks:rls-smoke` / `music-upload:smoke` | **PASS** |
 
-### Browser — `/app/metronome` on `vanta-beta` (automated navigation)
+### Browser (superseded snapshot — pre-redeploy bundle)
 
-- Music Bank **renders** (game mode on staging session).
-- **Spotify:** **not verified** — page copy matches **pre-Spotify** Music Bank (`Ctrl+F` **“Spotify”** → **no matches**); intro text referenced **SoundCloud + manual** only. Consistent with **older client bundle** on staging vs current repo (Spotify section exists in `music-bank-panel.tsx` at head).
-- **Follow-up:** redeploy **current** `main`/head to `vanta-beta`, then rerun athlete login + Spotify import checklist (search **workout** / **lofi**, manual BPM e.g. 92, import, BPM sync, external link, delete).
+- **Spotify:** not in live JS bundle (**`81042bd`**) despite repo head (**`92bb8cc`**).
 
-### Supabase row audit (imported Spotify row)
+### Supabase row audit
 
-- **Not executed** — no Spotify import path on live staging UI at this bundle; rerun after redeploy using **`athlete-smoke@vanta.test`** (or dedicated athlete) and confirm:
-  - `provider=spotify`, `playback_type` ∈ {`embed`,`external`}, `rights_status=restricted`, `visibility=private`, `created_by` = athlete user id, **`bpm`** = manual entry, **`preview_url`** null, **`storage_path`** null, **`raw_metadata`** free of tokens / `preview_url` / audio CDN / secrets
+- Pending successful import path after redeploy.
 
 ### Policy reminders (unchanged)
 
@@ -1313,14 +1341,13 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 - **`SPOTIFY_CLIENT_ID`** / **`SPOTIFY_CLIENT_SECRET`:** owner-supplied for **`vanta-beta`** (never logged from repo).
 - **Optional:** **`SPOTIFY_REDIRECT_URI`** = `https://vanta-beta.vercel.app/api/spotify/callback` — future OAuth only (no callback route in MVP).
 
-### Staging verification (this workspace session)
+### Staging verification
 
-- **`npm run spotify:smoke`** without local **`SPOTIFY_*`:** **SKIP PASS** — **“not connected”** safe state.
-- **Browser:** **not re-run** here for Spotify (follow checklist: Music Bank → Spotify connected → search **workout** → import → BPM → Metronome → embed toggle → delete). When **`SPOTIFY_*`** absent: expect **“Spotify import is not connected yet.”**
-- **SoundCloud:** unchanged — still **deferred priority**; **`soundcloud:smoke`** behavior unchanged.
+- **Deploy (`2026-05-04`):** **`dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N`** on **`vanta-beta`**; **`appVersion` matches** repo **`5bf0ff7`** (see document **top** section for browser + smoke matrix).
+- **`npm run spotify:smoke` / `spotify:smoke:ci` locally:** still **SKIP/FAIL** without **local** **`SPOTIFY_*`** (**Production Vercel values are not echoed into this workspace by `vercel env pull`**).
 
 ### Status summary
 
-- **Spotify:** **code-ready**; **staging-ready** after owner adds **`SPOTIFY_*`** on Vercel + applies DB migration + **`spotify:smoke`** PASS **with** secrets + browser checklist.
+- **Spotify:** **code-ready** + **production UI deployed** (**connected** on `/app/metronome` when **`SPOTIFY_*`** set on server). **Operational:** live **`/v1/search`** still returned **`api_error`** in one staging browser attempt — **ops follow-up** (logs only; **no secrets**). **Full** staging acceptance (import + row audit) **pending** working search.
 - **SoundCloud:** **dormant** until **`SOUNDCLOUD_*`** prioritized again.
 - **Stripe:** **deferred**.

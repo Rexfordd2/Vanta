@@ -51,8 +51,8 @@
   - Adjustable Metronome (`/app/metronome`) + save path.
   - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **Spotify metadata import** (**active priority**, embed/external-first, no `preview_url`, manual BPM), **SoundCloud metadata import** (same safety model; **deferred credentials**), **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no public audio; **Stripe unchanged**.
 - Remaining non-blocking gaps:
-  - **Spotify Music Bank browser E2E on `vanta-beta`:** env + DB ready (**2026-05-04**); **redeploy** from repo head so **`/app/metronome`** ships Spotify search/import UI — then rerun athlete checklist (`docs/STAGING_SMOKE_RESULTS.md` §2026-05-04).
-  - **Local `spotify:smoke` gate:** use **`npm run spotify:smoke:ci`** or real secrets in `.env.local` (`vercel env pull` leaves encrypted Spotify values empty).
+  - **Spotify Music Bank on `vanta-beta`:** **redeploy completed** (**`appVersion` `5bf0ff7`**); UI **connected** — **follow-up:** fix **live Web API search** if **`api_error`** persists (verify Vercel runtime logs **without printing secrets**) and rerun import + row audit checklist (`docs/STAGING_SMOKE_RESULTS.md`).
+  - **Local `spotify:smoke:ci`:** still needs real **`SPOTIFY_*`** in shell (pull does not expose encrypted Production secrets).
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
   - UX polish from pilot feedback.
@@ -203,7 +203,7 @@
 - No private **video** URLs introduced by Music Bank surfaces.
 
 ### Deferred (explicit)
-- **Spotify:** Phase **6F.3** — **code shipped** (metadata/embed/external-first; **manual BPM**; **no** Web Playback SDK / in-app Spotify streaming / persisted `preview_url`). **Staging live API:** **pending** until **`SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`** on Vercel; **`npm run spotify:smoke`** (**SKIP** when absent). Browser import + DB row verification: **manual** after credentials (see `docs/STAGING_SMOKE_RESULTS.md`).
+- **Spotify:** Phase **6F.3** — **code shipped**; **`vanta-beta`** panel **live** (**2026-05-04 deploy**). **Search** outcome in one MCP session: **`api_error`**. **`npm run spotify:smoke`** / **`spotify:smoke:ci`:** **SKIP/FAIL locally** without `.env.local` secrets. Browser import + row audit **after** search succeeds (see **`docs/STAGING_SMOKE_RESULTS.md`**).
 - **SoundCloud:** Phase **6F** — **code retained**; **staging priority deferred** vs Spotify; **pending** **`SOUNDCLOUD_*`** for live API (§1.5b); **not connected** copy when unset.
 - Copyright-free / AI music bank automation: deferred to Phase 6E+ (**unchanged**).
 - Stripe/billing: still deferred and untouched.

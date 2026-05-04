@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED (DB + tests) + Spotify staging partial** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **2026-05-04:** Vercel prod **`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` / `SPOTIFY_REDIRECT_URI`** present (encrypted); **`20260505120000`** applied on linked DB; deploy ref **`dpl_2HZE4Qxac…`**. **`vanta-beta`** client at **`81042bd`** — **Spotify Music Bank UI not yet visible** on live `/app/metronome` vs repo head (`92bb8cc`): **redeploy from latest** for import browser smoke. **No** `preview_url` / Spotify audio persistence. **SoundCloud** deferred. **Stripe** deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED (DB + tests) + Spotify UI live + search ops follow-up** | Manual + presets + **uploaded MP3** (private bucket, signed preview). **2026-05-04:** **`vercel deploy --prod`** → **`dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N`**; alias **`vanta-beta`**; **`appVersion` `5bf0ff7`** (**matches HEAD** — drift from **`81042bd`** **fixed**). Spotify section **connected** on `/app/metronome`; **browser search `workout`:** **“temporarily unavailable”** (`api_error`). **SoundCloud** still **not connected** (`SOUNDCLOUD_*` absent). **`spotify:smoke:ci`:** local env **pending**. **Stripe** deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -594,7 +594,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - **Limitations:** no BPM detection, no waveform, catalog live APIs require owner **`SPOTIFY_*`** (priority) or **`SOUNDCLOUD_*`**, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
-- Spotify: **Vercel `SPOTIFY_*` configured (2026-05-04)**; **`20260505120000`** on staging DB; **live `vanta-beta` bundle** still **`81042bd`** — **redeploy** for Spotify panel + E2E import smoke (see `docs/STAGING_SMOKE_RESULTS.md` §2026-05-04)
+- Spotify: **Vercel `SPOTIFY_*` configured**; **`20260505120000`** applied; **`vanta-beta` redeployed** — Spotify panel **live**; **E2E import smoke** blocked until **successful `/v1/search`** on staging (see **`docs/STAGING_SMOKE_RESULTS.md`** drift fix section; check function logs **without secrets**)
 - SoundCloud: **code retained**; staging **`SOUNDCLOUD_*`** deferred vs Spotify
 - Uploaded MP3: **Phase 6D staging DB + automated smoke complete** — browser upload on **`vanta-beta`** pending deploy alignment with repo
 - Music Bank **`music_tracks`**: staging-shipped; **Spotify** UI first + **SoundCloud** optional when configured

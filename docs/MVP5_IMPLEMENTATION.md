@@ -63,7 +63,7 @@
 
 ## Operational Notes
 
-- **2026-05-04 Spotify staging:** Linked DB includes **`20260505120000`** (`provider=spotify`). Vercel **`SPOTIFY_*`** configured. **`npm run spotify:smoke:ci`** preferred over `npm run spotify:smoke -- --require` on Windows. Local **`vercel env pull`** does not populate encrypted Spotify secrets for smokes — use `.env.local` / CI. **`vanta-beta`** Music Bank **Spotify import UI** pending **redeploy** from latest (see `docs/STAGING_SMOKE_RESULTS.md`).
+- **2026-05-04 Spotify staging (post-redeploy):** Linked DB **`20260505120000`**. Vercel **`SPOTIFY_*`** names present on Production. **`vanta-beta` `appVersion`:** **`5bf0ff7`** (matches HEAD after **`vercel deploy --prod`**). Music Bank Spotify UI **live** + **configured**; one browser search attempt returned **`api_error`** / “temporarily unavailable” — **`npm run spotify:smoke:ci`** still needs **local** `SPOTIFY_*` (**`vercel env pull`** leaves encrypted secrets empty). See **`docs/STAGING_SMOKE_RESULTS.md`** (“live deployment drift fix”).
 - `challenge_attempts` migration is now confirmed applied on staging (local/remote migration list in sync).
 - Staging RLS matrix for `challenge_attempts` is now exercised with dedicated smoke checks:
   - athlete own read/insert allowed
@@ -80,7 +80,7 @@
 - Public video sharing.
 - Paid challenges.
 - Any Stripe/billing coupling.
-- **Spotify** — **Phase 6F.3 code shipped**: Client Credentials metadata search/import, `provider=spotify`, **`preview_url` / Spotify audio URLs not stored**, optional **`open.spotify.com/embed`** URL when embed mode selected, **manual BPM**, **`rights_status=restricted`**; **live staging API** needs **`SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`** on Vercel (`npm run spotify:smoke`; see `docs/deployment/ENVIRONMENT.md` §1.5c). **No** Web Playback SDK, **no** in-app Spotify streaming sync to reps in MVP. Until env exists: **“Spotify import is not connected yet.”**
+- **Spotify** — **Phase 6F.3 code shipped**: same safety model (**no** `preview_url`, embed/external-first, manual BPM). **`vanta-beta`** now serves Spotify panel (**`SPOTIFY_*`** on host); **search** may still fail at runtime (**token / `/v1/search`** — graceful **“temporarily unavailable”**). **Local** `spotify:smoke:ci` **pending** `.env.local` secrets. See **`docs/STAGING_SMOKE_RESULTS.md`**. **No** Web Playback SDK in MVP.
 - **SoundCloud** — **Phase 6F code retained** (`81042bd` lineage): same embed/external-first rules; **deferred staging priority** vs Spotify — needs **`SOUNDCLOUD_*`** for live API (`npm run soundcloud:smoke`; §1.5b).
 - ~~**Uploaded MP3** music bank path~~ **Shipped in Phase 6D** (private bucket + signed playback only; no public URLs).
 - Royalty-free / **AI** auto-catalog ingestion.
