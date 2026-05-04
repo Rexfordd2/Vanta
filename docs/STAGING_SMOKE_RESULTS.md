@@ -1109,16 +1109,17 @@ Result:
 - **SoundCloud:** deferred (Phase 6F)
 - **Stripe / billing checkout:** intentionally disabled / staged on staging
 
-### Phase 6D — Uploaded MP3 (post-6C.2; **staging verification pending**)
+### Phase 6D — Uploaded MP3 (post-6C.2; **DB + automated smoke verified**)
 
 - **Code:** private Storage bucket migration `20260504000000_music_tracks_storage_bucket.sql`; server actions `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`; Music Bank upload UI + optional signed-url preview (~60s, not stored in DB).
-- **Staging owner checklist:** apply migration on linked project → `npm run music-upload:smoke` → browser: athlete uploads small MP3 → appears as **mp3** / `uploaded_mp3` → **Use BPM for Metronome** / Just Lift → save attempt → verify no durable public audio URL.
-- **Gates (local dev, 2026-05-03):** `npm test` 554 PASS; `npm run type-check` / `npm run build` PASS.
+- **Staging (Phase 6D.3):** **`supabase db push`** applied migration on linked **Vanta** project; **`npm run music-upload:smoke` PASS** (upload, owner signed URL, peer/anon blocked, cleanup).
+- **Browser checklist** on **`vanta-beta.vercel.app`:** **not completed** in this pass — live `/app/metronome` lacked **Upload MP3** / “MP3” in page text (deploy likely behind repo); **redeploy** from Phase 6D commit, then rerun: rights gate, invalid type rejection, tiny MP3 + BPM, preview (signed URL only), metronome save, delete, no public audio URL stored.
+- **Gates (repo):** `npm test` 554 PASS; `npm run type-check` / `npm run build` PASS.
 
 ### Phase 6C.2 decision
 
 - **Manual Music Bank staging-ready:** **YES** (migration applied, RLS smoke PASS, athlete Metronome browser smoke PASS).
-- **Uploaded MP3 staging-ready:** **PENDING** — run Phase 6D checklist above after bucket migration on staging.
+- **Uploaded MP3 staging-ready (storage + API):** **YES** — bucket exists, RLS smoke **PASS** — **browser** upload UX on production alias **pending redeploy + manual checklist**.
 
 ---
 
@@ -1130,21 +1131,22 @@ Result:
 - Policies use **`auth.uid()`**. Path ownership uses **`public.storage_path_athlete_id(name)`** (defined in `supabase/migrations/20260406120000_vanta_initial_schema.sql` — immutable SQL, parses first path segment as UUID when RFC-4122 shaped).
 - `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`: bucket **`music-tracks`** with **`public = false`**; **`file_size_limit = 20971520`** (20 MiB); MIME allow-list **`audio/mpeg`** + **`audio/mp3`** only; **`to authenticated`** on all policies; **`storage_path_athlete_id(name) = auth.uid()`** on SELECT/INSERT/UPDATE/DELETE; no `anon` policies; no `DROP TABLE`; no durable public URLs in migration.
 
-### Staging-oriented smoke / migration (Cursor agent workspace session)
+### Staging-oriented smoke / migration (Phase 6D.2 workspace checkpoint — superseded)
 
-With env loaded locally (URLs/keys loaded from `.env.local` merged per smoke scripts):
+Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`** failed **`Bucket not found`** before migration apply. See **Phase 6D.3** below for applied state.
 
-- **`supabase db push`** to owner staging link: **not run** here (staging apply remains owner/next session).
-- **`npm run smoke:staging`:** **FAIL** — **`STAGING_BASE_URL` missing** (`node scripts/smoke-check.mjs` requires origin in shell, e.g. PowerShell `$env:STAGING_BASE_URL = "https://…"`).
-- **`npm run music-upload:smoke`:** **FAIL overall** — storage upload failed with **`Bucket not found`** (consistent with **`20260504000000`** migration **not yet applied** to the linked Supabase project, or wrong project keyed in env). Cleanup branch still deleted test row (**PASS**). Re-run **after** staging bucket exists.
-- **Browser Music Bank uploaded-MP3 smoke:** **not run** here (manual athlete session + checklist still pending).
+---
 
-### Local repo gates (workspace)
+## 2026-05-04 Phase 6D.3 — Storage migration applied + smoke verified
 
-- Branch **`chore/source-control-stabilization`**; **`git status --short`** empty (**clean**) at verification time.
-- **`npm test`:** **PASS** — 554 tests
-- **`npm run type-check`:** **PASS**
-- **`npm run build`:** **PASS** (non-blocking ESLint warnings unchanged in listed test-only files)
+- **Supabase link:** CLI **●** on project **Vanta** (reference matches staging **`NEXT_PUBLIC_SUPABASE_URL`** host from `.env.local`; keys not printed).
+- **`supabase db push`:** applied **`20260504000000_music_tracks_storage_bucket.sql`** only (pending list matched); non-destructive (bucket upsert + Storage policies); **no** public bucket; **no** legacy table drop.
+- **Bucket (`getBucket`):** **`music-tracks`**; **private**; **20 MiB** limit; MIME **`audio/mpeg`**, **`audio/mp3`**.
+- **Policies:** per migration — **`to authenticated`**; **`public.storage_path_athlete_id(name) = auth.uid()`**; **no** `anon`; RLS behavior confirmed by **`npm run music-upload:smoke`** (owner vs peer vs anonymous).
+- **`npm run smoke:staging`** (`STAGING_BASE_URL=https://vanta-beta.vercel.app`, readiness secret loaded locally): **PASS WITH STAGED ITEMS** (`4 PASS / 6 WARN / 0 FAIL`); readiness **401** (local secret vs Vercel — staged).
+- **`npm run music-upload:smoke`:** **PASS** (overall).
+- **Browser athlete MP3 checklist** on **`vanta-beta`:** **incomplete** — page search found **no “MP3”** on `/app/metronome`; **redeploy** app with Upload MP3 UI, then rerun manual checklist.
+- **Repo gates:** **`npm test`** 554 PASS; **`npm run type-check`** PASS; **`npm run build`** PASS (non-blocking test-file ESLint warnings).
 
 ### Deferred (unchanged)
 

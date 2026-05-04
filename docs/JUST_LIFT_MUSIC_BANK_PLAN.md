@@ -9,7 +9,7 @@ Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (
 | 6A | Architecture planning doc (this file) | COMPLETE |
 | 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
 | 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — `supabase/migrations/20260503120000_music_tracks.sql`; **staging-verified Phase 6C.2** (`docs/STAGING_SMOKE_RESULTS.md`); legacy `music_bank_tracks` retained (no drop) |
-| 6D | Uploaded MP3 private storage | **CODE COMPLETE** — private bucket migration `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`; `uploadMp3MusicTrackAction` + `getMusicTrackSignedPlaybackUrlAction` (~60s signed URL, not persisted); manual BPM; rights checkbox; **STAGING APPLY + automated/browser smoke pending** (`docs/STAGING_SMOKE_RESULTS.md` Phase 6D.2); **no** BPM detection / waveform / public sharing / SoundCloud |
+| 6D | Uploaded MP3 private storage | **STAGING DB + automated smoke verified (Phase 6D.3)** — `supabase db push` applied `20260504000000_music_tracks_storage_bucket.sql` on linked **Vanta** project; `npm run music-upload:smoke` **PASS**; bucket **`music-tracks`** private, 20 MiB, MIME allow-list; **browser** Upload MP3 checklist on `vanta-beta.vercel.app` **not re-run** in automation (live Metronome page had no “MP3” match — **redeploy** from `22a4223`+ then rerun athlete UI checklist). **no** BPM detection / waveform / public sharing / SoundCloud |
 | 6E | External audio APIs (SoundCloud, AI vendor, Stripe) | CONFIRMED **deferred** — no new integrations in Phase 6C |
 | 6F | SoundCloud metadata/embed | DEFERRED |
 | 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |

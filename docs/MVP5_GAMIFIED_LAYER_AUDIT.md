@@ -51,7 +51,7 @@
   - Adjustable Metronome (`/app/metronome`) + save path.
   - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / external stream URLs persisted; no public audio.
 - Remaining non-blocking gaps:
-  - **`music-tracks` Storage bucket staging apply** (`20260504000000`) + **`npm run music-upload:smoke`** + athlete browser upload checklist before calling uploaded-MP3 path fully staging-validated (**code shipped in Phase 6D**).
+  - **Browser Upload MP3 checklist** on **`vanta-beta.vercel.app`** after **redeploy** (Phase 6D.3: bucket migration + `music-upload:smoke` already **PASS** on linked staging DB).
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
   - UX polish from pilot feedback.
@@ -212,7 +212,7 @@
 - **App:** `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction` (~60s), Music Bank upload UI + optional preview; `music_tracks` rows `provider=uploaded_mp3`, `playback_type=upload`, manual BPM; rights acknowledgement required.
 - **Tests/smoke:** `src/tests/uploaded-track-validation.test.ts`; `npm run music-upload:smoke`.
 - **Still not shipped:** SoundCloud, Stripe checkout enablement, BPM auto-detect, waveform, AI catalog, public sharing.
-- **Staging verification:** pending — apply `20260504000000_music_tracks_storage_bucket.sql` + run upload smoke + browser MP3 upload on staging.
+- **Staging verification:** **DB + `music-upload:smoke` PASS** (Phase 6D.3) — browser MP3 upload on live deploy pending **redeploy** alignment (staging Metronome snapshot lacked “MP3” text).
 
 ## 2026-05-03 Phase 6C.2 — Music Bank staging + RLS/browser smoke
 
@@ -220,4 +220,4 @@
 - **RLS smoke:** `npm run music-tracks:rls-smoke` → **PASS** (own CRUD vs peer isolation, presets readable, anon reads zero rows).
 - **Browser:** authenticated athlete `/app/metronome` — manual track add/select/delete, BPM sync via **Use BPM for Metronome**, save attempt after score (**PASS**); UI disclaims playback (manual foundation).
 - **Gates:** `npm test` 540 PASS; `npm run build` / `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (readiness degraded for missing Stripe vars — unchanged policy).
-- **Note (post–6C.2):** **Uploaded MP3** added in Phase 6D — use `music-upload:smoke` + browser upload to verify on staging after bucket migration.
+- **Note (post–6C.2 / 6D.3):** **Uploaded MP3** storage migration + **`music-upload:smoke`** **PASS** on staging DB; **browser** upload on **`vanta-beta`** pending **redeploy** (see `docs/STAGING_SMOKE_RESULTS.md` Phase 6D.3).

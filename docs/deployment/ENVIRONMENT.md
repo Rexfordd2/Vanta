@@ -37,7 +37,7 @@
 
 **Safe defaults for bucket vars:** `"rep-videos"`, `"rep-thumbnails"`, and `"music-tracks"` — `rep-*` names match `supabase/migrations/20260406120000_vanta_initial_schema.sql`; `music-tracks` is created by `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`.
 
-**Ops note:** The `music-tracks` bucket appears in Supabase only **after** that migration is applied to the project (`supabase db push` or CI migration flow). Until then, uploads fail with bucket-not-found-style errors (`npm run music-upload:smoke` validates this wiring).
+**Ops note:** The `music-tracks` bucket appears in Supabase only **after** `20260504000000_music_tracks_storage_bucket.sql` is applied (`supabase db push` or CI). Until then, uploads fail with bucket-not-found-style errors (`npm run music-upload:smoke` catches this). **Phase 6D.3:** migration applied on the linked **Vanta** staging project; automated upload smoke **PASS** — see `docs/STAGING_SMOKE_RESULTS.md`.
 
 ---
 

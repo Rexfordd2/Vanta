@@ -4,7 +4,7 @@
 - **Branch:** `chore/source-control-stabilization`
 - **App version:** 0.1.0
 - **Node:** v22.22.0
-- **Last updated:** 2026-05-03
+- **Last updated:** 2026-05-04
 
 ---
 
@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **PARTIAL — MP3 staging pending** | Manual + app presets **staging-verified** (**Phase 6C.2**). **Uploaded MP3:** migration `20260504000000` shipped in repo (**`22a4223`**); **`supabase db push` + smoke + browser checklist** still required before uploaded-MP3 path is staging-ready (**see `docs/STAGING_SMOKE_RESULTS.md`**). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
+| Music Bank (`music_tracks`) | **PARTIAL — MP3 UI on deploy** | Manual + app presets **staging-verified** (**Phase 6C.2**). **Uploaded MP3:** migration `20260504000000` **applied** on staging DB; **`music-upload:smoke` PASS** (Phase 6D.3). **Browser** athlete Upload MP3 flow on **`vanta-beta`** not observed (page lacked “MP3”; **redeploy** latest app, then rerun checklist — `docs/STAGING_SMOKE_RESULTS.md`). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -513,7 +513,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 | `npm run type-check` | PASS | Zero errors |
 | `npm run build` | PASS | Exit 0 |
 | SoundCloud integration | DEFERRED | Phase 6F; no credentials added |
-| Uploaded MP3 storage | CODE COMPLETE | Private bucket `music-tracks` migration; staging apply + `music-upload:smoke` pending |
+| Uploaded MP3 storage | STAGING DB + smoke PASS | Migration `20260504000000` applied; `music-upload:smoke` PASS; browser upload on deployed URL pending redeploy alignment |
 | Music Bank schema (`music_tracks`) | COMPLETE | Migration `20260503120000`; **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
 | Copyright-free music bank | DEFERRED | Phase 6E roadmap |
 | Stripe/billing | DEFERRED | Unchanged |
@@ -581,7 +581,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - RLS/automation: `npm run music-tracks:rls-smoke` → **PASS** (`scripts/music-tracks-rls-smoke.mjs`).
 - Browser: athlete **`/app/metronome`** — Music Bank CRUD + BPM sync + metronome save flow **PASS** (see `docs/STAGING_SMOKE_RESULTS.md`).
 - Repo gates: **540** unit tests PASS; `npm run build` PASS; `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (billing disabled; readiness `degraded` for missing Stripe — unchanged).
-- **Next:** Phase 6D — **Uploaded MP3 private storage** implemented in repo; **staging:** apply `20260504000000_music_tracks_storage_bucket.sql` and run `npm run music-upload:smoke`. SoundCloud, Stripe checkout enablement remain **deferred**.
+- **Next (post–6D.3):** Redeploy `vanta-beta` from repo head so Music Bank **Upload MP3** ships to the live URL; rerun athlete browser checklist. SoundCloud, Stripe checkout enablement remain **deferred**.
 
 ## Phase 6D — Uploaded MP3 private storage (2026-05-03, code + local gates)
 
@@ -589,12 +589,12 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - **Application:** reuse `public.music_tracks`; uploads: `provider=uploaded_mp3`, `playback_type=upload`, `storage_path=<path>`, `rights_status=user_provided`, `visibility=private`; `uploadMp3MusicTrackAction` + `getMusicTrackSignedPlaybackUrlAction` (60s signed URL, not persisted); delete removes Storage object when applicable.
 - **Validation:** `uploaded-track-validation.ts`; extended `music-track-validation.ts` for uploaded rows.
 - **Tests:** `npm test` → **554** PASS; `npm run type-check` / `npm run build` PASS.
-- **Smoke:** `npm run music-upload:smoke` (`scripts/music-upload-smoke.mjs`) — run against staging after migration.
+- **Smoke:** `npm run music-upload:smoke` (`scripts/music-upload-smoke.mjs`) — **PASS** on staging after **`supabase db push`** (Phase 6D.3).
 - **Limitations:** no BPM detection, no waveform, no SoundCloud, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
 - SoundCloud: not started in product surface; **deferred**
-- Uploaded MP3: **Phase 6D code complete** — staging bucket migration + smoke pending per environment
+- Uploaded MP3: **Phase 6D staging DB + automated smoke complete** — browser upload on **`vanta-beta`** pending deploy alignment with repo
 - Music Bank **`music_tracks`**: staging-shipped (**Phase 6C / 6C.2**); SoundCloud/embed/stream surfaces still off
 - AI-generated royalty-free catalog automation: **deferred**
 - All deferred API phases above require explicit owner approval before widening scope beyond manual Music Bank MVP.
