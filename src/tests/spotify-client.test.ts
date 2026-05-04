@@ -188,6 +188,7 @@ describe("spotify-client", () => {
 
     const searchCall = fetchMock.mock.calls.find(([u]) => String(u).includes("/v1/search"));
     expect(searchCall).toBeDefined();
+    expect(String(searchCall![0])).toContain("limit=10");
     const [, searchInit] = searchCall!;
     const sh = searchInit?.headers as Record<string, string>;
     expect(sh.Authorization).toBe("Bearer tok");

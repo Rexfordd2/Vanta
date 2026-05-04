@@ -12,6 +12,9 @@ let cachedToken: { value: string; expiresAtMs: number } | null = null;
 
 const TOKEN_SKEW_MS = 60_000;
 
+/** Spotify `GET /v1/search` documents `limit` range 0–10 per item type (values above 10 yield HTTP 400). */
+const SPOTIFY_SEARCH_LIMIT = 10;
+
 /** Spotify track ids are opaque base62-ish strings from the Web API. */
 const SPOTIFY_TRACK_ID_RE = /^[A-Za-z0-9]+$/;
 
@@ -178,7 +181,7 @@ export async function probeSpotifyWebApi(): Promise<SpotifyWebApiProbeResult> {
   const params = new URLSearchParams({
     type: "track",
     q: "workout",
-    limit: "10",
+    limit: String(SPOTIFY_SEARCH_LIMIT),
   });
   if (cfg.market) {
     params.set("market", cfg.market);
@@ -448,7 +451,7 @@ export async function searchSpotifyTracks(query: string): Promise<SpotifySearchO
     const params = new URLSearchParams({
       type: "track",
       q,
-      limit: "15",
+      limit: String(SPOTIFY_SEARCH_LIMIT),
     });
     if (cfg.market) {
       params.set("market", cfg.market);
