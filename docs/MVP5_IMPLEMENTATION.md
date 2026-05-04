@@ -63,6 +63,7 @@
 
 ## Operational Notes
 
+- **2026-05-04 Spotify staging:** Linked DB includes **`20260505120000`** (`provider=spotify`). Vercel **`SPOTIFY_*`** configured. **`npm run spotify:smoke:ci`** preferred over `npm run spotify:smoke -- --require` on Windows. Local **`vercel env pull`** does not populate encrypted Spotify secrets for smokes — use `.env.local` / CI. **`vanta-beta`** Music Bank **Spotify import UI** pending **redeploy** from latest (see `docs/STAGING_SMOKE_RESULTS.md`).
 - `challenge_attempts` migration is now confirmed applied on staging (local/remote migration list in sync).
 - Staging RLS matrix for `challenge_attempts` is now exercised with dedicated smoke checks:
   - athlete own read/insert allowed

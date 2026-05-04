@@ -1,5 +1,58 @@
 # Staging Smoke Results
 
+## 2026-05-04 — Spotify Music Bank staging verification (`vanta-beta`)
+
+- **Date/time (Pacific):** `2026-05-04`
+- **Environment URL:** `https://vanta-beta.vercel.app`
+- **Vercel deployment (inspect):** `dpl_2HZE4Qxacp8Kvq6GQCvqs3NUuTLH` (dashboard short ref **`2HZE4Qxac`**)
+- **Deployed app version (`/api/launch/status`):** `81042bd80ce6b510895607e4ea7093873cb8f31a` (repo head during verification was **`92bb8ccb3b276c4b28869bc97e3be2781dd3d297`** — **ahead of staging bundle**)
+
+### Vercel env (names only; values not recorded here)
+
+- **`SPOTIFY_CLIENT_ID`:** present (encrypted; Preview + Production)
+- **`SPOTIFY_CLIENT_SECRET`:** present (encrypted; Preview + Production)
+- **`SPOTIFY_REDIRECT_URI`:** present (encrypted; Preview + Production)
+
+### Supabase migration
+
+- **`supabase migration list --linked`:** `20260505120000` was **pending** → applied via **`supabase db push`**
+- **Post-push:** local and remote aligned through **`20260505120000`** (`music_tracks_provider_spotify` — extends `provider` check to include `'spotify'` only; **no** table drops; **no** RLS edits in that file)
+
+### Automated checks (local workspace)
+
+| Command | Result |
+|---------|---------|
+| `npm test` | **PASS** (580 tests) |
+| `npm run build` | **PASS** (ESLint warnings in test files only) |
+| `npm run type-check` | **PASS** |
+| `npm run spotify:smoke -- --require` | **Not a valid gate in this shell** — npm did not forward `--require`; use **`npm run spotify:smoke:ci`** or `node scripts/spotify-smoke.mjs --require` |
+| `node scripts/spotify-smoke.mjs --require` (no Spotify in `.env.local`) | **FAIL** at **env missing** stage (`--require` honored) |
+| `vercel env pull` → Spotify keys in file | **Empty values** (`SPOTIFY_CLIENT_ID=""`) — pull does not expose encrypted secret payload locally; smoke cannot obtain tokens from that file alone |
+| `STAGING_BASE_URL=https://vanta-beta.vercel.app` + `INTERNAL_READINESS_SECRET` (from secure local env, not printed) + `npm run smoke:staging` | **PASS WITH STAGED ITEMS** — Stripe checks fail as expected (billing disabled); health + launch/status **PASS**; readiness **200** |
+| `npm run music-tracks:rls-smoke` (env via secure local merge + `node --env-file` to production pull for Supabase keys when needed) | **PASS** |
+| `npm run music-upload:smoke` | **PASS** (private **`music-tracks`** bucket + signed URL rules; **no** public MP3 URLs logged) |
+
+### Browser — `/app/metronome` on `vanta-beta` (automated navigation)
+
+- Music Bank **renders** (game mode on staging session).
+- **Spotify:** **not verified** — page copy matches **pre-Spotify** Music Bank (`Ctrl+F` **“Spotify”** → **no matches**); intro text referenced **SoundCloud + manual** only. Consistent with **older client bundle** on staging vs current repo (Spotify section exists in `music-bank-panel.tsx` at head).
+- **Follow-up:** redeploy **current** `main`/head to `vanta-beta`, then rerun athlete login + Spotify import checklist (search **workout** / **lofi**, manual BPM e.g. 92, import, BPM sync, external link, delete).
+
+### Supabase row audit (imported Spotify row)
+
+- **Not executed** — no Spotify import path on live staging UI at this bundle; rerun after redeploy using **`athlete-smoke@vanta.test`** (or dedicated athlete) and confirm:
+  - `provider=spotify`, `playback_type` ∈ {`embed`,`external`}, `rights_status=restricted`, `visibility=private`, `created_by` = athlete user id, **`bpm`** = manual entry, **`preview_url`** null, **`storage_path`** null, **`raw_metadata`** free of tokens / `preview_url` / audio CDN / secrets
+
+### Policy reminders (unchanged)
+
+- **No** persisted **`preview_url`** / Spotify audio URLs in `music_tracks` or **`raw_metadata`**
+- **Manual BPM** required for Metronome / Just Lift sync on catalog imports
+- **SoundCloud:** staging priority **deferred** vs Spotify; code retained
+- **Uploaded MP3:** private bucket + signed playback only — **unchanged**
+- **Stripe:** intentionally **deferred** / disabled on staging
+
+---
+
 - Date/time (local): `2026-04-28 23:31 -07:00`
 - Environment URL: `https://vanta-beta.vercel.app`
 - Deployed app version (`/api/launch/status`): `429a8ad0c659a746c7141e3d0de9ba756c26811b`

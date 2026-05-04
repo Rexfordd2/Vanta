@@ -152,7 +152,9 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 **Product note:** Imports store **metadata + open.spotify.com external URL + optional official embed URL** only; **`preview_url` / Spotify streaming URLs are not persisted**. Manual BPM drives Metronome / Just Lift. **Do not** claim Spotify catalog as copyright-free. **Do not** stream Spotify inside Vanta or sync rep timing to Spotify audio in MVP. **Stripe** remains unrelated.
 
-**Smoke helper:** `npm run spotify:smoke` (`scripts/spotify-smoke.mjs`) — same safety rules as SoundCloud smoke; **`--require`** for CI gates.
+**Smoke helper:** `npm run spotify:smoke` (`scripts/spotify-smoke.mjs`) — same safety rules as SoundCloud smoke; for CI gates use **`npm run spotify:smoke:ci`** (runs with `--require`). If `npm run spotify:smoke -- --require` does not seem to apply `--require` (observed on some Windows/npm setups), use **`spotify:smoke:ci`** or run **`node scripts/spotify-smoke.mjs --require`** directly.
+
+**Local secrets note:** `vercel env pull` can materialize **encrypted** project variables as empty quoted strings (`KEY=""`) for Spotify credentials; **`spotify-smoke` then behaves as “env missing.”** Use a secure local `.env.local` / CI secret store with real values when exercising the smoke, without printing them.
 
 ---
 
