@@ -4,7 +4,10 @@
 - **Cohort size:** 3–5 athletes, 1 coach
 - **Duration:** 1 week
 - **Payment posture:** No payment friction. Stripe is deferred. Do not enable billing.
-- **Last updated:** 2026-05-02
+- **Launch packet:** `docs/BETA_OPERATOR_SUMMARY.md`, `docs/BETA_COHORT_LAUNCH_CHECKLIST.md`, `docs/BETA_INVITE_PLAN.md`, `docs/BETA_DAILY_MONITORING_LOG.md`
+- **Staging URL:** https://vanta-beta.vercel.app
+
+**Last updated:** 2026-05-04
 
 ---
 
@@ -112,13 +115,22 @@ Summary of what to watch:
 
 ## 8. Stop Conditions
 
-Stop the cohort and notify the owner immediately if:
+**Tiny beta cohort activity stops immediately** (pause invites, freeze non-essential use, notify owner, follow `docs/BETA_ROLLBACK_PLAN.md`) if **any** of the following is **confirmed**:
 
-- Any private video URL is exposed to an unauthenticated or unrelated user
-- RLS bypass is suspected (athlete sees another athlete's data)
-- Auth tokens are exposed in URLs, logs, or error messages
-- Readiness endpoint returns `not_ready` (not just `degraded`)
-- Any staging deploy fails health check
-- A coach can modify another coach's athlete data
+- Wrong athlete sees another athlete's data (RLS / isolation failure)
+- Private uploaded audio or video becomes publicly visible or reachable without proper authorization
+- Invite or auth breaks for the cohort overall (invite completion / login materially blocked)
+- Upload or storage is broken **for more than one distinct user** at the same time
+- Coach can see unrelated athletes outside the expected roster relationship
+- Payment or billing appears unexpectedly while billing is deliberately disabled / Stripe deferred
+- App hard-crashes on a **core** flow — login; Music Bank manual + Spotify/BPM paths; Metronome run + save attempt; coach roster access
 
-See `docs/BETA_ROLLBACK_PLAN.md` for rollback procedure.
+Triggers that overlap with infra hardening:
+
+- Any private media URL exposed to unrelated or unauthenticated users
+- Auth tokens exposed in URLs, logs, or user-visible error surfaces
+- Readiness endpoint returns `not_ready` (with valid bearer checks), not merely `degraded`
+- Deploy health regressions sustained (non-200 where expected)
+- A coach can modify data for athletes who are clearly not theirs
+
+Rollback procedure: **`docs/BETA_ROLLBACK_PLAN.md`**.

@@ -1,115 +1,146 @@
 # Beta Monitoring Checklist
 
 - **Phase:** 5 — Closed Beta Week 1
-- **Cohort:** 3–5 athletes, 1 coach
-- **Cadence:** Run through this checklist once per day (morning recommended) during the 1-week cohort.
-- **Payment posture:** Stripe deferred — billing failures are expected and are not an escalation trigger.
-- **Last updated:** 2026-05-02
+- **Cohort:** **1 coach**, **3–5 athletes** — never widen beyond **5 athletes** in this cohort.
+- **Cadence:** Run through this checklist **once per day** (morning recommended) during the beta window.
+- **Payment posture:** Stripe deferred — **billing failures / missing Stripe keys are NOT an escalation trigger.**
+- **Staging URL:** https://vanta-beta.vercel.app  
+
+**Last updated:** 2026-05-04  
 
 ---
 
-## Daily Health Checks (5 minutes)
+## Daily Automated Checks (recommended)
 
-Run these commands each morning:
+Run from repo root unless noted:
 
 ```powershell
-# Set environment
-$env:STAGING_BASE_URL        = "https://vanta-beta.vercel.app"
-$env:INTERNAL_READINESS_SECRET = "<value from .env.production.secure>"
+$env:STAGING_BASE_URL = "https://vanta-beta.vercel.app"
+$env:INTERNAL_READINESS_SECRET = "<value from .env.production.secure>"   # readiness gate only — never commit
 
-# Smoke check
 npm run smoke:staging
+npm run music-tracks:rls-smoke
+npm run music-upload:smoke
+node scripts/challenge-attempts-rls-smoke.mjs
 ```
 
-Expected result: `PASS WITH STAGED ITEMS` — 4 PASS / ≤5 WARN / 0 FAIL.
+**Expected norms (consult latest runbook baseline):**
 
-If result is **FAIL** or shows unexpected new failures beyond the known staged warnings, stop and triage before athletes use the product that day.
+- `npm run smoke:staging` — typically **`PASS WITH STAGED ITEMS`** — e.g. **4 PASS** / bounded WARN / **0 FAIL**.
+- Music + challenge scripts — **0 FAIL** streaks preserved.
 
----
+If `smoke:staging` exits **non-zero** or introduces **unexpected new FAIL** lines versus the documented staged baseline — **pause cohort usage** until triaged.
 
-## Daily Log Review
-
-### Vercel Function Logs (Vercel Dashboard → Functions tab)
-
-Check for error-level entries in these routes:
-- [ ] `/api/analyze` — any 500s or unhandled exceptions
-- [ ] `/api/invite` — any 500s or session errors
-- [ ] `/auth/callback` — any unexpected redirect failures
-- [ ] `/api/health` and `/api/launch/status` — should be 200 all day
-- [ ] `/api/internal/readiness` — should not be `not_ready`
-
-Acceptable/expected log patterns (not an alert):
-- Stripe-related `missing env` warnings — billing is deferred
-- Analysis provider `heuristic` fallback messages
-- `INTERNAL_READINESS_SECRET` 401 from automated uptime probers without bearer
-
-### Supabase Auth Logs (Supabase Dashboard → Authentication → Logs)
-
-- [ ] Check for repeated failed login attempts on the same email — may indicate a cohort member blocked
-- [ ] Check for `otp_expired` errors — if a participant's invite link expired before use, regenerate via `generate-invite-link.mjs`
-- [ ] Check for JWT decode errors or `invalid_token` patterns — escalate if seen
-
-### Supabase Database Logs (Supabase Dashboard → Database → Logs)
-
-- [ ] Check for RLS policy rejection spikes — `permission denied for table` pattern
-- [ ] Check for unexpected `challenge_attempts` access from unrelated users
-- [ ] Check for `coach_comments` insert failures
-
-### Supabase Storage Logs (Supabase Dashboard → Storage)
-
-- [ ] Confirm athlete uploads are landing in `rep-videos` (non-empty object list)
-- [ ] No public/unprotected reads on `rep-videos` from unauthenticated requests
+Append high-level observations to **`docs/BETA_DAILY_MONITORING_LOG.md`** daily.
 
 ---
 
-## Weekly Verification Script (run once, mid-week)
+## Daily Log Review (Dashboard)
+
+### Vercel Function Logs (Vercel → Functions)
+
+Check error-level noise on routes such as:
+
+- [ ] `/api/analyze` — 500s or unhandled exceptions
+- [ ] `/api/invite` — 500s or session confusion
+- [ ] `/auth/callback` — redirect failures or loops
+- [ ] `/api/health`, `/api/launch/status` — stable 200s
+- [ ] `/api/internal/readiness` — must not regress to **`not_ready`** for bearer-authenticated checks
+
+Expected / ignorable THIS phase:
+
+- Stripe-related “missing env” noise — deferred by agreement
+- Heuristic analysis messages where documented
+- Uptime probes without bearer hitting readiness (401 patterns)
+
+---
+
+### Supabase Authentication Logs
+
+- [ ] Repeated failed logins single-email — unblock / regenerate OTP via `scripts/generate-invite-link.mjs` flow (`docs/BETA_COHORT_RUNBOOK.md`)
+- [ ] OTP expiry — refresh invite pipeline
+- [ ] JWT malformed / spam — escalate
+
+---
+
+### Supabase Database Logs
+
+- [ ] RLS bulk `permission denied` spikes — unintended policy regression?
+- [ ] Unexpected `challenge_attempts` reads across users
+- [ ] Broken coach-athlete linkage writes
+
+---
+
+### Supabase Storage
+
+- [ ] Athlete uploads land in expected buckets (e.g. `rep-videos`)
+- [ ] Confirm **private** reads do **not** succeed anonymously for signed URLs expectation
+
+Never publish raw media URLs in operator notes.
+
+---
+
+## Weekly / Mid-Week Scripted Matrix (Stronger Assurance)
+
+Optional mid-week rerun from `docs/BETA_COHORT_LAUNCH_CHECKLIST.md` full gate block, plus:
 
 ```powershell
-# Full RLS + auth smoke matrix
 node scripts/staging-auth-rls-smoke.mjs
-# Expected: 25 PASS / 0 FAIL
-
-# challenge_attempts isolation check
-node scripts/challenge-attempts-rls-smoke.mjs
-# Expected: 6 PASS / 0 FAIL
 ```
+
+Target: **25 PASS / 0 FAIL** (baseline from runbook).
 
 ---
 
-## Escalation Thresholds
+## Stop Conditions — Immediate Cohort Pause
+
+**Stop inviting and pause active cohort testing immediately** when **confirmed**:
+
+| Condition | Meaning |
+|-----------|---------|
+| Wrong athlete sees another athlete’s data | Hard stop — RLS suspicion |
+| Private uploaded audio/video becomes **public** | Hard stop |
+| Invite / auth **broken cohort-wide** | Magic links/OTP/session unusable for multiple users |
+| Upload / storage fails for **>** **one distinct user at once** | Systemic breakage |
+| Coach sees **unrelated** athletes | Roster bleed |
+| **Payment/billing UX** surfaces unexpectedly | Out-of-scope leakage |
+| **Hard crash** on core flow — login, Music Bank→Metronome save, roster | Blocking |
+
+Rollback: **`docs/BETA_ROLLBACK_PLAN.md`**
+
+---
+
+## Escalation Table (Operational)
 
 | Signal | Action |
 |--------|--------|
-| `npm run smoke:staging` exits non-zero | Stop cohort activity, triage immediately |
-| `/api/internal/readiness` returns `not_ready` | Stop cohort activity, triage immediately |
-| Any athlete can read another athlete's data | Invoke rollback plan (`docs/BETA_ROLLBACK_PLAN.md`) |
-| Private video URL visible without auth | Invoke rollback plan |
-| Auth tokens appear in error messages or URLs | Invoke rollback plan |
-| Two or more athletes report identical hard failure | File bug, consider pausing cohort |
-| Single athlete reports a confusing UX | File bug, do NOT pause cohort |
+| `npm run smoke:staging` exits non-zero or new FAIL | Stop daily athlete activity; triage now |
+| Readiness bearer check returns **`not_ready`** | Stop cohort; escalate |
+| Data isolation / exposed media suspicion | **`docs/BETA_ROLLBACK_PLAN.md`** — immediate |
+| Two+ unrelated users same hard failure pattern | Severity High bug; Consider pause |
+| Single-user confusion UX | Log via bug template; **no** automatic cohort pause |
 
 ---
 
-## Metrics to Capture (End of Week)
+## End-of-Beta Metrics (Capture)
 
-- Total invites sent
-- Total invites accepted (profiles created)
-- Total videos uploaded
-- Total analysis results generated
-- Total coach reviews published
-- Total Just Lift attempts scored
-- Number of bug reports filed
-- Number of confusion reports
+Rough counts suffice:
 
-Record these in `docs/STAGING_SMOKE_RESULTS.md` as a new dated section at end of week.
+- Invites issued / accepted login success
+- Music Bank Spotify vs manual retries
+- Metronome save successes
+- Just Lift attempts logged
+- Bug report count Critical / High
+
+Roll into **`docs/STAGING_SMOKE_RESULTS.md`** dated section (`docs/BETA_MONITORING_CHECKLIST.md` predecessor guidance).
 
 ---
 
-## Known Staged Warnings (Expected, Not Alerts)
+## Known Staged Warnings (baseline — not Alerts)
 
-These will always appear in monitoring output this week:
+Aligned with staged smoke PASS posture:
 
-1. **Stripe readiness fails** — `stripe_secret_key`, `stripe_price_id`, `stripe_webhook_secret` absent. Deferred by design.
-2. **Analysis provider heuristic** — `analysis.sourceStatus=heuristic`. Beta-safe fallback.
-3. **`verify_storage_policies` RPC missing** — optional; policy-name verification is manual. No impact on athletes.
-4. **Print/PDF browser behavior** — may vary by browser; note but do not block on.
+1. Stripe readiness omissions — deliberate deferral (`docs/deployment/STRIPE_RUNBOOK.md` unrelated to active billing).
+2. Analysis heuristic fallback banners when upstream thin.
+3. Optional verify RPC omissions if smoke encodes allowances.
+4. Browser print quirks on `/coach/review/[repId]` — noted, rarely blocking.

@@ -1,114 +1,140 @@
 # Beta Feedback Form
 
-- **Phase:** 5 — Closed Beta Week 1
-- **Cohort:** 3–5 athletes, 1 coach
-- **How to use:** Share this with each beta participant at day 3 (pulse) and day 7 (debrief). Collect responses in a shared doc or direct message thread. Do not require a formal form tool — plain text answers are fine.
-- **Last updated:** 2026-05-02
+- **Phase:** 5 — Tiny closed beta cohort
+- **Staging:** https://vanta-beta.vercel.app
+- **Cohort:** **3–5 athletes**, **1 coach** — do not widen
+- **How to use:** Share at roughly **midweek pulse** and **end-of-week debrief**. Plain text replies (DM threaded) OK — formal survey tooling optional.
+
+**Last updated:** 2026-05-04  
 
 ---
 
 ## Instructions for Participants
 
-This is not a test — there are no wrong answers. We want to understand what was confusing, what was broken, and what worked well. Be as specific as possible: exact page names, what you expected to happen, and what actually happened.
+This isn’t graded — specifics help: **page/route**, expectation vs reality. **Stripe/billing**: ignore anything payment-like unless it blocks you unexpectedly (then escalate — that’s abnormal for this cohort).
 
 ---
 
 ## Section 1: Onboarding and Login
 
-1. How long did it take from receiving the invite link to landing on your home screen?
-   - Under 2 minutes / 2–5 minutes / More than 5 minutes / I got stuck and needed help
+1. From invite → home screen elapsed time?
 
-2. Was anything confusing or unclear during login or account setup?
-   - (free text)
+   Under 2 min / 2–5 min / > 5 min / stuck needed help  
 
-3. Did you hit any errors or see any error screens? If yes, describe what you saw.
-   - (free text)
+2. Confusing signup or invite steps?
 
----
+   (free text)  
 
-## Section 2: Upload and Analysis
+3. Any error toast or full-screen errors?
 
-4. Did you successfully upload a video?
-   - Yes / No / Tried but got stuck
-
-5. If you uploaded: how long did it take to see a result?
-   - Under 1 minute / 1–3 minutes / Over 3 minutes / Never got a result
-
-6. Was the analysis result clear and useful?
-   - Very clear / Somewhat clear / Confusing / Did not get a result
-
-7. What was the most confusing part of the upload or analysis experience?
-   - (free text)
+   (free text)  
 
 ---
 
-## Section 3: Coach Review
+## Section 2: Music Bank, Spotify, BPM
 
-8. (Athlete) Did you receive a review or comment from your coach?
-   - Yes / No / Not yet
+*(Focus for this cohort core loop)*
 
-9. (Athlete) Was the coach feedback easy to find and read?
-   - Yes / No / Somewhat
+4. **Manual track**: add/track in Music Bank — success?
 
-10. (Coach) Was the review queue easy to use?
-    - Yes / No / Somewhat
+   Yes / Partial / Failed  
 
-11. (Coach) Were there any blockers in publishing a review?
-    - (free text)
+5. **Spotify import** — friction level?
 
----
+   Smooth / Rough / Broken  
 
-## Section 4: Just Lift
+6. **BPM sync** — correctness vs expectations?
 
-12. Did you try Just Lift (`/app/trials`)?
-    - Yes / No / Could not find it
-
-13. If yes: did the challenge cards load correctly?
-    - Yes / No / Partially
-
-14. If yes: were you able to score an attempt?
-    - Yes / No / Got stuck
-
-15. What was the most confusing part of Just Lift, if anything?
-    - (free text)
+   Accurate close / Somewhat off / Wrong / unavailable  
 
 ---
 
-## Section 5: Replay and Report
+## Section 3: Metronome and Attempts
 
-16. Did you view a replay of your lift?
-    - Yes / No / Could not find it
+7. Metronome session ran without blocking bugs?
 
-17. (Coach) Did you try to print or export a report?
-    - Yes / No
+   Yes / Mostly / Broken  
 
-18. (Coach) If yes: did the report export work correctly?
-    - Yes / No / Partially — describe: (free text)
+8. **Save attempt** — confirmed persistence?
 
----
-
-## Section 6: Overall
-
-19. On a scale of 1–5, how would you rate the overall experience this week?
-    - 1 (broken / frustrating) to 5 (smooth / useful)
-
-20. What was the single most confusing moment during the week?
-    - (free text)
-
-21. What was the single most useful thing the product did?
-    - (free text)
-
-22. Is there anything you expected to be able to do that was missing or broken?
-    - (free text)
-
-23. Any other bugs, issues, or suggestions?
-    - (free text)
+   Yes / Unsure / No  
 
 ---
 
-## Notes for the Operator
+## Section 4: Just Lift (`/app/trials`)
 
-- Do not share raw form responses publicly.
-- File any confirmed bugs against `docs/BETA_BUG_REPORT_TEMPLATE.md`.
-- Confusion patterns (more than one participant confused by the same thing) are prioritized alongside hard bugs.
-- Do not attempt to fix Stripe-related billing complaints this week — note them for Phase 6.
+9. Loaded challenge cards?
+
+   Yes / Partial / Blank  
+
+10. Scored attempts OK?
+
+    Yes / Stuck midway / Unable  
+
+---
+
+## Section 5: Video Upload / Analysis *(if tried)*
+
+11. Uploaded video?
+
+    Yes — smooth / Attempted blocked / skipped  
+
+12. Did analysis feel understandable?
+
+    Clear / Meh / Broken / skipped  
+
+*(Upload path is auxiliary this week operators still care — Music loop first.)*
+
+---
+
+## Section 6: Coach Collaboration
+
+13. Athlete visibility of coach cues / reviews?
+
+    Yes / Not visible / unsure  
+
+14. Coach only — roster screens felt reliable?
+
+    Yes / Confusing / mistrust  
+
+---
+
+## Section 7: Report / Printing
+
+15. Coach — tried print/export on `/coach/review/[repId]`?
+
+    Yes succeeded / buggy / unsupported browser / skipped  
+
+16. Problems printing PDF layout?
+
+    (free text optional)  
+
+---
+
+## Section 8: Overall Pulse
+
+17. Rating 1–5 overall week?
+
+18. Single most confusing single moment?
+
+19. Single most delightful win?
+
+20. Missing capability wish-list top item?
+
+---
+
+## Snapshot Multiple Choice Helpers
+
+21. Encountered unwanted **pricing / billing** UI?
+
+    **No — good** / Saw something payment-like — escalate operator  
+
+---
+
+## Operator Notes Post-Collect
+
+1. Responses stay **private**.
+2. File bugs **`docs/BETA_BUG_REPORT_TEMPLATE.md`**.
+3. Pattern confusion **≥2 testers** prioritized.
+4. **Do NOT** enable Stripe chasing feedback from this cohort.
+5. **Stop conditions** recap for operators **`docs/BETA_OPERATOR_SUMMARY.md`**.
