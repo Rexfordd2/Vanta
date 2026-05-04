@@ -49,7 +49,7 @@
   - Coach-facing read-only athlete challenge insights (graceful empty fallback when table/data unavailable).
   - Replay breakdown utility/component/tests (no video replay required).
   - Adjustable Metronome (`/app/metronome`) + save path.
-  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / external stream URLs persisted; no public audio.
+  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **SoundCloud metadata import** (embed/external-first, no `preview_url`, manual BPM), **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no public audio; **Stripe unchanged**.
 - Remaining non-blocking gaps:
   - **Browser Upload MP3 checklist** on **`vanta-beta.vercel.app`** after **redeploy** (Phase 6D.3: bucket migration + `music-upload:smoke` already **PASS** on linked staging DB).
   - richer coach challenge assignment workflows,

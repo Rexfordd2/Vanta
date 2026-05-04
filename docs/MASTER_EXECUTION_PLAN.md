@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED (UI + smoke; partial browser automation)** | Manual + app presets (**6C.2**). **Uploaded MP3:** migration applied; **`music-upload:smoke` PASS**; **Phase 6D.4** prod deploy — **`vanta-beta`** `/app/metronome` shows **Upload MP3** + signed-preview pattern; MCP: no-file guard + BPM sync **PASS**; file upload/preview/delete **manual/Playwright** (see `docs/STAGING_SMOKE_RESULTS.md` §6D.4). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED + SoundCloud code-ready** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **SoundCloud:** `src/lib/soundcloud/*` + Music Bank UI + actions; **staging-live API** needs owner-set `SOUNDCLOUD_*` secrets on Vercel; without them UI shows not-connected state; **no** `preview_url` / stream URLs for SoundCloud; **Stripe** + **direct SoundCloud streaming** still deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 

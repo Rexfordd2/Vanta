@@ -98,14 +98,17 @@ describe("music-track-validation", () => {
     expect(n.rightsStatus).toBe("user_provided");
   });
 
-  it("requires rights when not manual/app_preset", () => {
-    expect(() =>
-      normalizeMusicTrackInput({
-        provider: "soundcloud",
-        title: "t",
-        rightsStatus: "unknown",
-      })
-    ).toThrow("Rights status is required");
+  it("defaults soundcloud rights to restricted and strips preview URL", () => {
+    const n = normalizeMusicTrackInput({
+      provider: "soundcloud",
+      title: "t",
+      providerTrackId: "123",
+      externalUrl: "https://soundcloud.com/artist/track",
+      previewUrl: "https://api.soundcloud.com/tracks/123/stream",
+      playbackType: "external",
+    });
+    expect(n.rightsStatus).toBe("restricted");
+    expect(n.previewUrl).toBeNull();
   });
 
   it("raw_metadata rejects secret-like strings", () => {

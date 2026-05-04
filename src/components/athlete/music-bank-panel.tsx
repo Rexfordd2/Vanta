@@ -8,12 +8,16 @@ import {
   createManualMusicTrackAction,
   deleteMyMusicTrackAction,
   getMusicTrackSignedPlaybackUrlAction,
+  getSoundCloudMusicBankStatusAction,
+  importSoundCloudTrackAction,
   listAppPresetMusicTracksAction,
   listMyMusicTracksAction,
+  searchSoundCloudTracksAction,
   uploadMp3MusicTrackAction,
   type CreateManualMusicTrackPayload,
   type MusicTrackDto,
 } from "@/app/app/actions";
+import type { SoundCloudTrackSearchResult } from "@/lib/soundcloud/soundcloud-types";
 
 function parseTagInput(raw: string): string[] {
   return raw
@@ -58,6 +62,17 @@ export function MusicBankPanel({
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
 
+  const [scConfigured, setScConfigured] = useState<boolean | null>(null);
+  const [scMissing, setScMissing] = useState<string[]>([]);
+  const [scQuery, setScQuery] = useState("");
+  const [scManualUrl, setScManualUrl] = useState("");
+  const [scResults, setScResults] = useState<SoundCloudTrackSearchResult[]>([]);
+  const [scPicked, setScPicked] = useState<SoundCloudTrackSearchResult | null>(null);
+  const [scImportBpm, setScImportBpm] = useState("");
+  const [scPlaybackPref, setScPlaybackPref] = useState<"embed" | "external">("embed");
+  const [scSearchPending, setScSearchPending] = useState(false);
+  const [allowScEmbedPreview, setAllowScEmbedPreview] = useState(true);
+
   const refreshLists = useCallback(async () => {
     if (FLAGS.demoMode) return;
     setLoadError(null);
@@ -79,6 +94,28 @@ export function MusicBankPanel({
     if (!FLAGS.gameMode || FLAGS.demoMode) return;
     void refreshLists();
   }, [refreshLists]);
+
+  useEffect(() => {
+    if (!FLAGS.gameMode || FLAGS.demoMode) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const s = await getSoundCloudMusicBankStatusAction();
+        if (!cancelled) {
+          setScConfigured(s.configured);
+          setScMissing(s.missing);
+        }
+      } catch {
+        if (!cancelled) {
+          setScConfigured(false);
+          setScMissing(["SOUNDCLOUD_CLIENT_ID", "SOUNDCLOUD_CLIENT_SECRET"]);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const selectedTrack =
     [...myTracks, ...presets].find((t) => t.id === selectedId) ?? null;
@@ -217,6 +254,99 @@ export function MusicBankPanel({
     }
   }
 
+  async function handleSoundCloudSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (FLAGS.demoMode || !scConfigured) return;
+    setScSearchPending(true);
+    try {
+      const res = await searchSoundCloudTracksAction(scQuery);
+      if (!res.ok) {
+        setFormError(res.error);
+        setScResults([]);
+        return;
+      }
+      setScResults(res.tracks);
+      setScPicked(null);
+    } finally {
+      setScSearchPending(false);
+    }
+  }
+
+  function parseScImportBpm(): number | null {
+    if (scImportBpm.trim() === "") return null;
+    const n = Number.parseFloat(scImportBpm);
+    if (!Number.isFinite(n)) {
+      throw new Error("Invalid BPM.");
+    }
+    return n;
+  }
+
+  async function handleSoundCloudImportFromPicked() {
+    setFormError(null);
+    if (FLAGS.demoMode || !scPicked) return;
+    let bpm: number | null;
+    try {
+      bpm = parseScImportBpm();
+    } catch {
+      setFormError("Invalid BPM.");
+      return;
+    }
+    setPending(true);
+    try {
+      const res = await importSoundCloudTrackAction({
+        source: "search",
+        result: scPicked,
+        bpm,
+        playbackMode: scPlaybackPref,
+      });
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
+      }
+      setScPicked(null);
+      setScImportBpm("");
+      setScResults([]);
+      setScQuery("");
+      await refreshLists();
+      setSelectedId(res.track.id);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  async function handleSoundCloudImportFromUrl(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (FLAGS.demoMode) return;
+    let bpm: number | null;
+    try {
+      bpm = parseScImportBpm();
+    } catch {
+      setFormError("Invalid BPM.");
+      return;
+    }
+    setPending(true);
+    try {
+      const res = await importSoundCloudTrackAction({
+        source: "url",
+        trackUrl: scManualUrl.trim(),
+        bpm,
+        playbackMode: scPlaybackPref,
+      });
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
+      }
+      setScManualUrl("");
+      setScImportBpm("");
+      await refreshLists();
+      setSelectedId(res.track.id);
+    } finally {
+      setPending(false);
+    }
+  }
+
   const disableActions = disabled || pending || FLAGS.demoMode || !FLAGS.gameMode;
 
   if (!FLAGS.gameMode) {
@@ -229,10 +359,12 @@ export function MusicBankPanel({
       <Card flush>
         <div className="p-4 flex flex-col gap-4">
           <p className="text-vanta-smoke text-xs">
-            Manual entries and private MP3 uploads. Use BPM with Metronome or Just Lift. We do not
-            verify copyright — you confirm you may use the audio (
-            <span className="text-vanta-ash">user_provided</span>). Files stay private; optional
-            preview uses a short-lived signed link (not stored).
+            Manual entries, SoundCloud metadata imports, and private MP3 uploads. Use BPM with
+            Metronome or Just Lift. SoundCloud tracks are not claimed as copyright-free — they stay{' '}
+            <span className="text-vanta-ash">restricted</span> with embed/external links only (no Vanta
+            streaming). For MP3 uploads we do not verify copyright — you confirm you may use the audio (
+            <span className="text-vanta-ash">user_provided</span>). Files stay private; optional preview
+            uses a short-lived signed link (not stored).
           </p>
           {FLAGS.demoMode && (
             <p className="text-signal-amber text-xs">Music Bank is disabled in demo mode.</p>
@@ -310,6 +442,147 @@ export function MusicBankPanel({
               Save manual track
             </Button>
           </form>
+
+          <div className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+            <p className="text-vanta-white text-sm font-medium">SoundCloud</p>
+            <p className="text-vanta-smoke text-xs">
+              Search or paste a public track link to save metadata in your Music Bank. Set BPM
+              manually for Metronome / Just Lift. Playback is only via SoundCloud&apos;s site or the
+              official embed widget — we never store stream URLs.
+            </p>
+            {scConfigured === null && (
+              <p className="text-vanta-smoke text-xs">Checking SoundCloud connection…</p>
+            )}
+            {scConfigured === false && (
+              <p className="text-vanta-smoke text-xs">
+                SoundCloud import is not connected yet.
+                {scMissing.length > 0 && (
+                  <span className="block font-mono text-[10px] mt-1 text-vanta-ash">
+                    Missing: {scMissing.join(", ")}
+                  </span>
+                )}
+              </p>
+            )}
+            {scConfigured === true && (
+              <>
+                <form onSubmit={handleSoundCloudSearch} className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                      Search tracks
+                    </span>
+                    <div className="flex gap-2 flex-wrap">
+                      <input
+                        value={scQuery}
+                        onChange={(e) => setScQuery(e.target.value)}
+                        disabled={disableActions || scSearchPending}
+                        placeholder="Artist or title"
+                        className="flex-1 min-w-[140px] px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                      />
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        disabled={disableActions || scSearchPending}
+                      >
+                        Search
+                      </Button>
+                    </div>
+                  </label>
+                </form>
+                {scResults.length > 0 && (
+                  <div className="flex flex-col gap-1 max-h-48 overflow-y-auto">
+                    {scResults.map((r) => (
+                      <button
+                        key={r.providerTrackId}
+                        type="button"
+                        disabled={disableActions}
+                        onClick={() => setScPicked(r)}
+                        className={`text-left text-xs px-2 py-1 rounded-sm border ${
+                          scPicked?.providerTrackId === r.providerTrackId
+                            ? "border-signal-red text-vanta-white bg-vanta-charcoal"
+                            : "border-vanta-steel text-vanta-smoke hover:border-vanta-ash"
+                        }`}
+                      >
+                        <span className="text-vanta-white">{r.title}</span>
+                        {r.artist && <span> · {r.artist}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                      BPM (optional until you sync Metronome / Just Lift)
+                    </span>
+                    <input
+                      type="number"
+                      value={scImportBpm}
+                      onChange={(e) => setScImportBpm(e.target.value)}
+                      disabled={disableActions}
+                      min={20}
+                      max={240}
+                      className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                    />
+                  </label>
+                  <fieldset className="flex flex-col gap-1 border-0 p-0 m-0">
+                    <legend className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-1">
+                      Saved playback hint
+                    </legend>
+                    <label className="flex items-center gap-2 text-xs text-vanta-smoke">
+                      <input
+                        type="radio"
+                        name="sc-playback"
+                        checked={scPlaybackPref === "embed"}
+                        onChange={() => setScPlaybackPref("embed")}
+                        disabled={disableActions}
+                      />
+                      Embed widget (official player URL stored)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-vanta-smoke">
+                      <input
+                        type="radio"
+                        name="sc-playback"
+                        checked={scPlaybackPref === "external"}
+                        onChange={() => setScPlaybackPref("external")}
+                        disabled={disableActions}
+                      />
+                      External link only
+                    </label>
+                  </fieldset>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    disabled={disableActions || !scPicked}
+                    onClick={() => void handleSoundCloudImportFromPicked()}
+                  >
+                    Import selected to Music Bank
+                  </Button>
+                </div>
+                <form onSubmit={handleSoundCloudImportFromUrl} className="flex flex-col gap-2 pt-1">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                      Or paste track URL
+                    </span>
+                    <input
+                      value={scManualUrl}
+                      onChange={(e) => setScManualUrl(e.target.value)}
+                      disabled={disableActions}
+                      placeholder="https://soundcloud.com/..."
+                      className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                    />
+                  </label>
+                  <Button
+                    type="submit"
+                    variant="ghost"
+                    fullWidth
+                    disabled={disableActions || !scManualUrl.trim()}
+                  >
+                    Import from URL
+                  </Button>
+                </form>
+              </>
+            )}
+          </div>
 
           <form onSubmit={handleUploadMp3} className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
             <p className="text-vanta-white text-sm font-medium">Upload MP3</p>
@@ -449,6 +722,40 @@ export function MusicBankPanel({
                   Use BPM for Just Lift challenge
                 </Button>
               )}
+              {selectedTrack.provider === "soundcloud" && selectedTrack.externalUrl && (
+                <div className="flex flex-col gap-2">
+                  <a
+                    href={selectedTrack.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-signal-red underline text-center"
+                  >
+                    Open on SoundCloud
+                  </a>
+                  {selectedTrack.embedUrl && (
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowScEmbedPreview}
+                        onChange={(e) => setAllowScEmbedPreview(e.target.checked)}
+                        disabled={disableActions}
+                        className="mt-0.5"
+                      />
+                      <span className="text-vanta-smoke text-xs leading-snug">
+                        Show official embed preview (SoundCloud widget)
+                      </span>
+                    </label>
+                  )}
+                  {allowScEmbedPreview && selectedTrack.embedUrl && (
+                    <iframe
+                      title="SoundCloud preview"
+                      className="w-full h-[120px] rounded-sm border border-vanta-steel bg-black"
+                      src={selectedTrack.embedUrl}
+                      sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+                    />
+                  )}
+                </div>
+              )}
               {selectedTrack.provider === "uploaded_mp3" && !FLAGS.demoMode && (
                 <div className="flex flex-col gap-2">
                   <Button
@@ -501,6 +808,9 @@ function TrackRow({
         )}
         {track.bpm != null && (
           <span className="font-mono text-xs text-vanta-ash"> · {track.bpm} BPM</span>
+        )}
+        {track.provider === "soundcloud" && (
+          <span className="ml-2 text-[10px] uppercase text-vanta-smoke">soundcloud</span>
         )}
         {track.provider === "uploaded_mp3" && (
           <span className="ml-2 text-[10px] uppercase text-vanta-smoke">mp3</span>

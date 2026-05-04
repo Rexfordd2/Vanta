@@ -123,6 +123,20 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 ---
 
+### 1.5b SoundCloud (Music Bank — Phase 6F)
+
+| Variable | Tier | Runtime | Code locations | Missing impact |
+|----------|------|---------|---------------|----------------|
+| `SOUNDCLOUD_CLIENT_ID` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` · `src/lib/soundcloud/soundcloud-client.ts` | Music Bank shows **“SoundCloud import is not connected yet.”**; search/URL import actions return not-configured; **build is not blocked** |
+| `SOUNDCLOUD_CLIENT_SECRET` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` · `src/lib/soundcloud/soundcloud-client.ts` | Same as above — **never** use `NEXT_PUBLIC_*`; never log |
+| `SOUNDCLOUD_REDIRECT_URI` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Optional for MVP **client credentials** search/import; required when implementing SoundCloud **authorization code** OAuth (e.g. `https://vanta-beta.vercel.app/api/soundcloud/callback`) |
+| `SOUNDCLOUD_API_BASE_URL` | DEFAULT | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://api.soundcloud.com` |
+| `SOUNDCLOUD_AUTH_BASE_URL` | DEFAULT | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://secure.soundcloud.com` (OAuth token) |
+
+**Product note:** Imports store **metadata + permalink + optional official embed URL** only; **`preview_url` / stream URLs are not persisted** for SoundCloud. Manual BPM drives Metronome / Just Lift. **Do not** label SoundCloud catalog as copyright-free. **Stripe** remains unrelated.
+
+---
+
 ### 1.6 Internal readiness API
 
 | Variable | Tier | Runtime | Code locations | Missing impact |

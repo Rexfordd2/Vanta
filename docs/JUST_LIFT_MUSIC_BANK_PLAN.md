@@ -10,8 +10,8 @@ Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (
 | 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
 | 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — `supabase/migrations/20260503120000_music_tracks.sql`; **staging-verified Phase 6C.2** (`docs/STAGING_SMOKE_RESULTS.md`); legacy `music_bank_tracks` retained (no drop) |
 | 6D | Uploaded MP3 private storage | **STAGING DB + smoke + deploy UI verified (Phase 6D.3–6D.4)** — bucket + `music-upload:smoke` **PASS**; **`vercel deploy --prod`** refreshed **`vanta-beta`**; live **`/app/metronome`** shows **Upload MP3** (file input, rights checkbox, metadata, signed preview copy); browser MCP: **“Choose an MP3 file.”** guard + **BPM sync** via preset **PASS**; file attach / rights gate / preview / delete **manual or Playwright** (file input not text-fillable in MCP). **no** BPM detection / waveform / public sharing / SoundCloud |
-| 6E | External audio APIs (SoundCloud, AI vendor, Stripe) | CONFIRMED **deferred** — no new integrations in Phase 6C |
-| 6F | SoundCloud metadata/embed | DEFERRED |
+| 6E | External audio APIs (SoundCloud, AI vendor, Stripe) | **Stripe deferred**; SoundCloud metadata/embed MVP is **Phase 6F** |
+| 6F | SoundCloud metadata/embed Music Bank | **CODE READY** — `src/lib/soundcloud/*`, server actions (`searchSoundCloudTracksAction`, `importSoundCloudTrackAction`), Music Bank UI; **staging-ready when** `SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET` set server-side (no secrets in client); **no direct stream** / no `preview_url`; **manual BPM**; embed/external-first; rights **restricted** default; **not copyright-free** |
 | 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |
 
 ---
@@ -42,13 +42,14 @@ Just Lift is the optional game mode inside Vanta (`FLAGS.gameMode`, default `fal
 
 ### What does not exist yet
 - Song Sync Mode (beat grid locked to real track audio playback).
-- **SoundCloud** integration (API credentials, embed, resolve).
+- **SoundCloud** metadata import (search/URL resolve, save to `music_tracks`, **embed or external** playback hints, **manual BPM**, no stream URLs in DB) — Phase **6F** (`src/lib/soundcloud/*`, Music Bank panel).
+- ~~**SoundCloud** integration (API credentials, embed, resolve)~~ **Phase 6F foundation shipped in repo** — configure env on staging for live API.
 - ~~**Uploaded MP3** storage flow~~ **Done (Phase 6D):** private `music-tracks` bucket, owner-scoped paths `{athlete_id}/{track_id}/{file}.mp3`, RLS owner-only for Storage; DB uses existing `music_tracks` with `provider=uploaded_mp3`, `playback_type=upload`, `rights_status=user_provided`, `visibility=private`.
 - AI-generated or vendor copyright-free catalog automation.
 
 ### What exists (Music Bank manual MVP)
 - Supabase table `public.music_tracks` with provider/playback/visibility/rights enums enforced via `CHECK` constraints; row-level security (no `anon` policies): private rows creator-only, `team` visibility uses existing `team_athletes` / `team_coaches` membership patterns, `app`/`is_app_preset` readable by authenticated users; app presets inserted only via migration/service role (users cannot mutate preset rows).
-- App code: `src/lib/music/music-track-types.ts`, `music-track-validation.ts`, `uploaded-track-validation.ts`, repositories `music-tracks.ts` + `music-track-uploads.ts`, `src/lib/supabase/storage.ts` (music bucket helpers), server actions in `src/app/app/actions.ts` (`uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`), **Music Bank** panel on `/app/metronome` and **Just Lift** (`/app/trials`) for manual tracks, **uploaded MP3**, and app presets; BPM can drive Metronome and challenge `targetBpm` when set (`musicTrack` + `targetBpmEffective` in `raw_output` where applicable).
+- App code: `src/lib/music/music-track-types.ts`, `music-track-validation.ts`, `uploaded-track-validation.ts`, repositories `music-tracks.ts` + `music-track-uploads.ts`, `src/lib/supabase/storage.ts` (music bucket helpers), **SoundCloud** helpers `src/lib/soundcloud/*`, server actions in `src/app/app/actions.ts` (`uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, **`searchSoundCloudTracksAction`**, **`importSoundCloudTrackAction`**, **`getSoundCloudMusicBankStatusAction`**), **Music Bank** panel on `/app/metronome` and **Just Lift** (`/app/trials`) for manual tracks, **SoundCloud imports**, **uploaded MP3**, and app presets; BPM can drive Metronome and challenge `targetBpm` when set (`musicTrack` + `targetBpmEffective` in `raw_output` where applicable).
 
 ---
 
@@ -225,12 +226,20 @@ Phased maturity model for aligning movement timing to a beat grid.
 - License metadata verified and stored before any track surfaces in UI.
 - Track list surfaced in Metronome/Song Sync Mode selectors.
 
-### Phase 6F: SoundCloud Metadata and Embed Integration
-- Requires metronome engine (Phase 6B) and schema (Phase 6C) to be stable.
-- Fetch track metadata (BPM, title, artwork) via SoundCloud API.
-- Embed widget for playback; do not rip audio stream.
-- Store `soundcloud_track_id` in `music_bank`; mark `source = soundcloud`.
-- Add `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_REDIRECT_URI` to environment (see Section 8).
+### SoundCloud tracks (Phase 6F)
+- **MVP scope:** server-side metadata search/import (OAuth **client credentials**); save permalink, title, artist, artwork, **embed widget URL** (optional) and **external URL**; `provider=soundcloud`, `playback_type` **embed** or **external**, `rights_status=restricted`, `visibility=private` by default; **manual BPM** for Metronome/Just Lift; official **iframe/widget** only when the user enables embed preview — **no** Vanta-hosted streaming, **no** `preview_url`, **no** stream ripping.
+- **Explicitly out of scope:** direct progressive/stream downloads into Vanta, scraping, claims that SoundCloud catalog is copyright-free, public sharing of imported rows, AI training/generation, storing OAuth user tokens in the browser or DB unless a future user-connected OAuth is intentionally built; **no** `stream` playback type for SoundCloud in this MVP.
+- **Data mapping:** `provider_track_id` = SoundCloud track id; `title`, `artist`, `artwork_url`, `external_url` = permalink; `embed_url` = `w.soundcloud.com/player` URL when mode is embed; `bpm` user-supplied optional; `raw_metadata.soundcloud` holds non-secret identifiers only.
+- **Environment (server-only):** `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, optional `SOUNDCLOUD_REDIRECT_URI` (for future auth-code flows), optional `SOUNDCLOUD_API_BASE_URL`, optional `SOUNDCLOUD_AUTH_BASE_URL` (defaults `https://api.soundcloud.com`, `https://secure.soundcloud.com`).
+- **Security:** all API calls from server actions / `soundcloud-client.ts`; client secret never sent to browser; tokens cached in memory only, not logged; on missing env, UI shows **“SoundCloud import is not connected yet.”**
+- **Copyright / policy:** SoundCloud’s public statements on AI do **not** make tracks safe to reuse arbitrarily; athletes must use links/embeds under SoundCloud’s terms; Vanta does **not** label imports as royalty-free.
+
+### Historical note (pre–Phase 6F)
+- Earlier plan text treated SoundCloud as fully deferred; **6F foundation** is now implemented in application code pending owner-supplied API credentials on staging/production.
+
+### Phase 6F: SoundCloud Metadata and Embed Integration (revised — shipped in code)
+- Delivered in `src/lib/soundcloud/*`, `src/app/app/actions.ts`, `src/components/athlete/music-bank-panel.tsx` (see **SoundCloud tracks (Phase 6F)** above for scope, security, and env).
+- Staging: set `SOUNDCLOUD_CLIENT_ID` and `SOUNDCLOUD_CLIENT_SECRET` in Vercel (server-only); optional `SOUNDCLOUD_REDIRECT_URI` for future user OAuth (e.g. `https://vanta-beta.vercel.app/api/soundcloud/callback` — route not required for MVP client-credentials search/import).
 
 ### Phase 6G: BPM Detection
 - Automated BPM detection from uploaded MP3.
@@ -240,17 +249,17 @@ Phased maturity model for aligning movement timing to a beat grid.
 
 ---
 
-## 8. Required Future Environment Variables
+## 8. SoundCloud environment variables (Phase 6F)
 
-These variables are placeholders only. Do not add credentials until Phase 6F is ready.
+| Variable | Tier | Runtime | Code locations | Notes |
+|---|---|---|---|---|
+| `SOUNDCLOUD_CLIENT_ID` | **OPTIONAL-CB** | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Required on host for live search/resolve; when missing, Music Bank shows not-connected copy |
+| `SOUNDCLOUD_CLIENT_SECRET` | **OPTIONAL-CB** | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Never `NEXT_PUBLIC_*`; never log |
+| `SOUNDCLOUD_REDIRECT_URI` | **OPTIONAL-CB** | Server-only (future OAuth) | `src/lib/soundcloud/soundcloud-config.ts` | Optional for MVP client-credentials flow; set when implementing authorization-code callback |
+| `SOUNDCLOUD_API_BASE_URL` | **OPTIONAL** | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://api.soundcloud.com` |
+| `SOUNDCLOUD_AUTH_BASE_URL` | **OPTIONAL** | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://secure.soundcloud.com` (token endpoint) |
 
-| Variable | Phase | Purpose |
-|---|---|---|
-| `SOUNDCLOUD_CLIENT_ID` | 6F | SoundCloud API application client identifier |
-| `SOUNDCLOUD_CLIENT_SECRET` | 6F | SoundCloud API secret; server-side only |
-| `SOUNDCLOUD_REDIRECT_URI` | 6F | OAuth redirect URI for SoundCloud auth flow |
-
-**Do not add these to `.env.local`, `.env.example`, or any deployed environment before Phase 6F.**
+**Do not** commit secrets or add client secrets to client bundles. **`npm run build`** succeeds with these unset.
 
 ---
 
@@ -279,7 +288,7 @@ These constraints carry forward from MVP5 into all Music Bank phases.
 - Do not add a public or global leaderboard.
 - Do not expose private video URLs through music or metronome surfaces.
 - Do not weaken auth middleware, RLS policies, or row-level access rules.
-- Do not integrate SoundCloud until the metronome engine (Phase 6B) is complete and stable.
-- Do not add SoundCloud credentials to any environment before Phase 6F is planned.
+- Do not integrate **unsafe** SoundCloud streaming (custom progressive player using API stream URLs) until permissions and track streamability are explicitly verified; **embed/external MVP is the supported path.**
+- SoundCloud credentials are **owner-supplied** per environment; **do not commit** them.
 - Do not scrape or rip copyrighted music.
 - Do not label any track as copyright-free or royalty-free without a verified `license_metadata` record.

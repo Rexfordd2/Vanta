@@ -10,6 +10,7 @@ import type { SupabaseTypedClient } from "@/lib/supabase/types";
 
 const sampleNormalized: NormalizedMusicTrack = {
   provider: "manual",
+  providerTrackId: null,
   title: "Test",
   artist: null,
   bpm: 90,

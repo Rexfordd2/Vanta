@@ -1106,7 +1106,7 @@ Result:
 
 ### Deferred (unchanged)
 
-- **SoundCloud:** deferred (Phase 6F)
+- **SoundCloud:** **code-ready** — live search/import needs **`SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`** on the host (see `docs/deployment/ENVIRONMENT.md` §1.5b); without them Music Bank shows not-connected copy.
 - **Stripe / billing checkout:** intentionally disabled / staged on staging
 
 ### Phase 6D — Uploaded MP3 (post-6C.2; **DB + automated smoke verified**)
@@ -1150,8 +1150,20 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 
 ### Deferred (unchanged)
 
-- **SoundCloud:** deferred
-- **Stripe / billing checkout:** deferred / staged warnings as documented elsewhere
+- **SoundCloud:** **code-ready** (metadata/embed-first Music Bank); **staging API live** pending owner-supplied **`SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`** on Vercel (see `docs/deployment/ENVIRONMENT.md` §1.5b). **Automated staging browser smoke for SoundCloud not run in this session** (no credentials loaded); when env is absent: expect “not connected” copy and rest of Music Bank unchanged. **Stripe / billing:** deferred.
+
+### Remaining limitations (unchanged)
+
+- No BPM auto-detection, no waveform, **SoundCloud live API** requires env, no AI music, no public sharing; **Stripe** / billing checkout **deferred**.
+
+---
+
+## 2026-05-04 Phase 6F — SoundCloud Music Bank foundation (code + docs)
+
+- **Implementation:** `src/lib/soundcloud/soundcloud-types.ts`, `soundcloud-config.ts`, `soundcloud-client.ts`; server actions `getSoundCloudMusicBankStatusAction`, `searchSoundCloudTracksAction`, `importSoundCloudTrackAction` in `src/app/app/actions.ts`; Music Bank UI in `src/components/athlete/music-bank-panel.tsx`; tests `src/tests/soundcloud-config.test.ts`, `soundcloud-client.test.ts`; `music_tracks` extended with `provider_track_id` on create path via `NormalizedMusicTrack`.
+- **Safety:** `rights_status=restricted`, `visibility=private`, no `preview_url` for SoundCloud imports, embed uses official `w.soundcloud.com` iframe only when the athlete opts in.
+- **Staging smoke:** **NOT RUN** here — SoundCloud credentials are **owner-supplied** and were **not** available in this workspace for live `vanta-beta` verification. **Expected without env:** athlete login → Music Bank → SoundCloud shows **“SoundCloud import is not connected yet.”** **With env:** search → import with manual BPM → Metronome BPM sync → confirm row has **no** `preview_url` in DB.
+- **Repo gates at commit time:** `npm test` **PASS**; `npm run type-check` **PASS**; `npm run build` **PASS**.
 
 ---
 
@@ -1174,4 +1186,4 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 
 ### Remaining limitations (unchanged)
 
-- No BPM auto-detection, no waveform, **SoundCloud** deferred, no AI music, no public sharing; **Stripe** / billing checkout **deferred**.
+- No BPM auto-detection, no waveform, **SoundCloud live API** requires env (see Phase 6F section above), no AI music, no public sharing; **Stripe** / billing checkout **deferred**.

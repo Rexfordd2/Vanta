@@ -115,11 +115,20 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
     : "none";
   if (provider === "uploaded_mp3") {
     playbackType = "upload";
+  } else if (provider === "soundcloud") {
+    if (playbackType !== "embed" && playbackType !== "external") {
+      playbackType = "embed";
+    }
   }
 
   let rightsStatus: RightsStatus;
   if (provider === "uploaded_mp3") {
     rightsStatus = "user_provided";
+  } else if (provider === "soundcloud") {
+    rightsStatus =
+      isRightsStatus(input.rightsStatus) && input.rightsStatus !== "unknown"
+        ? input.rightsStatus
+        : "restricted";
   } else if (isRightsStatus(input.rightsStatus)) {
     rightsStatus = input.rightsStatus;
   } else if (provider === "manual") {
@@ -129,7 +138,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   }
 
   const needsRightsDetail =
-    provider !== "manual" && provider !== "app_preset" && provider !== "uploaded_mp3";
+    provider !== "manual" && provider !== "app_preset" && provider !== "uploaded_mp3" && provider !== "soundcloud";
   if (needsRightsDetail && rightsStatus === "unknown") {
     throw new Error("Rights status is required for this provider.");
   }
@@ -167,7 +176,10 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   }
 
   const artworkUrl = normalizeOptionalUrl(input.artworkUrl ?? null);
-  const previewUrl = normalizeOptionalUrl(input.previewUrl ?? null);
+  let previewUrl = normalizeOptionalUrl(input.previewUrl ?? null);
+  if (provider === "soundcloud") {
+    previewUrl = null;
+  }
   const embedUrl = normalizeOptionalUrl(input.embedUrl ?? null);
   const externalUrl = normalizeOptionalUrl(input.externalUrl ?? null);
   const licenseUrl = normalizeOptionalUrl(input.licenseUrl ?? null);
@@ -190,6 +202,15 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   const movementTags = normalizeTagList(input.movementTags);
   const moodTags = normalizeTagList(input.moodTags);
 
+  let providerTrackId: string | null = null;
+  if (input.providerTrackId != null && String(input.providerTrackId).trim() !== "") {
+    const p = String(input.providerTrackId).trim().slice(0, 256);
+    if (!/^[\w:.-]+$/.test(p)) {
+      throw new Error("Invalid provider track id.");
+    }
+    providerTrackId = p;
+  }
+
   const rawMetadata =
     input.rawMetadata && typeof input.rawMetadata === "object" && !Array.isArray(input.rawMetadata)
       ? { ...input.rawMetadata }
@@ -199,6 +220,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
 
   return {
     provider,
+    providerTrackId,
     title,
     artist,
     bpm,

@@ -22,7 +22,7 @@ export function normalizedToMusicTrackInsert(
   return {
     created_by: userId,
     provider: n.provider,
-    provider_track_id: null,
+    provider_track_id: n.providerTrackId,
     title: n.title,
     artist: n.artist,
     bpm: n.bpm,

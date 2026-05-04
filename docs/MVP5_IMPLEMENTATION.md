@@ -36,9 +36,10 @@
   - Types / validation: `src/lib/music/music-track-types.ts`, `src/lib/music/music-track-validation.ts`, `src/lib/music/uploaded-track-validation.ts`
   - Repository: `src/lib/supabase/repositories/music-tracks.ts`, `src/lib/supabase/repositories/music-track-uploads.ts`
   - Storage helpers: `src/lib/supabase/storage.ts`, `getMusicTracksBucket()` in `src/lib/supabase/env.ts` (optional env `SUPABASE_MUSIC_TRACKS_BUCKET`)
-  - Server actions: `createManualMusicTrackAction`, `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` (deletes Storage object for `uploaded_mp3` when present) in `src/app/app/actions.ts`
+  - Server actions: `createManualMusicTrackAction`, `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, **`getSoundCloudMusicBankStatusAction`**, **`searchSoundCloudTracksAction`**, **`importSoundCloudTrackAction`**, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` (deletes Storage object for `uploaded_mp3` when present) in `src/app/app/actions.ts`
+  - SoundCloud (metadata/embed-first): `src/lib/soundcloud/soundcloud-config.ts`, `soundcloud-types.ts`, `soundcloud-client.ts` (server-only API + normalization; no stream URLs returned or stored)
   - UI: `src/components/athlete/music-bank-panel.tsx`; wired in `metronome-mode.tsx` and `demo-screens.tsx` (Just Lift)
-  - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/uploaded-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`
+  - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/uploaded-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`, **`src/tests/soundcloud-config.test.ts`**, **`src/tests/soundcloud-client.test.ts`**
   - Smoke: `npm run music-upload:smoke` → `scripts/music-upload-smoke.mjs`
 - Athlete Just Lift UI integration:
   - `src/components/athlete/demo-screens.tsx`
@@ -77,7 +78,7 @@
 - Public video sharing.
 - Paid challenges.
 - Any Stripe/billing coupling.
-- **SoundCloud** track resolution, OAuth, embed playback.
+- **SoundCloud** — **Phase 6F foundation:** metadata search/import via server actions, `provider=soundcloud`, `playback_type` embed or external, **`preview_url` not used**, manual BPM for Metronome/Just Lift; **not** labeled copyright-free; **no** direct in-app streaming MVP; requires **server-only** `SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET` on the host for live API (see `docs/deployment/ENVIRONMENT.md`).
 - ~~**Uploaded MP3** music bank path~~ **Shipped in Phase 6D** (private bucket + signed playback only; no public URLs).
 - Royalty-free / **AI** auto-catalog ingestion.
 

@@ -61,6 +61,8 @@ export const RIGHTS_STATUSES: readonly RightsStatus[] = [
 /** Raw user/API input before validation (manual MVP). */
 export type MusicTrackInput = {
   provider: MusicProvider;
+  /** External catalog id (e.g. SoundCloud track id / URN fragment). */
+  providerTrackId?: string | null;
   title: string;
   artist?: string | null;
   bpm?: number | null;
@@ -84,6 +86,7 @@ export type MusicTrackInput = {
 /** Safe, normalized shape for persistence layer / DTOs. */
 export type NormalizedMusicTrack = {
   provider: MusicProvider;
+  providerTrackId: string | null;
   title: string;
   artist: string | null;
   bpm: number | null;

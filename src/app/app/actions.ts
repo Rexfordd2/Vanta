@@ -71,10 +71,20 @@ import {
   removeUploadedMp3ObjectIfPresent,
   uploadMp3MusicTrackForAthlete,
 } from "@/lib/supabase/repositories/music-track-uploads";
-import { normalizeManualMusicTrackForm } from "@/lib/music/music-track-validation";
+import { normalizeManualMusicTrackForm, BPM_MAX, BPM_MIN } from "@/lib/music/music-track-validation";
 import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
+import { getSoundCloudReadiness, type SoundCloudReadiness } from "@/lib/soundcloud/soundcloud-config";
+import {
+  importSoundCloudTrack,
+  resolveSoundCloudPermalink,
+  searchSoundCloudTracks,
+} from "@/lib/soundcloud/soundcloud-client";
+import type {
+  SoundCloudPlaybackMode,
+  SoundCloudTrackSearchResult,
+} from "@/lib/soundcloud/soundcloud-types";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
@@ -1665,10 +1675,14 @@ export interface MusicTrackDto {
   id: string;
   createdBy: string | null;
   provider: MusicTrackRecord["provider"];
+  providerTrackId: string | null;
   title: string;
   artist: string | null;
   bpm: number | null;
   durationMs: number | null;
+  artworkUrl: string | null;
+  embedUrl: string | null;
+  externalUrl: string | null;
   playbackType: MusicTrackRecord["playback_type"];
   rightsStatus: MusicTrackRecord["rights_status"];
   movementTags: string[];
@@ -1682,10 +1696,14 @@ function mapMusicTrackRecord(row: MusicTrackRecord): MusicTrackDto {
     id: row.id,
     createdBy: row.created_by,
     provider: row.provider,
+    providerTrackId: row.provider_track_id,
     title: row.title,
     artist: row.artist,
     bpm: row.bpm,
     durationMs: row.duration_ms,
+    artworkUrl: row.artwork_url,
+    embedUrl: row.embed_url,
+    externalUrl: row.external_url,
     playbackType: row.playback_type,
     rightsStatus: row.rights_status,
     movementTags: row.movement_tags ?? [],
@@ -1841,6 +1859,107 @@ export async function deleteMyMusicTrackAction(
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Unable to delete track.",
+    };
+  }
+}
+
+export async function getSoundCloudMusicBankStatusAction(): Promise<SoundCloudReadiness> {
+  return getSoundCloudReadiness();
+}
+
+export type SearchSoundCloudTracksActionResult =
+  | { ok: true; tracks: SoundCloudTrackSearchResult[] }
+  | { ok: false; error: string; code?: string };
+
+export async function searchSoundCloudTracksAction(
+  query: string
+): Promise<SearchSoundCloudTracksActionResult> {
+  try {
+    await getAuthenticatedUser();
+    const out = await searchSoundCloudTracks(query);
+    if (!out.ok) {
+      return { ok: false, error: out.message, code: out.code };
+    }
+    return { ok: true, tracks: out.tracks };
+  } catch {
+    return { ok: false, error: "Unable to search SoundCloud." };
+  }
+}
+
+export type ImportSoundCloudTrackActionInput =
+  | {
+      source: "search";
+      result: SoundCloudTrackSearchResult;
+      bpm: number | null;
+      playbackMode: SoundCloudPlaybackMode;
+    }
+  | {
+      source: "url";
+      trackUrl: string;
+      bpm: number | null;
+      playbackMode: SoundCloudPlaybackMode;
+    };
+
+function parseOptionalBpmForSoundCloud(bpm: number | null): number | null {
+  if (bpm == null) return null;
+  if (!Number.isFinite(bpm)) {
+    throw new Error("Invalid BPM.");
+  }
+  if (bpm < BPM_MIN || bpm > BPM_MAX) {
+    throw new Error(`BPM must be between ${BPM_MIN} and ${BPM_MAX}.`);
+  }
+  return Math.round(bpm * 10) / 10;
+}
+
+export async function importSoundCloudTrackAction(
+  input: ImportSoundCloudTrackActionInput
+): Promise<
+  { ok: true; track: MusicTrackDto } | { ok: false; error: string; code?: string }
+> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const bpm = parseOptionalBpmForSoundCloud(input.bpm);
+
+    let resolved: SoundCloudTrackSearchResult;
+    if (input.source === "url") {
+      const r = await resolveSoundCloudPermalink(input.trackUrl);
+      if (!r.ok) {
+        return { ok: false, error: r.message, code: r.code };
+      }
+      resolved = r.tracks[0]!;
+    } else {
+      resolved = input.result;
+    }
+
+    const normalized = importSoundCloudTrack({
+      providerTrackId: resolved.providerTrackId,
+      title: resolved.title,
+      artist: resolved.artist,
+      permalinkUrl: resolved.permalinkUrl,
+      artworkUrl: resolved.artworkUrl,
+      durationMs: resolved.durationMs,
+      bpm,
+      playbackMode: input.playbackMode,
+    });
+
+    if (normalized.provider !== "soundcloud") {
+      return { ok: false, error: "Invalid import payload." };
+    }
+    if (normalized.previewUrl != null) {
+      return { ok: false, error: "Invalid track payload." };
+    }
+
+    const row = await createMusicTrack(supabase, user.id, normalized);
+
+    if (row.preview_url) {
+      return { ok: false, error: "Import blocked: unexpected preview URL." };
+    }
+
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to import SoundCloud track.",
     };
   }
 }
