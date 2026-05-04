@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED (DB + tests) + Spotify UI connected on staging + search `api_error` ops follow-up** | Manual + presets + **uploaded MP3** (private bucket, signed preview). **Prod deploy (2026-05-04):** **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** → **`vanta-beta`**, **`appVersion` `22101da`** (search hardening + **`vanta.spotify`** logs + **`/api/internal/spotify-probe`**). **Browser:** Spotify panel **connected**; **`workout` / `lofi`** searches still return **`Spotify search is temporarily unavailable.`** — triage with **`spotify-probe`** (Bearer) + **Vercel** **`vanta.spotify`** logs (**token** vs **search**). **SoundCloud** still **not connected**. **`spotify:smoke:ci`:** local **`SPOTIFY_*`** **missing**. **Stripe** deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED (DB + tests) + Spotify staging `search` 400 root-caused (bad `market`) + fix in repo, deploy pending** | Manual + presets + **uploaded MP3** (private bucket, signed preview). **Deploy `22101da`:** UI **connected**; **`vanta.spotify`** logs showed **`search_http_error` 400** — **not** OAuth failure. **Fix:** validate/normalize **`SPOTIFY_MARKET`** (`UK`→`GB`, reject **`from_token`** for client-credentials, ISO allowlist). **SoundCloud** still **not connected**. **`spotify:smoke:ci`:** local **`SPOTIFY_*`** **missing**. **Stripe** deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -594,7 +594,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - **Limitations:** no BPM detection, no waveform, catalog live APIs require owner **`SPOTIFY_*`** (priority) or **`SOUNDCLOUD_*`**, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
-- Spotify: **Vercel `SPOTIFY_*` configured**; **`20260505120000`** applied; **`vanta-beta` redeployed** — Spotify panel **live**; **E2E import smoke** blocked until **successful `/v1/search`** on staging (see **`docs/STAGING_SMOKE_RESULTS.md`** drift fix section; check function logs **without secrets**)
+- Spotify: **Vercel `SPOTIFY_*` configured**; **`20260505120000`** applied; **`search` HTTP 400** on staging traced to **`SPOTIFY_MARKET`** — **code fix merged**; **redeploy `vanta-beta`** + **`spotify-probe`** (Bearer) + browser import smoke (**`docs/STAGING_SMOKE_RESULTS.md`**, **`docs/deployment/ENVIRONMENT.md`** §1.5c)
 - SoundCloud: **code retained**; staging **`SOUNDCLOUD_*`** deferred vs Spotify
 - Uploaded MP3: **Phase 6D staging DB + automated smoke complete** — browser upload on **`vanta-beta`** pending deploy alignment with repo
 - Music Bank **`music_tracks`**: staging-shipped; **Spotify** UI first + **SoundCloud** optional when configured

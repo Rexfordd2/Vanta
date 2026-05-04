@@ -148,7 +148,7 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 | `SPOTIFY_REDIRECT_URI` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` | Reserved for future **authorization code** OAuth (e.g. `https://vanta-beta.vercel.app/api/spotify/callback` — route not implemented in Client Credentials MVP) |
 | `SPOTIFY_API_BASE_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://api.spotify.com` |
 | `SPOTIFY_TOKEN_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://accounts.spotify.com/api/token` |
-| `SPOTIFY_MARKET` | OPTIONAL | Server-only | `src/lib/spotify/spotify-config.ts` | When set to a **two-letter** ISO market (e.g. `US`), appended to search queries |
+| `SPOTIFY_MARKET` | OPTIONAL | Server-only | `src/lib/spotify/spotify-config.ts` | When set, must be a **valid ISO 3166-1 alpha-2** territory code (e.g. `US`, `GB`). Invalid values (including **`UK`** — use **`GB`**) or **`from_token`** (requires a **user** access token for market inference; **not** valid with **client-credentials** alone) are **ignored** so search omits `market` instead of sending a parameter that yields **HTTP 400**. |
 
 **Product note:** Imports store **metadata + open.spotify.com external URL + optional official embed URL** only; **`preview_url` / Spotify streaming URLs are not persisted**. Manual BPM drives Metronome / Just Lift. **Do not** claim Spotify catalog as copyright-free. **Do not** stream Spotify inside Vanta or sync rep timing to Spotify audio in MVP. **Stripe** remains unrelated.
 

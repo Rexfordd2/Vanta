@@ -44,6 +44,30 @@ describe("spotify-config", () => {
     expect(cfg?.market).toBe("US");
   });
 
+  it("maps UK to GB for SPOTIFY_MARKET", () => {
+    vi.stubEnv("SPOTIFY_CLIENT_ID", "x");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET", "y");
+    vi.stubEnv("SPOTIFY_MARKET", "uk");
+    const cfg = getSpotifyServerConfigOrNull();
+    expect(cfg?.market).toBe("GB");
+  });
+
+  it("treats from_token as invalid for client-credentials search (omit market)", () => {
+    vi.stubEnv("SPOTIFY_CLIENT_ID", "x");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET", "y");
+    vi.stubEnv("SPOTIFY_MARKET", "from_token");
+    const cfg = getSpotifyServerConfigOrNull();
+    expect(cfg?.market).toBeNull();
+  });
+
+  it("ignores non-ISO two-letter SPOTIFY_MARKET", () => {
+    vi.stubEnv("SPOTIFY_CLIENT_ID", "x");
+    vi.stubEnv("SPOTIFY_CLIENT_SECRET", "y");
+    vi.stubEnv("SPOTIFY_MARKET", "en");
+    const cfg = getSpotifyServerConfigOrNull();
+    expect(cfg?.market).toBeNull();
+  });
+
   it("ignores invalid SPOTIFY_MARKET", () => {
     vi.stubEnv("SPOTIFY_CLIENT_ID", "x");
     vi.stubEnv("SPOTIFY_CLIENT_SECRET", "y");

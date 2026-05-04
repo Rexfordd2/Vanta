@@ -63,7 +63,7 @@
 
 ## Operational Notes
 
-- **2026-05-04 Spotify staging:** Linked DB **`20260505120000`**. **`vanta-beta`** redeployed **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** — **`appVersion` `22101da`** ( **`vanta.spotify`** logs, **`/api/internal/spotify-probe`**, locale **track URL** normalization). **Browser:** Spotify **connected**; search still **`api_error`** for sampled queries — **ops**: probe + **`vanta.spotify`** stages (not code drift vs **`22101da`**). **`npm run spotify:smoke:ci`** still **local-env blocked** without **`SPOTIFY_*`**. See **`docs/STAGING_SMOKE_RESULTS.md`**.
+- **2026-05-04 Spotify staging — market fix:** Vercel logs on **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** showed **`search_http_error` / HTTP 400** (invalid **`SPOTIFY_MARKET`** class). **Code:** ISO allowlist + **`UK`→`GB`** + ignore **`from_token`** for client-credentials (`src/lib/spotify/spotify-config.ts`, `iso-3166-alpha2.ts`); safer **`vanta.spotify`** hints (`spotify-client.ts`). **Deploy** new commit to **`vanta-beta`** then re-run browser search + **`spotify-probe`**. **`npm run spotify:smoke:ci`** still **local-env blocked** without **`SPOTIFY_*`**. See **`docs/STAGING_SMOKE_RESULTS.md`**.
 - `challenge_attempts` migration is now confirmed applied on staging (local/remote migration list in sync).
 - Staging RLS matrix for `challenge_attempts` is now exercised with dedicated smoke checks:
   - athlete own read/insert allowed

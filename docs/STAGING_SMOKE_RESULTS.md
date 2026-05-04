@@ -1,5 +1,37 @@
 ﻿# Staging Smoke Results
 
+## 2026-05-04 — Spotify search HTTP 400 fix (`SPOTIFY_MARKET` validation) — pending prod deploy
+
+- **Date/time (UTC):** `2026-05-04T18:44Z` (verification in workspace after code change)
+- **Environment URL:** `https://vanta-beta.vercel.app`
+- **Pre-fix deploy (symptoms):** **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** / **`appVersion` `22101da4bc9ba77c66a399d6fe930f49405cb481`**
+- **Vercel logs (`vercel logs dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a --no-follow`, filter `vanta.spotify`):**
+  - **Token stage:** not logged as failure (**OAuth succeeded**; failures would emit **`token_http_error`**).
+  - **Search stage:** **`search_http_error`**, **HTTP 400**, **`spotifyErrorType`:** `web_api_400` (JSON `error.status` shape).
+  - **JSON parse / normalization:** not implicated (no **`search_json_parse_error`** / **`probe_search_json_parse_error`** in sampled lines).
+- **Root cause:** invalid or non–ISO-3166-1-alpha-2 **`SPOTIFY_MARKET`** values sent to **`GET /v1/search`** (common examples: **`UK`** instead of **`GB`**, **`from_token`** with client-credentials tokens, or other two-letter mistakes like **`EN`**). Spotify rejects these with **400**.
+- **Fix in repo:** [`src/lib/spotify/spotify-config.ts`](../../src/lib/spotify/spotify-config.ts) — normalize **`UK` → `GB`**, treat **`from_token`** as unset for server search, validate against ISO alpha-2 allowlist [`src/lib/spotify/iso-3166-alpha2.ts`](../../src/lib/spotify/iso-3166-alpha2.ts). [`src/lib/spotify/spotify-client.ts`](../../src/lib/spotify/spotify-client.ts) — safe **`spotifyErrorHint`** (truncated Web API message) + **`spotifyMarket`** on search failures for faster triage (**no** secrets/tokens).
+- **`GET /api/internal/spotify-probe`:** call with **Bearer that matches Vercel `INTERNAL_READINESS_SECRET`** (local `.env.local` values often **differ** → **401**); expect **`tokenStatus: success`** and **`searchStatus: success`** after deploy if market/env is valid.
+- **Operator env check:** ensure **`SPOTIFY_MARKET`** is a valid ISO code (e.g. **`GB`**, **`US`**) or **omit** the variable — do **not** use **`UK`** or **`from_token`** for client-credentials search.
+
+### Automated (workspace, post-change)
+
+| Command | Result |
+|---------|--------|
+| `npm test` | **PASS** (584 tests) |
+| `npm run build` | **PASS** |
+| `npm run type-check` | **PASS** |
+| `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** (5 WARN — readiness optional secret not passed to script) |
+| `npm run music-tracks:rls-smoke` | **PASS** |
+| `npm run music-upload:smoke` | **PASS** |
+| `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local-env blocked**; not scored as app failure when live search works) |
+
+### Browser / row audit
+
+- **Live `/app/metronome` search/import/BPM/delete checklist:** **pending** `vercel deploy --prod` (or equivalent) picking up this commit; then re-run **`cache-bust=spotify-final`** and **`spotify-probe`** with production Bearer.
+
+---
+
 ## 2026-05-04 — Spotify Music Bank `22101da` deploy + staging verification (`vanta-beta`)
 
 - **Date/time (UTC):** `2026-05-04T17:53Z` (deploy completion approximate)

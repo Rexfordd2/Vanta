@@ -25,25 +25,36 @@ function logSpotifyDiag(payload: Record<string, string | number | boolean | null
 }
 
 /**
- * Safe Spotify error label from a failed JSON body (OAuth or Web API shape).
- * Does not log raw payloads.
+ * Safe Spotify error fields from a failed JSON body (OAuth or Web API shape).
+ * Does not log raw payloads. Consumes the response body once.
  */
-async function safeSpotifyErrorTypeFromFailedResponse(
+async function spotifyErrorFieldsFromFailedResponse(
   res: Response
-): Promise<string | undefined> {
+): Promise<{ spotifyErrorType?: string; spotifyErrorHint?: string }> {
   try {
-    const json: unknown = await res.json();
-    if (!isRecord(json)) return undefined;
-    if (typeof json.error === "string") return json.error;
-    if (isRecord(json.error)) {
-      const st = json.error.status;
-      if (typeof st === "number" && Number.isFinite(st)) return `web_api_${st}`;
-      return "web_api_error_object";
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return {};
     }
+    if (!isRecord(json)) return {};
+    let spotifyErrorType: string | undefined;
+    let spotifyErrorHint: string | undefined;
+    if (typeof json.error === "string") {
+      spotifyErrorType = json.error;
+    } else if (isRecord(json.error)) {
+      const st = json.error.status;
+      if (typeof st === "number" && Number.isFinite(st)) spotifyErrorType = `web_api_${st}`;
+      else spotifyErrorType = "web_api_error_object";
+      const msg = json.error.message;
+      if (typeof msg === "string" && msg.length) spotifyErrorHint = msg.slice(0, 120);
+    }
+    return { spotifyErrorType, spotifyErrorHint };
   } catch {
-    return undefined;
+    return {};
   }
-  return undefined;
 }
 
 function toBasicAuthHeader(clientId: string, clientSecret: string): string {
@@ -78,11 +89,12 @@ async function postSpotifyClientCredentials(cfg: SpotifyServerConfig): Promise<T
   });
 
   if (!res.ok) {
-    const spotifyErrorType = await safeSpotifyErrorTypeFromFailedResponse(res);
+    const { spotifyErrorType, spotifyErrorHint } = await spotifyErrorFieldsFromFailedResponse(res);
     logSpotifyDiag({
       stage: "token_http_error",
       httpStatus: res.status,
       spotifyErrorType: spotifyErrorType ?? null,
+      spotifyErrorHint: spotifyErrorHint ?? null,
     });
     return { ok: false, httpStatus: res.status, spotifyErrorType };
   }
@@ -182,11 +194,14 @@ export async function probeSpotifyWebApi(): Promise<SpotifyWebApiProbeResult> {
   });
 
   if (!sres.ok) {
-    const spotifySearchErrorType = await safeSpotifyErrorTypeFromFailedResponse(sres);
+    const { spotifyErrorType: spotifySearchErrorType, spotifyErrorHint } =
+      await spotifyErrorFieldsFromFailedResponse(sres);
     logSpotifyDiag({
       stage: "probe_search_http_error",
       httpStatus: sres.status,
       spotifyErrorType: spotifySearchErrorType ?? null,
+      spotifyErrorHint: spotifyErrorHint ?? null,
+      spotifyMarket: cfg.market ?? null,
     });
     return {
       configured: true,
@@ -393,11 +408,13 @@ async function bearerJson(
     },
   });
   if (!res.ok) {
-    const spotifyErrorType = await safeSpotifyErrorTypeFromFailedResponse(res);
+    const { spotifyErrorType, spotifyErrorHint } = await spotifyErrorFieldsFromFailedResponse(res);
     logSpotifyDiag({
       stage: "search_http_error",
       httpStatus: res.status,
       spotifyErrorType: spotifyErrorType ?? null,
+      spotifyErrorHint: spotifyErrorHint ?? null,
+      spotifyMarket: cfg.market ?? null,
     });
     throw new Error(`Spotify API request failed (${res.status}).`);
   }

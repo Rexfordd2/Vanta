@@ -2,6 +2,8 @@
  * Spotify server configuration (secrets stay on the server; never expose to the client).
  */
 
+import { ISO_3166_1_ALPHA2 } from "./iso-3166-alpha2";
+
 export type SpotifyServerConfig = {
   clientId: string;
   clientSecret: string;
@@ -23,6 +25,21 @@ function trimEnv(key: string): string | undefined {
   if (v == null) return undefined;
   const t = v.trim();
   return t === "" ? undefined : t;
+}
+
+/**
+ * Spotify search `market` must be a valid ISO 3166-1 alpha-2 code. Values like `UK` or
+ * `from_token` (unsupported with client-credentials) produce HTTP 400 from `/v1/search`.
+ */
+function normalizeSpotifyMarket(raw: string | undefined): string | null {
+  if (raw == null) return null;
+  const t = raw.trim();
+  if (t === "") return null;
+  const upper = t.toUpperCase();
+  if (upper === "FROM_TOKEN") return null;
+  const code = upper === "UK" ? "GB" : upper;
+  if (!/^[A-Z]{2}$/.test(code)) return null;
+  return ISO_3166_1_ALPHA2.has(code) ? code : null;
 }
 
 /**
@@ -49,8 +66,6 @@ export function getSpotifyServerConfigOrNull(): SpotifyServerConfig | null {
   const redirectUri = trimEnv("SPOTIFY_REDIRECT_URI") ?? null;
   const apiBaseUrl = trimEnv("SPOTIFY_API_BASE_URL") ?? "https://api.spotify.com";
   const tokenUrl = trimEnv("SPOTIFY_TOKEN_URL") ?? "https://accounts.spotify.com/api/token";
-  const marketRaw = trimEnv("SPOTIFY_MARKET");
-  const market =
-    marketRaw && /^[A-Za-z]{2}$/.test(marketRaw) ? marketRaw.toUpperCase() : null;
+  const market = normalizeSpotifyMarket(trimEnv("SPOTIFY_MARKET"));
   return { clientId, clientSecret, redirectUri, apiBaseUrl, tokenUrl, market };
 }
