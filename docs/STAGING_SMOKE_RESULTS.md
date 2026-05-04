@@ -1,5 +1,48 @@
 ﻿# Staging Smoke Results
 
+## 2026-05-04 — Spotify Music Bank `22101da` deploy + staging verification (`vanta-beta`)
+
+- **Date/time (UTC):** `2026-05-04T17:53Z` (deploy completion approximate)
+- **Environment URL:** `https://vanta-beta.vercel.app`
+- **Branch / HEAD:** `chore/source-control-stabilization` @ **`22101da4bc9ba77c66a399d6fe930f49405cb481`** (**fix: stabilize Spotify Music Bank search**); pushed to `origin`
+- **Deploy:** `vercel deploy --prod --yes` → **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`**; production **`https://vanta-9pg1rumxz-athleteledger.vercel.app`**; alias **`https://vanta-beta.vercel.app`** updated (**`READY`**)
+- **`GET /api/health` / `GET /api/launch/status`:** **`appVersion` `22101da4bc9ba77c66a399d6fe930f49405cb481`** (**no longer** pre-fix `5bf0ff7`); **`billing.status=disabled`**; **`demoMode=false`**; **`configuredAppOrigin`** = `https://vanta-beta.vercel.app`; **`closedBeta.status=ready`** (staged items unchanged — payload gaps still warned by `smoke:staging`)
+
+### Internal Spotify probe (`GET /api/internal/spotify-probe`)
+
+- **No `Authorization` header:** **`401`** with `{"error":"Unauthorized. Provide a valid Bearer token."}` — **PASS** (expected when **`INTERNAL_READINESS_SECRET`** is set on Vercel).
+- **Wrong bearer:** **`401`** — **PASS**.
+- **Correct bearer → 200** with **configured / tokenStatus / searchStatus / HTTP codes / normalizedResultCount** only: **not exercised in this workspace** — **`INTERNAL_READINESS_SECRET`** is not available locally (same limitation as **`/api/internal/readiness`**); operators should call the probe from a trusted shell with the Vercel value **without pasting it into docs or chat**.
+
+### Automated (post-deploy verification)
+
+| Command | Result |
+|---------|--------|
+| `npm test` | **PASS** (581 tests) |
+| `npm run build` | **PASS** |
+| `npm run type-check` | **PASS** |
+| `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** |
+| `npm run music-tracks:rls-smoke` | **PASS** |
+| `npm run music-upload:smoke` | **PASS** |
+| `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local-env blocked**; not scored as deployment failure) |
+
+### Browser (`/app/metronome?cache-bust=spotify-fix-22101da`, Cursor MCP, signed-in athlete)
+
+- **Spotify section:** **connected** (search field, embed/external radios, import control — not “not connected”).
+- **SoundCloud:** **not connected** (`SOUNDCLOUD_*` absent) — **expected deferred**.
+- **Search** **`workout`** and **`lofi`:** both surfaced **`Spotify search is temporarily unavailable.`** (server action **`api_error`**). **Result cards, import, manual BPM 92, Metronome sync, delete, copyright-free copy, absence of preview URLs** — **not completed** (blocked at search).
+- **Ops follow-up:** reproduce one failed search → Vercel logs → filter **`scope":"vanta.spotify"`** JSON lines (**token_http_error**, **search_http_error**, **search_caught**, etc. — **no secrets**); run **`GET /api/internal/spotify-probe`** with valid Bearer to read **tokenStatus** vs **searchStatus**.
+
+### Supabase row audit (Spotify import)
+
+- **Not executed** (blocked at search failure). **Uploaded MP3** privacy / RLS unchanged — covered by **`music-upload:smoke` PASS**.
+
+### Policy reminders (unchanged)
+
+- **No** persisted **`preview_url`** / Spotify stream URLs in DB or **`raw_metadata`**; catalog imports require **manual BPM**; **SoundCloud** deferred; **uploaded MP3** private + signed preview only; **Stripe** deferred.
+
+---
+
 ## 2026-05-04 — Spotify Music Bank live deployment drift fix (`vanta-beta`)
 
 - **Date/time:** `2026-05-04`

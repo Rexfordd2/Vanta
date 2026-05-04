@@ -63,7 +63,7 @@
 
 ## Operational Notes
 
-- **2026-05-04 Spotify staging + code hardening:** Linked DB **`20260505120000`**. Vercel **`SPOTIFY_*`** names present on Production. **`vanta-beta`** was on deploy **`dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N`** / **`appVersion` `5bf0ff7`** with browser search **`api_error`** (no server-side stage logs in that build). **Follow-up commit** adds **`vanta.spotify`** structured logs, **`/api/internal/spotify-probe`**, and **canonical `open.spotify.com` track URLs** (fixes empty search when Spotify returns **`/intl-xx/track/…`**). **Redeploy** required for staging verification; **`npm run spotify:smoke:ci`** still needs **local** `SPOTIFY_*` (**`vercel env pull`** leaves encrypted secrets empty). See **`docs/STAGING_SMOKE_RESULTS.md`**.
+- **2026-05-04 Spotify staging:** Linked DB **`20260505120000`**. **`vanta-beta`** redeployed **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** — **`appVersion` `22101da`** ( **`vanta.spotify`** logs, **`/api/internal/spotify-probe`**, locale **track URL** normalization). **Browser:** Spotify **connected**; search still **`api_error`** for sampled queries — **ops**: probe + **`vanta.spotify`** stages (not code drift vs **`22101da`**). **`npm run spotify:smoke:ci`** still **local-env blocked** without **`SPOTIFY_*`**. See **`docs/STAGING_SMOKE_RESULTS.md`**.
 - `challenge_attempts` migration is now confirmed applied on staging (local/remote migration list in sync).
 - Staging RLS matrix for `challenge_attempts` is now exercised with dedicated smoke checks:
   - athlete own read/insert allowed

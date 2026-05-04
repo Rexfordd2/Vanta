@@ -154,7 +154,7 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 **Smoke helper:** `npm run spotify:smoke` (`scripts/spotify-smoke.mjs`) — same safety rules as SoundCloud smoke; for CI gates use **`npm run spotify:smoke:ci`** (runs with `--require`). If `npm run spotify:smoke -- --require` does not seem to apply `--require` (observed on some Windows/npm setups), use **`spotify:smoke:ci`** or run **`node scripts/spotify-smoke.mjs --require`** directly.
 
-**Ops probe (staging):** **`GET /api/internal/spotify-probe`** — same **`INTERNAL_READINESS_SECRET`** Bearer gate as **`GET /api/internal/readiness`**; returns **configured** / **tokenStatus** / **searchStatus** / HTTP status fields / **normalizedResultCount** only (**no** tokens, secrets, or raw Spotify payloads).
+**Ops probe (staging):** **`GET /api/internal/spotify-probe`** — same **`INTERNAL_READINESS_SECRET`** Bearer gate as **`GET /api/internal/readiness`**; returns **configured** / **tokenStatus** / **searchStatus** / HTTP status fields / **normalizedResultCount** only (**no** tokens, secrets, or raw Spotify payloads). **Triage:** when Music Bank shows Spotify **connected** but UI search returns **temporarily unavailable**, use this probe (or **`vanta.spotify`** function logs) to see whether **client-credentials token** or **`/v1/search`** failed — before rotating **`SPOTIFY_*`** on a guess.
 
 **Local secrets note:** `vercel env pull` can materialize **encrypted** project variables as empty quoted strings (`KEY=""`) for Spotify credentials; **`spotify-smoke` then behaves as “env missing.”** Use a secure local `.env.local` / CI secret store with real values when exercising the smoke, without printing them.
 
