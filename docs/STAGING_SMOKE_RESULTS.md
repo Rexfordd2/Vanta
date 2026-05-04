@@ -1187,3 +1187,57 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 ### Remaining limitations (unchanged)
 
 - No BPM auto-detection, no waveform, **SoundCloud live API** requires env (see Phase 6F section above), no AI music, no public sharing; **Stripe** / billing checkout **deferred**.
+
+---
+
+## 2026-05-04 Phase 6F.2 — SoundCloud staging deploy + automated gates (credentials pending)
+
+### Source control
+
+- **Branch:** `chore/source-control-stabilization` (**clean** working tree at verification).
+- **HEAD / SoundCloud foundation:** **`81042bd`** (`feat: add SoundCloud Music Bank import foundation`) — **present** in history and live on **`vanta-beta`** per **`/api/health`** after deploy.
+
+### Vercel env (SoundCloud)
+
+- **`SOUNDCLOUD_CLIENT_ID`** / **`SOUNDCLOUD_CLIENT_SECRET`:** **not verified from this workspace** (values must never appear in logs/docs); **owner adds** in Vercel **Environment Variables** for the project backing **`https://vanta-beta.vercel.app`**, then **redeploy** so serverless functions pick them up.
+- **Optional:** **`SOUNDCLOUD_REDIRECT_URI`** = `https://vanta-beta.vercel.app/api/soundcloud/callback` — reserved for future auth-code OAuth (not required for current client-credentials search/import).
+
+### Deploy + HTTP probes
+
+- **Command:** `vercel deploy --prod --yes` → **READY**; **`https://vanta-beta.vercel.app`** aliased; deployment id **`dpl_2uBSUvax7a3pgTp38Tyb558c3TZj`**.
+- **`curl.exe -k https://vanta-beta.vercel.app/api/health`:** **200** — `status: ok`, **`appVersion`:** **`81042bd80ce6b510895607e4ea7093873cb8f31a`** (**matches** SoundCloud foundation commit).
+- **`curl.exe -k https://vanta-beta.vercel.app/api/launch/status`:** **200** — **`billing.status: disabled`** (Stripe **deferred**); **`configuredAppOrigin`:** `https://vanta-beta.vercel.app`; **`demoMode: false`**.
+
+### SoundCloud readiness / search smoke (`soundcloud:smoke`)
+
+- **`npm run soundcloud:smoke`** (workspace has **no** local **`SOUNDCLOUD_*`** in merged `.env*`): **SKIP PASS** — reports **not connected** / env absent (**expected safe state**).
+- **With valid secrets** (owner machine or CI): script obtains token (**not printed**), runs harmless search (`lofi` default or `--query=…`), normalizes results — **no** `stream_url` / transcode fields in normalized objects; prints **title/artist** sample line only (no URLs beyond host hint).
+- **`--require`:** use when secrets **must** be present (CI gate).
+
+### Browser SoundCloud Music Bank smoke
+
+- **Partial (Cursor browser MCP)** after hard navigation to **`/app/metronome?cache-bust=81042bd`** on **`vanta-beta`** (session appeared logged-in): Music Bank intro lists **SoundCloud metadata imports** and states tracks are **not claimed as copyright-free** (**PASS**). SoundCloud block resolves to **“SoundCloud import is not connected yet.”** with **Missing: SOUNDCLOUD_CLIENT_ID, SOUNDCLOUD_CLIENT_SECRET** (**expected safe state** — confirms secrets **absent** on current Vercel deployment).
+- **Not completed:** search → import → Metronome BPM → embed → delete (**blocked** until **`SOUNDCLOUD_*`** set on Vercel). **Note:** a stale tab without cache-bust briefly showed **pre–81042bd** Music Bank copy (no SoundCloud string); use hard refresh when validating UI drift.
+
+### RLS / data (SoundCloud-specific row)
+
+- **`npm run music-tracks:rls-smoke`:** **PASS** — manual track isolation unchanged.
+- **Imported SoundCloud row audit** in Supabase **after** first successful staging import: expect **`provider=soundcloud`**, **`playback_type`** embed or external, **`rights_status=restricted`**, **`visibility=private`**, **`created_by`** = athlete, **`bpm`** = manual value, **`preview_url`** null, **`storage_path`** null, **`raw_metadata`** without tokens/stream URLs — **pending** until browser import with env.
+
+### Automated verification commands
+
+| Command | Result |
+|---------|--------|
+| `npm test` | **PASS** — **564** tests |
+| `npm run build` | **PASS** (non-blocking ESLint warnings in `src/tests/api-events.test.ts`, `src/tests/upload-flow.test.ts` only) |
+| `npm run type-check` | **PASS** when run **after** `next build` (`.next/types` generated) |
+| `npm run smoke:staging` | **PASS WITH STAGED ITEMS** — **`4 PASS / 5 WARN / 0 FAIL`** (`STAGING_BASE_URL=https://vanta-beta.vercel.app`; readiness **401** skipped — no local Bearer in shell for this run) |
+| `npm run soundcloud:smoke` | **SKIP PASS** (no local secrets) |
+| `npm run music-tracks:rls-smoke` | **PASS** |
+| `npm run music-upload:smoke` | **PASS** |
+
+### Status summary
+
+- **SoundCloud:** **`code-ready`; `staging-ready`** only after owner adds **`SOUNDCLOUD_*`** on Vercel (presently **missing** on **`vanta-beta`** per Music Bank UI + **`soundcloud:smoke` SKIP**), **`soundcloud:smoke`** PASS **with** secrets, and **full** browser import checklist PASS.
+- **Uploaded MP3:** **unchanged** — private bucket, signed preview only; **`music-upload:smoke` PASS**.
+- **Stripe:** **deferred** (`billing.status: disabled`).

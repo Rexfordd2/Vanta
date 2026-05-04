@@ -135,6 +135,8 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 **Product note:** Imports store **metadata + permalink + optional official embed URL** only; **`preview_url` / stream URLs are not persisted** for SoundCloud. Manual BPM drives Metronome / Just Lift. **Do not** label SoundCloud catalog as copyright-free. **Stripe** remains unrelated.
 
+**Smoke helper:** `npm run soundcloud:smoke` (`scripts/soundcloud-smoke.mjs`) — optional token + search check against merged `.env*` / process env; **never prints secrets or tokens**; exits **0** with **SKIP** when **`SOUNDCLOUD_*`** absent (**safe default**); use **`--require`** when CI expects secrets present.
+
 ---
 
 ### 1.6 Internal readiness API

@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED + SoundCloud code-ready** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **SoundCloud:** `src/lib/soundcloud/*` + Music Bank UI + actions; **staging-live API** needs owner-set `SOUNDCLOUD_*` secrets on Vercel; without them UI shows not-connected state; **no** `preview_url` / stream URLs for SoundCloud; **Stripe** + **direct SoundCloud streaming** still deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED + SoundCloud code-ready** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **`vanta-beta` deploy:** commit **`81042bd`** live per `/api/health` `appVersion` after **2026-05-04** prod deploy. **SoundCloud:** app code + **`npm run soundcloud:smoke`** helper; **live search/import on staging** still needs owner-confirmed **`SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`** in Vercel (presence not verifiable from repo); without them UI shows **“SoundCloud import is not connected yet.”** (**safe state**); **no** `preview_url` / SoundCloud stream URLs stored; **Stripe** + **direct SoundCloud streaming** still deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
