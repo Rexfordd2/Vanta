@@ -84,6 +84,23 @@ function albumNameFromRaw(album) {
   return name || null;
 }
 
+/** Mirrors parseOpenSpotifyTrackWebUrl in src/lib/spotify/spotify-client.ts */
+function parseOpenSpotifyTrackWebUrl(raw) {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:") return null;
+    if (!u.hostname.toLowerCase().endsWith("open.spotify.com")) return null;
+    const segments = u.pathname.split("/").filter(Boolean);
+    const trackIdx = segments.lastIndexOf("track");
+    if (trackIdx < 0 || trackIdx >= segments.length - 1) return null;
+    const id = (segments[trackIdx + 1] ?? "").split("?")[0] ?? "";
+    if (!id || !SPOTIFY_TRACK_ID_RE.test(id)) return null;
+    return `https://open.spotify.com/track/${id}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Same safe surface as normalizeSpotifyTrack in src/lib/spotify/spotify-client.ts
  */
@@ -99,9 +116,9 @@ function normalizeSpotifyTrack(raw) {
 
   let externalUrl = null;
   if (isRecord(raw.external_urls) && typeof raw.external_urls.spotify === "string") {
-    externalUrl = raw.external_urls.spotify.trim();
+    externalUrl = parseOpenSpotifyTrackWebUrl(raw.external_urls.spotify.trim());
   }
-  if (!externalUrl || !externalUrl.startsWith("https://open.spotify.com/track/")) {
+  if (!externalUrl) {
     return null;
   }
 

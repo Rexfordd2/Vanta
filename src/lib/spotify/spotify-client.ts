@@ -19,6 +19,33 @@ function isRecord(x: unknown): x is Record<string, unknown> {
   return x != null && typeof x === "object" && !Array.isArray(x);
 }
 
+/** Structured ops log — never include tokens, secrets, or Authorization headers. */
+function logSpotifyDiag(payload: Record<string, string | number | boolean | null | undefined>) {
+  console.error(JSON.stringify({ scope: "vanta.spotify", ...payload }));
+}
+
+/**
+ * Safe Spotify error label from a failed JSON body (OAuth or Web API shape).
+ * Does not log raw payloads.
+ */
+async function safeSpotifyErrorTypeFromFailedResponse(
+  res: Response
+): Promise<string | undefined> {
+  try {
+    const json: unknown = await res.json();
+    if (!isRecord(json)) return undefined;
+    if (typeof json.error === "string") return json.error;
+    if (isRecord(json.error)) {
+      const st = json.error.status;
+      if (typeof st === "number" && Number.isFinite(st)) return `web_api_${st}`;
+      return "web_api_error_object";
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 function toBasicAuthHeader(clientId: string, clientSecret: string): string {
   const pair = `${clientId}:${clientSecret}`;
   if (typeof Buffer !== "undefined") {
@@ -27,12 +54,19 @@ function toBasicAuthHeader(clientId: string, clientSecret: string): string {
   return `Basic ${btoa(pair)}`;
 }
 
-export async function getSpotifyClientCredentialsToken(cfg: SpotifyServerConfig): Promise<string> {
+function commitSpotifyTokenCache(accessToken: string, expiresInSec: number) {
   const now = Date.now();
-  if (cachedToken && cachedToken.expiresAtMs > now + TOKEN_SKEW_MS) {
-    return cachedToken.value;
-  }
+  cachedToken = {
+    value: accessToken,
+    expiresAtMs: now + expiresInSec * 1000,
+  };
+}
 
+type TokenPostResult =
+  | { ok: true; accessToken: string; expiresInSec: number }
+  | { ok: false; httpStatus: number; spotifyErrorType?: string };
+
+async function postSpotifyClientCredentials(cfg: SpotifyServerConfig): Promise<TokenPostResult> {
   const res = await fetch(cfg.tokenUrl.replace(/\/$/, ""), {
     method: "POST",
     headers: {
@@ -44,22 +78,160 @@ export async function getSpotifyClientCredentialsToken(cfg: SpotifyServerConfig)
   });
 
   if (!res.ok) {
-    throw new Error("Spotify token request failed.");
+    const spotifyErrorType = await safeSpotifyErrorTypeFromFailedResponse(res);
+    logSpotifyDiag({
+      stage: "token_http_error",
+      httpStatus: res.status,
+      spotifyErrorType: spotifyErrorType ?? null,
+    });
+    return { ok: false, httpStatus: res.status, spotifyErrorType };
   }
 
-  const json: unknown = await res.json();
-  if (!isRecord(json) || typeof json.access_token !== "string") {
-    throw new Error("Invalid Spotify token response.");
+  let json: unknown;
+  try {
+    json = await res.json();
+  } catch {
+    logSpotifyDiag({ stage: "token_json_parse_error", httpStatus: res.status });
+    return { ok: false, httpStatus: res.status };
   }
+
+  if (!isRecord(json) || typeof json.access_token !== "string") {
+    logSpotifyDiag({ stage: "token_invalid_shape", httpStatus: res.status });
+    return { ok: false, httpStatus: res.status };
+  }
+
   const expiresIn =
     typeof json.expires_in === "number" && Number.isFinite(json.expires_in)
       ? json.expires_in
       : 3600;
-  cachedToken = {
-    value: json.access_token,
-    expiresAtMs: now + expiresIn * 1000,
+
+  return { ok: true, accessToken: json.access_token, expiresInSec: expiresIn };
+}
+
+export async function getSpotifyClientCredentialsToken(cfg: SpotifyServerConfig): Promise<string> {
+  const now = Date.now();
+  if (cachedToken && cachedToken.expiresAtMs > now + TOKEN_SKEW_MS) {
+    return cachedToken.value;
+  }
+
+  const result = await postSpotifyClientCredentials(cfg);
+  if (!result.ok) {
+    throw new Error("Spotify token request failed.");
+  }
+
+  commitSpotifyTokenCache(result.accessToken, result.expiresInSec);
+  return cachedToken!.value;
+}
+
+/** Staging / ops: token + search probe. Gated by INTERNAL_READINESS_SECRET at the route. */
+export type SpotifyWebApiProbeResult = {
+  configured: boolean;
+  tokenStatus: "skipped" | "success" | "fail";
+  tokenHttpStatus: number | null;
+  spotifyTokenErrorType?: string;
+  searchStatus: "skipped" | "success" | "fail";
+  searchHttpStatus: number | null;
+  spotifySearchErrorType?: string;
+  normalizedResultCount: number | null;
+};
+
+export async function probeSpotifyWebApi(): Promise<SpotifyWebApiProbeResult> {
+  const cfg = getSpotifyServerConfigOrNull();
+  if (!cfg) {
+    return {
+      configured: false,
+      tokenStatus: "skipped",
+      tokenHttpStatus: null,
+      searchStatus: "skipped",
+      searchHttpStatus: null,
+      normalizedResultCount: null,
+    };
+  }
+
+  const tokenOutcome = await postSpotifyClientCredentials(cfg);
+  if (!tokenOutcome.ok) {
+    return {
+      configured: true,
+      tokenStatus: "fail",
+      tokenHttpStatus: tokenOutcome.httpStatus,
+      spotifyTokenErrorType: tokenOutcome.spotifyErrorType,
+      searchStatus: "skipped",
+      searchHttpStatus: null,
+      normalizedResultCount: null,
+    };
+  }
+
+  commitSpotifyTokenCache(tokenOutcome.accessToken, tokenOutcome.expiresInSec);
+
+  const params = new URLSearchParams({
+    type: "track",
+    q: "workout",
+    limit: "10",
+  });
+  if (cfg.market) {
+    params.set("market", cfg.market);
+  }
+
+  const base = cfg.apiBaseUrl.replace(/\/$/, "");
+  const searchUrl = `${base}/v1/search?${params.toString()}`;
+  const sres = await fetch(searchUrl, {
+    headers: {
+      accept: "application/json",
+      Authorization: `Bearer ${tokenOutcome.accessToken}`,
+    },
+  });
+
+  if (!sres.ok) {
+    const spotifySearchErrorType = await safeSpotifyErrorTypeFromFailedResponse(sres);
+    logSpotifyDiag({
+      stage: "probe_search_http_error",
+      httpStatus: sres.status,
+      spotifyErrorType: spotifySearchErrorType ?? null,
+    });
+    return {
+      configured: true,
+      tokenStatus: "success",
+      tokenHttpStatus: 200,
+      searchStatus: "fail",
+      searchHttpStatus: sres.status,
+      spotifySearchErrorType,
+      normalizedResultCount: null,
+    };
+  }
+
+  let sjson: unknown;
+  try {
+    sjson = await sres.json();
+  } catch {
+    logSpotifyDiag({ stage: "probe_search_json_parse_error", httpStatus: sres.status });
+    return {
+      configured: true,
+      tokenStatus: "success",
+      tokenHttpStatus: 200,
+      searchStatus: "fail",
+      searchHttpStatus: sres.status,
+      normalizedResultCount: null,
+    };
+  }
+
+  const items: unknown[] =
+    isRecord(sjson) && isRecord(sjson.tracks) && Array.isArray(sjson.tracks.items)
+      ? sjson.tracks.items
+      : [];
+
+  let normalizedResultCount = 0;
+  for (const item of items) {
+    if (normalizeSpotifyTrack(item)) normalizedResultCount += 1;
+  }
+
+  return {
+    configured: true,
+    tokenStatus: "success",
+    tokenHttpStatus: 200,
+    searchStatus: "success",
+    searchHttpStatus: sres.status,
+    normalizedResultCount,
   };
-  return cachedToken.value;
 }
 
 function pickArtworkUrl(album: unknown): string | null {
@@ -82,6 +254,26 @@ function albumNameFromRaw(album: unknown): string | null {
 }
 
 /**
+ * Accepts open.spotify.com track URLs including optional locale segments
+ * (e.g. /intl-de/track/:id). Returns canonical https://open.spotify.com/track/:id.
+ */
+export function parseOpenSpotifyTrackWebUrl(raw: string): string | null {
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== "https:") return null;
+    if (!u.hostname.toLowerCase().endsWith("open.spotify.com")) return null;
+    const segments = u.pathname.split("/").filter(Boolean);
+    const trackIdx = segments.lastIndexOf("track");
+    if (trackIdx < 0 || trackIdx >= segments.length - 1) return null;
+    const id = (segments[trackIdx + 1] ?? "").split("?")[0] ?? "";
+    if (!id || !SPOTIFY_TRACK_ID_RE.test(id)) return null;
+    return `https://open.spotify.com/track/${id}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Maps a Spotify Web API track resource to safe metadata (no preview / streaming URLs).
  */
 export function normalizeSpotifyTrack(raw: unknown): SpotifyTrackSearchResult | null {
@@ -96,9 +288,9 @@ export function normalizeSpotifyTrack(raw: unknown): SpotifyTrackSearchResult | 
 
   let externalUrl: string | null = null;
   if (isRecord(raw.external_urls) && typeof raw.external_urls.spotify === "string") {
-    externalUrl = raw.external_urls.spotify.trim();
+    externalUrl = parseOpenSpotifyTrackWebUrl(raw.external_urls.spotify.trim());
   }
-  if (!externalUrl || !externalUrl.startsWith("https://open.spotify.com/track/")) {
+  if (!externalUrl) {
     return null;
   }
 
@@ -201,9 +393,20 @@ async function bearerJson(
     },
   });
   if (!res.ok) {
+    const spotifyErrorType = await safeSpotifyErrorTypeFromFailedResponse(res);
+    logSpotifyDiag({
+      stage: "search_http_error",
+      httpStatus: res.status,
+      spotifyErrorType: spotifyErrorType ?? null,
+    });
     throw new Error(`Spotify API request failed (${res.status}).`);
   }
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    logSpotifyDiag({ stage: "search_json_parse_error", httpStatus: res.status });
+    throw new Error("Spotify API response was not valid JSON.");
+  }
 }
 
 /**
@@ -248,7 +451,12 @@ export async function searchSpotifyTracks(query: string): Promise<SpotifySearchO
       if (n) tracks.push(n);
     }
     return { ok: true, tracks };
-  } catch {
+  } catch (err) {
+    const errorLabel = err instanceof Error ? err.message.slice(0, 160) : "unknown_error";
+    logSpotifyDiag({
+      stage: "search_caught",
+      errorLabel,
+    });
     return {
       ok: false,
       code: "api_error",

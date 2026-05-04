@@ -52,6 +52,18 @@ describe("spotify-client", () => {
     ).toBeNull();
   });
 
+  it("normalizeSpotifyTrack canonicalizes locale open.spotify.com track URLs", () => {
+    const n = normalizeSpotifyTrack({
+      id: "6rqhFgwbK9XVGM28sp6Gxn",
+      name: "Locale Track",
+      external_urls: {
+        spotify: "https://open.spotify.com/intl-de/track/6rqhFgwbK9XVGM28sp6Gxn",
+      },
+    });
+    expect(n).not.toBeNull();
+    expect(n?.externalUrl).toBe("https://open.spotify.com/track/6rqhFgwbK9XVGM28sp6Gxn");
+  });
+
   it("buildSpotifyEmbedUrl builds open.spotify.com embed path", () => {
     const embed = buildSpotifyEmbedUrl("6rqhFgwbK9XVGM28sp6Gxn");
     expect(embed).toBe("https://open.spotify.com/embed/track/6rqhFgwbK9XVGM28sp6Gxn");

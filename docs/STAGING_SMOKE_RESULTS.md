@@ -12,13 +12,21 @@
 
 | Command | Result |
 |---------|--------|
-| `npm test` | **PASS** (580 tests) |
+| `npm test` | **PASS** (581 tests — includes Spotify URL canonicalization) |
 | `npm run build` | **PASS** |
 | `npm run type-check` | **PASS** |
 | `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** (readiness **401**: `INTERNAL_READINESS_SECRET` not in shell) |
 | `npm run music-tracks:rls-smoke` | **PASS** |
 | `npm run music-upload:smoke` | **PASS** |
 | `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local smoke pending secure env**, not scored as deployment failure) |
+
+### Spotify search stabilization (code — same date follow-up commit)
+
+- **Prior `api_error` (“temporarily unavailable”):** `searchSpotifyTracks` used an empty `catch`, so **Vercel function logs had no stage** (token vs search vs JSON parse). **Historical logs for `dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N` were not retrieved** in this workspace (CLI streaming / auth); operators should reproduce one search and read logs for **`scope":"vanta.spotify"`** JSON lines.
+- **Root cause classes:** (1) OAuth token HTTP failure or invalid token JSON shape; (2) **`GET /v1/search`** non-success or non-JSON body; (3) **not** normalization-only — dropped tracks do not throw. **Secondary gap:** Spotify sometimes returns **`external_urls.spotify`** with a locale segment (**`/intl-xx/track/{id}`**); the old prefix check **`https://open.spotify.com/track/`** rejected every hit → **empty results** (`ok: true`, not `api_error`).
+- **Fix shipped in repo:** [`src/lib/spotify/spotify-client.ts`](../../src/lib/spotify/spotify-client.ts) — structured **`console.error`** diagnostics (**stage**, **httpStatus**, safe **spotifyErrorType**; never Authorization / token / secret); **`parseOpenSpotifyTrackWebUrl`** canonicalizes to **`https://open.spotify.com/track/{id}`**; explicit **`search_json_parse_error`** path; **`probeSpotifyWebApi()`** for gated HTTP checks. [**`GET /api/internal/spotify-probe`**](../../src/app/api/internal/spotify-probe/route.ts) — same Bearer gate as **`/api/internal/readiness`** when **`INTERNAL_READINESS_SECRET`** is set; JSON returns **configured**, **tokenStatus**, **searchStatus**, HTTP codes, **normalizedResultCount** only. [`scripts/spotify-smoke.mjs`](../../scripts/spotify-smoke.mjs) matches URL parsing.
+- **Deploy:** **`vanta-beta`** still served **`dpl_6BNxd5AwRSAmuRiF3DVVMwZPmc4N`** at last **`/api/health` check** — operator **`vercel deploy --prod`** required to pick up this fix, then re-run browser search / import / row audit.
+- **Browser import + Supabase row audit (92 BPM, delete cleanup):** **not re-run here** after code change (needs fresh deploy + athlete session).
 
 ### Browser (`/app/metronome?cache-bust=spotify-current`, Cursor MCP, signed-in athlete)
 
@@ -55,7 +63,7 @@ Historical: **`appVersion=81042bd…`** vs repo **`92bb8cc`** prior to **`5bf0ff
 
 | Command | Result |
 |---------|---------|
-| `npm test` | **PASS** (580 tests) |
+| `npm test` | **PASS** (581 tests) |
 | `npm run build` | **PASS** (ESLint warnings in test files only) |
 | `npm run type-check` | **PASS** |
 | `npm run spotify:smoke -- --require` | **Not valid** on Windows npm; prefer **`npm run spotify:smoke:ci`** |

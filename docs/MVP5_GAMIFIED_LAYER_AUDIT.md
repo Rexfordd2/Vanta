@@ -51,7 +51,7 @@
   - Adjustable Metronome (`/app/metronome`) + save path.
   - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **Spotify metadata import** (**active priority**, embed/external-first, no `preview_url`, manual BPM), **SoundCloud metadata import** (same safety model; **deferred credentials**), **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no public audio; **Stripe unchanged**.
 - Remaining non-blocking gaps:
-  - **Spotify Music Bank on `vanta-beta`:** **redeploy completed** (**`appVersion` `5bf0ff7`**); UI **connected** — **follow-up:** fix **live Web API search** if **`api_error`** persists (verify Vercel runtime logs **without printing secrets**) and rerun import + row audit checklist (`docs/STAGING_SMOKE_RESULTS.md`).
+  - **Spotify Music Bank on `vanta-beta`:** UI **connected** on last recorded deploy; **code** now emits **`vanta.spotify`** stage logs, **`GET /api/internal/spotify-probe`**, and **locale `open.spotify.com` URL** handling — **operator redeploy** + browser search / import / DB row audit (`docs/STAGING_SMOKE_RESULTS.md`).
   - **Local `spotify:smoke:ci`:** still needs real **`SPOTIFY_*`** in shell (pull does not expose encrypted Production secrets).
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
