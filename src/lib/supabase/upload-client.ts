@@ -23,6 +23,7 @@
 import { getSupabaseBrowserClient } from "./client";
 import { uploadRepVideo, uploadRepThumbnail, buildRepVideoPath } from "./storage";
 import { getRepVideosBucket, getSupabaseAnonKey, getSupabaseUrl } from "./env";
+import { resolveVideoMimeType } from "@/lib/uploads/upload-validation";
 
 // ─── Typed upload error ───────────────────────────────────────────────────────
 
@@ -64,6 +65,8 @@ export interface UploadRepVideoClientInput {
   sessionId: string;
   repCaptureId: string;
   file: File;
+  /** Override Content-Type when the resolved MIME differs from file.type (e.g. extension-derived). */
+  resolvedMime?: string;
 }
 
 export interface UploadRepVideoClientResult {
@@ -92,13 +95,17 @@ export async function uploadRepVideoFromClient(
   input: UploadRepVideoClientInput
 ): Promise<UploadRepVideoClientResult> {
   const client = getSupabaseBrowserClient();
+  const contentType =
+    input.resolvedMime ??
+    resolveVideoMimeType(input.file) ??
+    (input.file.type || "video/mp4");
   const { bucket, path } = await uploadRepVideo(client, {
     athleteId: input.athleteId,
     sessionId: input.sessionId,
     repId: input.repCaptureId,
     filename: input.file.name,
     body: input.file,
-    contentType: input.file.type || "video/mp4",
+    contentType,
   });
   return { bucket, path };
 }
@@ -248,10 +255,15 @@ export async function uploadRepVideoWithProgress(
       reject(new UploadError("aborted", "Upload was cancelled."))
     );
 
+    const contentType =
+      input.resolvedMime ??
+      resolveVideoMimeType(input.file) ??
+      (input.file.type || "video/mp4");
+
     xhr.open("POST", uploadUrl);
     xhr.setRequestHeader("Authorization", `Bearer ${session.access_token}`);
     xhr.setRequestHeader("apikey", anonKey);
-    xhr.setRequestHeader("Content-Type", input.file.type || "video/mp4");
+    xhr.setRequestHeader("Content-Type", contentType);
     // x-upsert: false — never silently overwrite an existing object
     xhr.setRequestHeader("x-upsert", "false");
     xhr.send(input.file);

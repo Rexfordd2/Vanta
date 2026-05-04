@@ -216,3 +216,36 @@
 - **Staging browser SoundCloud import checklist** (search → manual BPM → import → Metronome BPM → embed toggle → delete): **not executed end-to-end** — **`SOUNDCLOUD_*`** absent on **`vanta-beta`** (Music Bank shows **not connected** + missing env **names**); **partial MCP:** hard-refresh **`/app/metronome`** confirms SoundCloud section + **not copyright-free** copy + safe disconnected state (**PASS**). Full flow **after** Vercel secrets + redeploy.
 - **RLS:** `npm run music-tracks:rls-smoke` **PASS** (manual tracks + isolation); **SoundCloud row shape** (**`provider=soundcloud`**, **`playback_type`** embed/external, **`rights_status=restricted`**, **`preview_url` null**, **`storage_path` null**, **`raw_metadata`** sans secrets/streams) enforced in **`importSoundCloudTrack`** + validation tests — **live row audit** after first staging import still **manual**.
 - **Gates:** **`npm test` 564 PASS**; **`npm run build`** PASS; **`npm run type-check`** PASS (run **after** `next build` so `.next/types` exists); **`npm run smoke:staging`** (**`STAGING_BASE_URL=https://vanta-beta.vercel.app`**) **PASS WITH STAGED ITEMS** (`4 PASS / 5 WARN / 0 FAIL`); **`music-upload:smoke` PASS**.
+
+---
+
+## MVP5 Phase: Grade Clip Flow + Just Lift UX (2026-05-04)
+
+### Shipped
+| Feature | File(s) | Status |
+|---------|---------|--------|
+| Upload MIME extension fallback | src/lib/uploads/upload-validation.ts | ? |
+| Clear upload error copy | src/lib/uploads/upload-errors.ts | ? |
+| Grading phase progress indicator | src/components/athlete/demo-screens.tsx | ? |
+| /app/grade route (Grade Clip hub) | src/app/app/grade/page.tsx, src/components/athlete/grade-clip-screen.tsx | ? |
+| /app/capture ? /app/grade redirect | src/app/app/capture/page.tsx | ? |
+| "Grade Clip" athlete nav item | src/components/nav/athlete-nav.tsx, src/config/brand.ts | ? |
+| Live capture (MediaRecorder) | src/lib/capture/media-recorder.ts | ? |
+| Just Lift simplified UX | src/components/athlete/demo-screens.tsx | ? |
+| Beta score banner on result screen | src/components/athlete/result-screen.tsx | ? |
+| "Use in Just Lift" bridge on result | src/components/athlete/result-screen.tsx | ? |
+| Grade Clip flow tests (43 new) | src/tests/grade-clip-flow.test.ts | ? |
+
+### Gates
+- 
+pm test: **627 PASS**
+- 
+pm run build: **PASS**
+- 
+pm run type-check: **PASS**
+
+### Architectural note � heuristic scoring in beta
+All uploaded clips go through productionHybridAdapter ? manualReviewFallback because no pose frames are supplied to orchestrateAnalysis. This means every uploaded clip receives a heuristic score (confidence � 25). This is labeled explicitly in the UI: "Beta score � useful for practice, not final measurement." Pose-based scoring requires a future CV pipeline.
+
+### Stripe
+Still deferred. No billing changes.

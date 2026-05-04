@@ -51,7 +51,7 @@ export function classifyUploadFailure(error: unknown): UploadFailureReason {
 
 export function getUploadFailureMessage(reason: UploadFailureReason): string {
   if (reason === "invalid_type") {
-    return "Unsupported file type. Upload an MP4, MOV, WEBM, or AVI clip.";
+    return "Upload MP4, MOV, or WebM. Other formats are not supported.";
   }
   if (reason === "too_large") {
     return `File too large. Maximum upload size is ${MAX_VIDEO_SIZE_LABEL}.`;
@@ -60,16 +60,16 @@ export function getUploadFailureMessage(reason: UploadFailureReason): string {
     return "Your session expired. Refresh and sign in again before uploading.";
   }
   if (reason === "permission_denied") {
-    return "Upload blocked by storage permissions (RLS). Ask an operator to verify storage policies.";
+    return "Upload blocked. Contact support — storage permissions may need a fix.";
   }
   if (reason === "missing_config") {
-    return "Upload is unavailable: Supabase environment variables are missing on this deployment.";
+    return "Upload is unavailable on this deployment. Contact support.";
   }
   if (reason === "bucket_missing") {
-    return "Upload bucket is missing in Supabase. Ask an operator to verify storage buckets for this project.";
+    return "Storage is not configured. Contact support.";
   }
   if (reason === "phase1_failed") {
-    return "Upload did not start because the rep record could not be created. Try again, then contact support if it repeats.";
+    return "Could not start the upload. Try again, then contact support if it repeats.";
   }
   if (reason === "record_failed") {
     return "Could not run a score without a clip. Try again or upload a video.";
@@ -77,5 +77,5 @@ export function getUploadFailureMessage(reason: UploadFailureReason): string {
   if (reason === "missing_movement") {
     return "Select a movement before uploading.";
   }
-  return "Upload failed due to a network or provider error. Check your connection and retry.";
+  return "Upload failed. Check your connection and try again.";
 }

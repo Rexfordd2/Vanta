@@ -24,8 +24,10 @@ import {
 } from "@/components/ui/low-confidence-banner";
 import { MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
+import Link from "next/link";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { COPY } from "@/config/brand";
+import { FLAGS } from "@/config/feature-flags";
 import {
   getRepResultForAthleteAction,
   type RepResultData,
@@ -186,6 +188,26 @@ function RepConfidenceCallouts({ data }: { data: RepResultData }) {
   return null;
 }
 
+/**
+ * Shows a short "beta score" note when confidence data is heuristic / unavailable.
+ * The threshold (≤ 35) covers the manualReviewFallback (25) and low-confidence
+ * production scores that haven't yet been verified by pose extraction.
+ */
+function BetaScoreBanner({ data }: { data: RepResultData }) {
+  if (data.confidenceScore > 35 && data.confidenceKnown) return null;
+  return (
+    <Card flush>
+      <div className="p-3 flex items-start gap-2">
+        <span className="text-signal-amber text-xs font-semibold shrink-0">Beta score</span>
+        <p className="text-vanta-smoke text-xs">
+          Useful for practice, not final measurement. Upload a clip from a stable angle for a more
+          precise read.
+        </p>
+      </div>
+    </Card>
+  );
+}
+
 // ─── Result screen ────────────────────────────────────────────────────────────
 
 export function RealRepResultScreen() {
@@ -209,6 +231,7 @@ export function RealRepResultScreen() {
       <AthleteHeader title="Rep Result" back={{ href: "/app", label: "Home" }} />
       <main className="flex-1 px-4 py-5 flex flex-col gap-4">
         <CoachReviewStatusAnnouncer data={data} />
+        <BetaScoreBanner data={data} />
         <RepConfidenceCallouts data={data} />
 
         {data.coachReviewNote && (
@@ -307,7 +330,7 @@ export function RealRepResultScreen() {
               size="lg"
               onClick={() =>
                 router.push(
-                  `/app/capture?movement=${data.movementId}&retryOf=${data.repId}`
+                  `/app/grade?movement=${data.movementId}&retryOf=${data.repId}`
                 )
               }
             >
@@ -345,6 +368,14 @@ export function RealRepResultScreen() {
           >
             Finish session
           </Button>
+
+          {FLAGS.gameMode && (
+            <Link href={`/app/trials?repId=${data.repId}` as Route} className="block">
+              <Button type="button" variant="ghost" fullWidth>
+                Use this result in Just Lift
+              </Button>
+            </Link>
+          )}
         </div>
       </main>
     </>

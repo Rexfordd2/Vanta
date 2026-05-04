@@ -84,7 +84,7 @@ export function RealCompareScreen() {
           <EmptyState
             title="No before rep yet."
             description="Take one more rep with the cue and this screen will light up."
-            action={{ label: "Back to capture", href: "/app/capture" }}
+            action={{ label: "Back to capture", href: "/app/grade" }}
           />
         </main>
       </>
@@ -106,7 +106,7 @@ export function RealCompareScreen() {
             description="Take one more rep with the cue and this screen will light up."
             action={{
               label: "Retry this movement",
-              href: `/app/capture?movement=${screen.movementId}&retryOf=${screen.repId}` as Route,
+              href: `/app/grade?movement=${screen.movementId}&retryOf=${screen.repId}` as Route,
             }}
           />
         </main>
@@ -208,7 +208,7 @@ export function RealCompareScreen() {
             size="lg"
             onClick={() =>
               router.push(
-                `/app/capture?movement=${current.movementId}&retryOf=${current.repId}`
+                `/app/grade?movement=${current.movementId}&retryOf=${current.repId}`
               )
             }
           >

@@ -24,8 +24,8 @@ const BASE_NAV_ITEMS: NavItem[] = [
     matchExact: true,
   },
   {
-    label: BRAND.nav.athlete.capture,
-    href: "/app/capture",
+    label: BRAND.nav.athlete.grade,
+    href: "/app/grade",
     icon: Video,
   },
   {
@@ -55,6 +55,8 @@ export function AthleteNav() {
 
   function isActive(item: NavItem) {
     if (item.matchExact) return pathname === item.href;
+    // Treat /app/capture as matching /app/grade (redirect parity)
+    if (item.href === "/app/grade" && pathname.startsWith("/app/capture")) return true;
     return pathname.startsWith(item.href);
   }
 

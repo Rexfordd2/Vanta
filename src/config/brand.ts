@@ -62,7 +62,8 @@ export const BRAND = {
   nav: {
     athlete: {
       home: "Home",
-      capture: "Capture",
+      grade: "Grade Clip",
+      capture: "Grade Clip",
       trials: "Just Lift",
       progress: "Progress",
     },

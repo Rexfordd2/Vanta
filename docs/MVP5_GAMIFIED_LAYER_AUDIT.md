@@ -222,3 +222,28 @@
 - **Browser:** authenticated athlete `/app/metronome` â€” manual track add/select/delete, BPM sync via **Use BPM for Metronome**, save attempt after score (**PASS**); UI disclaims playback (manual foundation).
 - **Gates:** `npm test` 540 PASS; `npm run build` / `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (readiness degraded for missing Stripe vars â€” unchanged policy).
 - **Note (postâ€“6D.4):** **Uploaded MP3** storage + **`music-upload:smoke`** **PASS**; **browser** shows **Upload MP3** on **`vanta-beta`** after prod deploy; full file workflow **manual** or **Playwright** (see `docs/STAGING_SMOKE_RESULTS.md` Phase 6D.4).
+
+---
+
+## Grade Clip + Just Lift UX audit (2026-05-04)
+
+### Athlete flow (post-fix)
+1. Athlete opens /app/grade (or taps "Grade Clip" in nav).
+2. Selects movement + camera angle.
+3. Uploads clip or opens live camera.
+4. Progress: **Uploading N%** ? **Grading…** ? redirect to /app/processing/[repId].
+5. Processing page polls until status = complete or failed.
+6. Result page: score, primary fault, primary cue, beta-score banner if heuristic.
+7. Result page: "Use this result in Just Lift" (when gameMode enabled).
+8. Just Lift: simplified tabs, mode cards, Score Attempt section.
+
+### Score source labels (Just Lift)
+| Source | Label | When |
+|--------|-------|------|
+| elocity | Velocity | velocityAvgMps present |
+| demo | Demo | demo mode |
+| heuristic | Heuristic | fallback/no pose frames |
+| unavailable | Unavailable | no candidates |
+
+### NEXT_PUBLIC_ENABLE_GAME_MODE
+Set to 	rue on Vercel to enable Just Lift (/app/trials). Without it, the route redirects to /app and the nav item is hidden. This is intentional — Just Lift is opt-in for beta cohorts.

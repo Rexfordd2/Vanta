@@ -228,7 +228,7 @@ export function RealSessionScreen() {
             size="lg"
             fullWidth
             onClick={() =>
-              router.push(`/app/capture?movement=${data.movementId}`)
+              router.push(`/app/grade?movement=${data.movementId}`)
             }
           >
             Run next mission

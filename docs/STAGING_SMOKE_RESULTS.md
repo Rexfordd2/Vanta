@@ -1490,3 +1490,73 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 - **Spotify:** **code-ready** + **production UI deployed** (**connected** on `/app/metronome` when **`SPOTIFY_*`** set on server). **Operational:** live **`/v1/search`** still returned **`api_error`** in one staging browser attempt — **ops follow-up** (logs only; **no secrets**). **Full** staging acceptance (import + row audit) **pending** working search.
 - **SoundCloud:** **dormant** until **`SOUNDCLOUD_*`** prioritized again.
 - **Stripe:** **deferred**.
+
+---
+
+## Grade Clip Flow + Just Lift UX — 2026-05-04
+
+### Changes shipped (fix: repair clip grading flow and simplify Just Lift UX)
+
+#### 1. Upload MIME hardening
+- **Extension fallback**: esolveVideoMimeType() now falls back to extension-derived MIME when ile.type is empty (common on Android, some Windows pickers).
+- **Accepted types**: mp4, mov, webm, avi, 3gp/3gpp, mpeg.
+- **Error message**: invalid_type → "Upload MP4, MOV, or WebM. Other formats are not supported."
+- **XHR Content-Type**: Now uses resolved MIME rather than raw ile.type, preventing 415 rejections.
+
+#### 2. Progress / grading label fix
+- Progress bar now shows three phases: **Uploading N%** → **Upload complete** → **Grading…** (pulsing blue).
+- Eliminates the "stuck at 100%" confusion where analysis ran silently after upload completed.
+
+#### 3. /app/grade — new Grade Clip hub
+- Route: /app/grade served by src/app/app/grade/page.tsx → GradeClipScreen.
+- Features: movement + camera angle selectors, upload panel, live capture panel, recent results (6), What Vanta Grades bullets, Just Lift bridge.
+- /app/capture permanently redirects to /app/grade (preserves bookmarks/links).
+- Athlete nav **"Grade Clip"** item updated to point to /app/grade.
+
+#### 4. Live capture — MediaRecorder
+- New module: src/lib/capture/media-recorder.ts.
+- Requests camera + mic, records WebM/mp4, stops → File → fed into the same three-phase upload pipeline as file upload.
+- Clear non-silent error states: media_recorder_unsupported, camera_permission_denied, camera_not_found, camera_unavailable, ecord_failed.
+- Falls back to "Upload a file instead" copy when MediaRecorder is unavailable.
+
+#### 5. Just Lift UX simplified
+- **Header**: "Just Lift" + "Pick a beat. Move clean. Beat your last attempt."
+- **Quick-action buttons** at top: Grade a Clip · Metronome · View Results.
+- **"Need a result first?"** bridge card shown when no graded results exist.
+- **Mode cards**: Metronome, Music Bank (collapsed inline), Challenges (pill select), Score Attempt, Results.
+- Long explanations moved into "How scoring works" accordion.
+- Beta source labels ("Beta score — useful for practice, not final measurement.") shown inline.
+- Personal bests section shown only when data exists.
+
+#### 6. Result screen — beta banner + Just Lift bridge
+- BetaScoreBanner: shown when confidenceScore ≤ 35 (covers all heuristic/fallback scores in beta).
+- "Use this result in Just Lift" button shown when FLAGS.gameMode is true.
+
+#### 7. Tests
+- New file: src/tests/grade-clip-flow.test.ts — 43 tests covering MIME validation, extension fallback, error classification, error messages, live capture messages, nav config.
+- All 627 tests pass.
+
+### Smoke checklist (run after staging deploy)
+
+- [ ] Login as athlete → /app/grade renders headline, upload button, live capture, recent results.
+- [ ] Upload MP4 → upload progress → grading → processing page → result page.
+- [ ] Upload MOV → same flow.
+- [ ] Upload file with empty ile.type and .mp4 extension → accepted.
+- [ ] Upload unsupported file (e.g. .pdf) → "Upload MP4, MOV, or WebM" error shown.
+- [ ] File > 200 MB → "File too large" shown.
+- [ ] Live capture → camera opens → record → stop → grading.
+- [ ] Result page → "Use this result in Just Lift" visible (when NEXT_PUBLIC_ENABLE_GAME_MODE=true).
+- [ ] Result page → beta score banner visible on low-confidence result.
+- [ ] /app/trials → simplified mode cards, accordion present.
+- [ ] /app/trials "Need a result first? Grade a Clip" → links to /app/grade.
+- [ ] /app/capture → redirects to /app/grade.
+- [ ] Athlete nav "Grade Clip" tab active on /app/grade.
+- [ ] No private video URLs exposed in HTML source or network responses.
+
+### Known limitations
+- Video is not decoded for pose extraction in beta. All uploaded clips receive a heuristic/fallback score (confidenceScore ≈ 25–30) labeled "Beta score." Pose-based scoring requires a future pipeline feeding poseFrames into orchestrateAnalysis.
+- Live capture produces WebM (VP9/VP8); accepted by the upload pipeline but re-encoded on playback for non-Chrome browsers.
+- NEXT_PUBLIC_ENABLE_GAME_MODE=true must be set on the Vercel project for Just Lift (/app/trials) to be accessible.
+
+### Stripe status
+- Deferred. No billing changes in this release.
