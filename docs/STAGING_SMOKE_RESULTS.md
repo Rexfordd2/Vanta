@@ -1046,3 +1046,71 @@ Result:
 - **Just Lift staging-ready:** YES
 - **Closed beta core:** ready with staged warnings
 - **Stripe:** deferred (unchanged)
+
+---
+
+## 2026-05-03 Phase 6C.2 — Manual Music Bank (staging migration + smoke)
+
+- Date/time (local): `2026-05-03` (verification completed `2026-05-03` local / `2026-05-04T00:48Z` probes)
+- Branch: `chore/source-control-stabilization`
+- Source commit (HEAD at verification): `a9e2344` (`feat: add manual Music Bank foundation`)
+- Environment URL: `https://vanta-beta.vercel.app`
+- Vercel production deployment id: `dpl_7k6HT9QVCeVMtCHx2oDh9JHWWHTp`
+- Production deployment host: `https://vanta-qx0wekpvw-athleteledger.vercel.app`
+- Note: `/api/launch/status` does not currently emit `deployment.appVersion` (smoke reports `appVersion: null`); commit above is the deployed source revision for this pass.
+
+### Source control (pre-deploy)
+
+- `git status --short`: clean
+- `git branch --show-current`: `chore/source-control-stabilization`
+- `git log --oneline --max-count=5`: includes `a9e2344`
+
+### Staging Supabase migrations
+
+- Method: `supabase db push` (linked project; CLI auto-confirmed apply).
+- Applied pending migrations in order:
+  - `20260502130000_music_bank_tracks.sql` (legacy catalog table; **not dropped** by later migrations)
+  - `20260503120000_music_tracks.sql` (`public.music_tracks`, RLS, indexes, app preset seeds)
+- Legacy: `public.music_bank_tracks` remains present and separate from `music_tracks` (no destructive drop of legacy table in `20260503120000`).
+
+### HTTP probes (post-deploy)
+
+- `GET /api/health` → `200`, `status=ok`
+- `GET /api/launch/status` → `200`, `billing.status=disabled` (Stripe remains **deferred**)
+
+### Music Bank RLS smoke
+
+- Command: `npm run music-tracks:rls-smoke` (alias for `node scripts/music-tracks-rls-smoke.mjs`)
+- Result: **PASS** — own insert/read/delete, peer read/delete isolation, app presets visible to authenticated user, anon session reads zero rows; test row deleted.
+- Script loads credentials from merged env files only; does not print secrets.
+
+### Athlete browser smoke (`athlete-smoke@vanta.test`)
+
+- Route: `/app/metronome`
+- Music Bank panel: **renders** (manual form, app presets, “no playback yet” copy).
+- Add manual track: title/artist/BPM/movement tag/mood tag → appears under **Your tracks**; select shows “Selected …”.
+- **Use BPM for Metronome**: main BPM + slider sync to track BPM (**PASS**).
+- Metronome save path: Start → Mark rep ×2 → Pause → Score attempt → Save attempt → UI **Attempt saved** (heuristic timing banner as designed).
+- **raw_output.musicTrack**: code path attaches when a track is selected (`metronome-mode.tsx`); no private video or stream URL surfaced in Music Bank UI (manual foundation; preview/embed URLs remain null).
+- Delete own manual track → **Your tracks** returns to empty state (**PASS**).
+- **Just Lift `/app/trials` BPM wiring:** not separately re-tested in this pass (Metronome path verified).
+
+### Automated verification commands
+
+| Command | Result |
+|---------|--------|
+| `npm test` | PASS — `540` tests |
+| `npm run type-check` | PASS |
+| `npm run build` | PASS — non-blocking lint warnings in `src/tests/api-events.test.ts`, `src/tests/upload-flow.test.ts` only |
+| `npm run smoke:staging` | PASS WITH STAGED ITEMS — `5 PASS / 4 WARN / 0 FAIL` with `INTERNAL_READINESS_SECRET` loaded locally (secret not printed); readiness `overall=degraded` (Stripe keys missing — **deferred**); compatibility warnings for abbreviated launch/status payload |
+
+### Deferred (unchanged)
+
+- **SoundCloud:** deferred (Phase 6F)
+- **Uploaded MP3 private storage:** deferred — **Phase 6D** is the next planned phase after this verification
+- **Stripe / billing checkout:** intentionally disabled / staged on staging
+
+### Phase 6C.2 decision
+
+- **Manual Music Bank staging-ready:** **YES** (migration applied, RLS smoke PASS, athlete Metronome browser smoke PASS).
+- **Next phase:** Phase 6D — Uploaded MP3 private storage.

@@ -8,10 +8,10 @@ Phase 6A — Architecture Plan | Phase 6B — Adjustable Metronome: **COMPLETE (
 |---|---|---|
 | 6A | Architecture planning doc (this file) | COMPLETE |
 | 6B | Adjustable Metronome Mode + save-path fix | COMPLETE — `metronome-free` template registered; BPM 20–240 aligned; end-to-end save verified |
-| 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — see `supabase/migrations/20260503120000_music_tracks.sql`; `music_bank_tracks` legacy table retained (no drop) |
-| 6D | Docs updated | COMPLETE |
-| 6E | External audio APIs | CONFIRMED — SoundCloud API, MP3 **upload bucket**, AI generation, Stripe remain **deferred** |
-| 6F | SoundCloud metadata/embed | DEFERRED — requires Phase 6B stable + owner approval |
+| 6C | Music Bank manual foundation (`music_tracks` schema, RLS, UI) | COMPLETE — `supabase/migrations/20260503120000_music_tracks.sql`; **staging-verified Phase 6C.2** (`docs/STAGING_SMOKE_RESULTS.md`); legacy `music_bank_tracks` retained (no drop) |
+| 6D | Uploaded MP3 private storage | DEFERRED — **next execution phase** after Phase 6C.2 |
+| 6E | External audio APIs (SoundCloud, AI vendor, Stripe) | CONFIRMED **deferred** — no new integrations in Phase 6C |
+| 6F | SoundCloud metadata/embed | DEFERRED |
 | 6G | BPM detection | DEFERRED — scope TBD at Phase 6F completion |
 
 ---

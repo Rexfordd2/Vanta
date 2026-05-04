@@ -139,12 +139,19 @@
 - `src/tests/replay-breakdown.test.ts` — 4 tests: **metronome-free replay with `metronomeSettings` in rawOutput** added.
 - `npm test` → 526/526 PASS; `npm run type-check` → PASS; `npm run build` → PASS.
 
-### Deferred (Phase 6B/6C scope boundary)
-- SoundCloud API integration — deferred to Phase 6F.
-- Uploaded MP3 private storage — deferred to Phase 6D.
-- Music Bank schema/table — deferred to Phase 6C.
-- Copyright-free / AI-generated music bank — deferred to Phase 6E.
+### Deferred (Phase 6B scope boundary vs later roadmap)
+- SoundCloud API integration — deferred to Phase 6F (**unchanged**).
+- Uploaded MP3 private storage — deferred to Phase 6D (**next** execution phase).
+- Copyright-free / AI-generated Music Bank automation — deferred to roadmap Phase 6E+.
 - Stripe/billing — deferred, unchanged.
 - No SoundCloud credentials added.
-- No music-bank schema migrations applied.
+
+## 2026-05-03 Phase 6C.2 — Manual Music Bank staging verification
+
+- Staging migrations applied via linked `supabase db push`: `20260502130000_music_bank_tracks.sql` + `20260503120000_music_tracks.sql`; legacy `music_bank_tracks` unchanged by the latter.
+- Automated RLS regression: `npm run music-tracks:rls-smoke` (**PASS**); script: `scripts/music-tracks-rls-smoke.mjs`.
+- Athlete browser smoke (`https://vanta-beta.vercel.app/app/metronome`): Music Bank CRUD, **Use BPM for Metronome**, metronome save with selected track (**PASS**); no fake audio playback beyond click track.
+- Deploy: `vercel deploy --prod --yes`; health + launch/status probes **PASS**; `/api/launch/status` does not currently expose `appVersion` (compat smoke warns).
+- `npm test` (540 PASS), `npm run type-check`, `npm run build`, `npm run smoke:staging` (with bearer for readiness): **PASS** / PASS WITH STAGED ITEMS (billing + Stripe readiness items **deferred**).
+- **SoundCloud**, **uploaded MP3**, and **Stripe** remain **deferred**. Next roadmap phase: **Phase 6D — Uploaded MP3 private storage** (`docs/JUST_LIFT_MUSIC_BANK_PLAN.md`).
 

@@ -200,8 +200,15 @@
 - No private video URLs involved.
 
 ### Deferred (explicit)
-- SoundCloud integration: deferred to Phase 6F; no credentials added.
-- Uploaded MP3 private storage: deferred to Phase 6D.
-- Music Bank schema/migration: deferred to Phase 6C.
-- Copyright-free / AI music bank: deferred to Phase 6E.
+- SoundCloud integration: deferred to Phase 6F (**unchanged**).
+- Uploaded MP3 private storage: deferred to Phase 6D (**next** roadmap phase).
+- Copyright-free / AI music bank automation: deferred to Phase 6E+ (**unchanged**).
 - Stripe/billing: still deferred and untouched.
+
+## 2026-05-03 Phase 6C.2 — Music Bank staging + RLS/browser smoke
+
+- **Staging DB:** `public.music_tracks` live (`supabase db push`: `20260503120000_music_tracks.sql`); **`music_bank_tracks` legacy catalog untouched** by that migration (also applied sibling `20260502130000_*` where pending).
+- **RLS smoke:** `npm run music-tracks:rls-smoke` → **PASS** (own CRUD vs peer isolation, presets readable, anon reads zero rows).
+- **Browser:** authenticated athlete `/app/metronome` — manual track add/select/delete, BPM sync via **Use BPM for Metronome**, save attempt after score (**PASS**); UI disclaims playback (manual foundation).
+- **Gates:** `npm test` 540 PASS; `npm run build` / `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (readiness degraded for missing Stripe vars — unchanged policy).
+- **Still deferred:** SoundCloud (6F scope), uploaded MP3 storage (**Phase 6D next**), Stripe/billing activation.

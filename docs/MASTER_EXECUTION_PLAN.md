@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | SHIPPED (code) | Manual + app presets; migration `20260503120000`; SoundCloud / MP3 upload / AI catalog **deferred** |
+| Music Bank (`music_tracks`) | **STAGING-VERIFIED** | Manual + app presets; migration `20260503120000` applied on staging (**Phase 6C.2**); RLS smoke + athlete Metronome browser smoke PASS; legacy `music_bank_tracks` retained; SoundCloud / MP3 upload / AI catalog **still deferred** |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -513,9 +513,9 @@ None. Closed beta can proceed with staged warnings acknowledged.
 | `npm run type-check` | PASS | Zero errors |
 | `npm run build` | PASS | Exit 0 |
 | SoundCloud integration | DEFERRED | Phase 6F; no credentials added |
-| Uploaded MP3 storage | DEFERRED | Phase 6D |
-| Music Bank schema | DEFERRED | Phase 6C |
-| Copyright-free music bank | DEFERRED | Phase 6E |
+| Uploaded MP3 storage | DEFERRED | Uploaded MP3 private storage (Phase 6D roadmap) |
+| Music Bank schema (`music_tracks`) | COMPLETE | Migration `20260503120000`; **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
+| Copyright-free music bank | DEFERRED | Phase 6E roadmap |
 | Stripe/billing | DEFERRED | Unchanged |
 
 ### Phase 6A — Architecture documentation
@@ -574,11 +574,20 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - `docs/MVP5_GAMIFIED_LAYER_AUDIT.md` — Phase 6A/6B addendum + Phase 6B fix appended
 - `docs/MASTER_EXECUTION_PLAN.md` — Phase 6 section updated (this section)
 
-### Phase 6E — Stop Before APIs
-- SoundCloud: not started; no credentials; no schema; no UI.
-- Uploaded MP3: not started; no storage bucket; no upload flow.
-- Music Bank schema: not started; no migration files.
-- AI-generated music: not started.
-- All deferred phases require explicit owner approval before implementation begins.
+## Phase 6C.2 — Manual Music Bank staging verification (2026-05-03)
+
+- Source: branch `chore/source-control-stabilization`, commit `a9e2344` (deployed via `vercel deploy --prod --yes`).
+- Staging DB: linked `supabase db push` applied `20260502130000_music_bank_tracks.sql` + `20260503120000_music_tracks.sql` (**non-destructive** toward legacy catalog).
+- RLS/automation: `npm run music-tracks:rls-smoke` → **PASS** (`scripts/music-tracks-rls-smoke.mjs`).
+- Browser: athlete **`/app/metronome`** — Music Bank CRUD + BPM sync + metronome save flow **PASS** (see `docs/STAGING_SMOKE_RESULTS.md`).
+- Repo gates: **540** unit tests PASS; `npm run build` PASS; `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (billing disabled; readiness `degraded` for missing Stripe — unchanged).
+- **Next:** Phase 6D — **Uploaded MP3 private storage**. SoundCloud, Stripe checkout enablement remain **deferred**.
+
+### Phase 6E — Stop Before APIs (remaining deferred scopes)
+- SoundCloud: not started in product surface; **deferred**
+- Uploaded MP3: not started; no dedicated music upload bucket; **deferred (Phase 6D)**
+- Music Bank **`music_tracks`**: staging-shipped (**Phase 6C / 6C.2**); SoundCloud/embed/stream surfaces still off
+- AI-generated royalty-free catalog automation: **deferred**
+- All deferred API phases above require explicit owner approval before widening scope beyond manual Music Bank MVP.
 
 *This document is updated in-place as each phase completes.*
