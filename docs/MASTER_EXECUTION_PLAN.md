@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED (DB + tests) + Spotify staging `search` 400 root-caused (bad `market`) + fix in repo, deploy pending** | Manual + presets + **uploaded MP3** (private bucket, signed preview). **Deploy `22101da`:** UI **connected**; **`vanta.spotify`** logs showed **`search_http_error` 400** — **not** OAuth failure. **Fix:** validate/normalize **`SPOTIFY_MARKET`** (`UK`→`GB`, reject **`from_token`** for client-credentials, ISO allowlist). **SoundCloud** still **not connected**. **`spotify:smoke:ci`:** local **`SPOTIFY_*`** **missing**. **Stripe** deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED — Spotify search/import live on `vanta-beta` (`appVersion` `2c4884b`)** | **`ca86bb9`:** **`SPOTIFY_MARKET`** normalization (**`UK`→`GB`**, ignore **`from_token`**, ISO allowlist). **`2c4884b`:** **`GET /v1/search`** **`limit`** capped at **10** (API max; prior **`limit=15`** → **400 Invalid limit**). Manual BPM + embed/external; **no** persisted **`preview_url`**. **SoundCloud** not connected. **`spotify:smoke:ci`:** local **`SPOTIFY_*`** absent (**blocked**). **Uploaded MP3** privacy unchanged (**`music-upload:smoke` PASS**). **Stripe** deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -513,7 +513,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 | `npm run type-check` | PASS | Zero errors |
 | `npm run build` | PASS | Exit 0 |
 | SoundCloud integration | DEFERRED (staging priority vs Spotify) | Phase 6F code dormant until `SOUNDCLOUD_*` |
-| Spotify Music Bank import | CODE READY | Phase 6F.3; `SPOTIFY_*` server-only; see ENVIRONMENT §1.5c |
+| Spotify Music Bank import | **LIVE `vanta-beta` (`2c4884b`)** | Phase 6F.3; **`SPOTIFY_*`** server-only; **`limit≤10`** on **`GET /search`**; see ENVIRONMENT §1.5c · **`docs/STAGING_SMOKE_RESULTS.md`**
 | Uploaded MP3 storage | STAGING DB + smoke PASS | Migration `20260504000000` applied; `music-upload:smoke` PASS; browser upload on deployed URL pending redeploy alignment |
 | Music Bank schema (`music_tracks`) | COMPLETE | Migrations `20260503120000` (+ `20260505120000` **`provider=spotify`**); **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
 | Copyright-free music bank | DEFERRED | Phase 6E roadmap |
@@ -594,7 +594,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - **Limitations:** no BPM detection, no waveform, catalog live APIs require owner **`SPOTIFY_*`** (priority) or **`SOUNDCLOUD_*`**, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
-- Spotify: **Vercel `SPOTIFY_*` configured**; **`20260505120000`** applied; **`search` HTTP 400** on staging traced to **`SPOTIFY_MARKET`** — **code fix merged**; **redeploy `vanta-beta`** + **`spotify-probe`** (Bearer) + browser import smoke (**`docs/STAGING_SMOKE_RESULTS.md`**, **`docs/deployment/ENVIRONMENT.md`** §1.5c)
+- Spotify: **Vercel `SPOTIFY_*` configured**; **`20260505120000`** applied; **`ca86bb9`** **`SPOTIFY_MARKET`** normalization + **`2c4884b`** search **`limit`** cap (**400 Invalid limit** when **`limit=15`**); **`vanta-beta`** browser search/import verified (**`docs/STAGING_SMOKE_RESULTS.md`**, **`docs/deployment/ENVIRONMENT.md`** §1.5c)
 - SoundCloud: **code retained**; staging **`SOUNDCLOUD_*`** deferred vs Spotify
 - Uploaded MP3: **Phase 6D staging DB + automated smoke complete** — browser upload on **`vanta-beta`** pending deploy alignment with repo
 - Music Bank **`music_tracks`**: staging-shipped; **Spotify** UI first + **SoundCloud** optional when configured

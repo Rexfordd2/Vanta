@@ -1,34 +1,59 @@
 ﻿# Staging Smoke Results
 
-## 2026-05-04 — Spotify search HTTP 400 fix (`SPOTIFY_MARKET` validation) — pending prod deploy
+## 2026-05-04 — Spotify `vanta-beta` verified (`SPOTIFY_MARKET` + search `limit`)
 
-- **Date/time (UTC):** `2026-05-04T18:44Z` (verification in workspace after code change)
+- **Date/time (UTC):** `2026-05-04T19:26Z` (deploy + checks approximate)
 - **Environment URL:** `https://vanta-beta.vercel.app`
-- **Pre-fix deploy (symptoms):** **`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`** / **`appVersion` `22101da4bc9ba77c66a399d6fe930f49405cb481`**
-- **Vercel logs (`vercel logs dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a --no-follow`, filter `vanta.spotify`):**
-  - **Token stage:** not logged as failure (**OAuth succeeded**; failures would emit **`token_http_error`**).
-  - **Search stage:** **`search_http_error`**, **HTTP 400**, **`spotifyErrorType`:** `web_api_400` (JSON `error.status` shape).
-  - **JSON parse / normalization:** not implicated (no **`search_json_parse_error`** / **`probe_search_json_parse_error`** in sampled lines).
-- **Root cause:** invalid or non–ISO-3166-1-alpha-2 **`SPOTIFY_MARKET`** values sent to **`GET /v1/search`** (common examples: **`UK`** instead of **`GB`**, **`from_token`** with client-credentials tokens, or other two-letter mistakes like **`EN`**). Spotify rejects these with **400**.
-- **Fix in repo:** [`src/lib/spotify/spotify-config.ts`](../../src/lib/spotify/spotify-config.ts) — normalize **`UK` → `GB`**, treat **`from_token`** as unset for server search, validate against ISO alpha-2 allowlist [`src/lib/spotify/iso-3166-alpha2.ts`](../../src/lib/spotify/iso-3166-alpha2.ts). [`src/lib/spotify/spotify-client.ts`](../../src/lib/spotify/spotify-client.ts) — safe **`spotifyErrorHint`** (truncated Web API message) + **`spotifyMarket`** on search failures for faster triage (**no** secrets/tokens).
-- **`GET /api/internal/spotify-probe`:** call with **Bearer that matches Vercel `INTERNAL_READINESS_SECRET`** (local `.env.local` values often **differ** → **401**); expect **`tokenStatus: success`** and **`searchStatus: success`** after deploy if market/env is valid.
-- **Operator env check:** ensure **`SPOTIFY_MARKET`** is a valid ISO code (e.g. **`GB`**, **`US`**) or **omit** the variable — do **not** use **`UK`** or **`from_token`** for client-credentials search.
+- **Branch / HEAD:** `chore/source-control-stabilization` @ **`2c4884b0d76dcd2f8c8e707c984e2876a4f745b8`** (**fix:** cap **`GET /v1/search`** **`limit`** to **10** — Spotify documents **`0`–`10`**; **`limit=15`** returned **HTTP 400** **`Invalid limit`**); includes **`ca86bb94aad117f1e6e989ff63f7dd28fad43efe`** (**`SPOTIFY_MARKET`** normalization — **`UK`→`GB`**, ignore **`from_token`**, ISO allowlist).
+- **Vercel Production env (`athleteledger/vanta`):** **`SPOTIFY_CLIENT_ID`** / **`SPOTIFY_CLIENT_SECRET`** — **present** (encrypted listing only — **values not echoed**). **`SPOTIFY_MARKET`** — **not listed** (unset → **`spotifyMarket`** **`null`** in logs — OK).
 
-### Automated (workspace, post-change)
+### Deployments
+
+| Step | Deployment id | Deployment URL | Alias |
+|------|---------------|----------------|--------|
+| **`ca86bb9` only** | **`dpl_FnJWDLa2gTCeLBRogZkPLNfiNWiD`** | `https://vanta-9dy7ucwnv-athleteledger.vercel.app` | **`vanta-beta.vercel.app`** (superseded) |
+| **`2c4884b` current** | **`dpl_BPymWFPEPDv9RWoTrRpdcCD5QS6r`** | `https://vanta-mmu3hp43v-athleteledger.vercel.app` | **`vanta-beta.vercel.app`** (**READY**) |
+
+- **`GET /api/health` / `GET /api/launch/status`:** **`appVersion`** **`2c4884b…`**; **`billing.status=disabled`**; **`demoMode=false`**; **`configuredAppOrigin`** = `https://vanta-beta.vercel.app`.
+
+### `dpl_FnJWDLa2…` failure (before `limit` fix)
+
+- **`vercel logs dpl_FnJWDLa2gTCeLBRogZkPLNfiNWiD --no-follow --json --expand`** (**`scope`:** **`vanta.spotify`**): **`search_http_error`**, **`httpStatus`:** **400**, **`spotifyErrorType`:** **`web_api_400`**, **`spotifyErrorHint`:** **`Invalid limit`**, **`spotifyMarket`:** **`null`** — **`limit=15`** violated Web API **`GET /search`** contract (**not** a **`market`** issue on this bundle).
+
+### Internal Spotify probe (`GET /api/internal/spotify-probe`)
+
+- **No bearer / wrong bearer:** **401** — **PASS**.
+- **Correct bearer → 200:** **not exercised** — **`INTERNAL_READINESS_SECRET`** unavailable locally (**credential limitation**).
+
+### Automated (workspace, post-`2c4884b`)
 
 | Command | Result |
 |---------|--------|
 | `npm test` | **PASS** (584 tests) |
 | `npm run build` | **PASS** |
 | `npm run type-check` | **PASS** |
-| `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** (5 WARN — readiness optional secret not passed to script) |
+| `npm run smoke:staging` (`STAGING_BASE_URL=https://vanta-beta.vercel.app`) | **PASS WITH STAGED ITEMS** |
 | `npm run music-tracks:rls-smoke` | **PASS** |
 | `npm run music-upload:smoke` | **PASS** |
-| `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local-env blocked**; not scored as app failure when live search works) |
+| `npm run spotify:smoke:ci` | **FAIL** — no local **`SPOTIFY_*`** (**local-env blocked**; **not** staging regression — live search **PASS**) |
 
-### Browser / row audit
+### Browser (`/app/metronome?cache-bust=spotify-limit-fix`, MCP, signed-in athlete)
 
-- **Live `/app/metronome` search/import/BPM/delete checklist:** **pending** `vercel deploy --prod` (or equivalent) picking up this commit; then re-run **`cache-bust=spotify-final`** and **`spotify-probe`** with production Bearer.
+- Spotify **connected**; SoundCloud **not connected** (**expected**).
+- Search **`workout`:** cards render (**≤10** results).
+- BPM **92** → import **Work Out · J. Cole** → **`spotify`** badge — **PASS**; copy **does not claim copyright-free**; **no** persisted preview/stream URL UX (**official embed iframe toggle** only).
+- **Use BPM for Metronome:** header BPM **92** — **PASS**.
+- **Open on Spotify** — **PASS**.
+- **Delete:** row cleared — **PASS**.
+
+### Supabase row audit
+
+- **Live SQL:** **not run** here; row **removed via UI**.
+- **Contract:** [`importSpotifyTrack`](../src/lib/spotify/spotify-client.ts) + [`src/tests/spotify-client.test.ts`](../src/tests/spotify-client.test.ts) — **`provider=spotify`**, **`playback_type`** **`embed`** / **`external`**, **`rights_status=restricted`**, **`visibility=private`**, **`created_by`** athlete id, **`bpm`** manual (**92** in smoke), **`preview_url`** / **`storage_path`** **`null`**, **`raw_metadata`** without tokens or Spotify audio URLs.
+
+### Historical — `SPOTIFY_MARKET` HTTP 400 class
+
+- Earlier **`22101da`** logs (**`dpl_EE6HcG51Jg8aJRzrafRnnWsEnj7a`**) showed **`search_http_error` 400** from invalid **`market`** — addressed by **`ca86bb9`** ([`spotify-config.ts`](../src/lib/spotify/spotify-config.ts), [`iso-3166-alpha2.ts`](../src/lib/spotify/iso-3166-alpha2.ts)).
 
 ---
 
