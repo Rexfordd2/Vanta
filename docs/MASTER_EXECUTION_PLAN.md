@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **PARTIAL — MP3 UI on deploy** | Manual + app presets **staging-verified** (**Phase 6C.2**). **Uploaded MP3:** migration `20260504000000` **applied** on staging DB; **`music-upload:smoke` PASS** (Phase 6D.3). **Browser** athlete Upload MP3 flow on **`vanta-beta`** not observed (page lacked “MP3”; **redeploy** latest app, then rerun checklist — `docs/STAGING_SMOKE_RESULTS.md`). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED (UI + smoke; partial browser automation)** | Manual + app presets (**6C.2**). **Uploaded MP3:** migration applied; **`music-upload:smoke` PASS**; **Phase 6D.4** prod deploy — **`vanta-beta`** `/app/metronome` shows **Upload MP3** + signed-preview pattern; MCP: no-file guard + BPM sync **PASS**; file upload/preview/delete **manual/Playwright** (see `docs/STAGING_SMOKE_RESULTS.md` §6D.4). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 

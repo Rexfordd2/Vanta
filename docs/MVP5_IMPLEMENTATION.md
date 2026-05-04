@@ -165,7 +165,7 @@
 - UI: Music Bank **Upload MP3** section + optional HTML5 preview after loading a signed URL.
 - Automated tests: **554** PASS including `uploaded-track-validation` suite; `npm run type-check` / `npm run build` PASS.
 - **Not in scope:** SoundCloud, Stripe, public/global leaderboard, paid challenges, AI music, copyright-free claims, BPM auto-detection, waveform, durable public audio URLs.
-- **Staging:** migration applied + **`npm run music-upload:smoke` PASS** (Phase 6D.3); browser athlete checklist on live URL after **redeploy** — see `docs/STAGING_SMOKE_RESULTS.md`.
+- **Staging:** migration applied + **`npm run music-upload:smoke` PASS**; **Phase 6D.4** prod deploy + live **Upload MP3** UI on **`vanta-beta`** — see `docs/STAGING_SMOKE_RESULTS.md` §6D.4.
 
 ## 2026-05-04 Phase 6D.2 — Uploaded MP3 staging verification (checkpoint)
 
@@ -186,5 +186,13 @@
 - **`npm run music-upload:smoke`:** **PASS** (upload, signed URL for owner, peer/anon blocked, cleanup).
 - **Browser (`vanta-beta` `/app/metronome`):** snapshot search found **no “MP3”**; Music Bank copy still **manual-only / no playback** — **deploy likely behind repo**; full athlete upload checklist **deferred to post-redeploy**.
 - **Repo gates (rerun):** **`npm test` 554 PASS**; **`npm run type-check` PASS**; **`npm run build` PASS** (non-blocking ESLint warnings in listed test files).
+- **SoundCloud** / **Stripe** remain **deferred**.
+
+## 2026-05-04 Phase 6D.4 — Beta redeploy + browser verification (uploaded MP3 UI)
+
+- **Deploy:** Branch **`chore/source-control-stabilization`** at **`e27c2f9`**; **`vercel deploy --prod --yes`** refreshed **`https://vanta-beta.vercel.app`**; **`appVersion`** on `/api/health` matches **`e27c2f9`**.
+- **Live UI:** **`/app/metronome`** shows **Upload MP3** (file input for MP3, rights checkbox, title/artist/BPM, **Your tracks**, **Load preview (signed URL, ~60s)** for uploads).
+- **Browser (Cursor MCP):** Submit upload with no file → **“Choose an MP3 file.”** (**PASS**). Preset **Groove 100** + **Use BPM for Metronome** → metronome BPM **100** (**PASS**). Full MP3 attach / rights-without-check / invalid type / preview audio / browser delete: **not automated here** (`<input type="file">`); **`music-upload:smoke`** covers upload, signed URL rules, isolation, delete.
+- **Automated:** **`npm run smoke:staging`** **PASS WITH STAGED ITEMS** (`4 PASS / 6 WARN / 0 FAIL`; readiness **401** — local vs Vercel secret staged); **`music-upload:smoke` PASS**; **`npm test` 554**; **`npm run build` / `npm run type-check` PASS**.
 - **SoundCloud** / **Stripe** remain **deferred**.
 

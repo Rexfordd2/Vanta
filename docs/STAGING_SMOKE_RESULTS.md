@@ -1152,3 +1152,26 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 
 - **SoundCloud:** deferred
 - **Stripe / billing checkout:** deferred / staged warnings as documented elsewhere
+
+---
+
+## 2026-05-04 Phase 6D.4 — Deploy uploaded MP3 UI + browser verification
+
+- **Source control:** branch **`chore/source-control-stabilization`**; clean tree for **deploy**; deploy **`appVersion`** matched commit **`e27c2f9`** (`docs: verify uploaded MP3 staging storage`); feat commit **`22a4223`** (`feat: add private uploaded MP3 music tracks`) **in history**; evidence consolidated in **`docs: verify uploaded MP3 browser flow`** (this repo commit).
+- **Deploy:** **`vercel deploy --prod --yes`** → **READY**; production URL `https://vanta-kp7chteb2-athleteledger.vercel.app`; alias **`https://vanta-beta.vercel.app`** updated; deployment id **`dpl_9DunMzsCZB8TMqczsEZZyzycfBzD`** (inspect URL recorded in CI/deploy log only).
+- **Probes:** **`GET /api/health`** OK — `appVersion` **`e27c2f9094871b030a3b92ad6f1328657bd05fe3`** (matches **`HEAD`**); **`GET /api/launch/status`** OK — `demoMode: false`, `demoModeSetting: "false"`, `billing.status: disabled`, `configuredAppOrigin: https://vanta-beta.vercel.app`.
+- **Upload MP3 UI live (`/app/metronome`):** **PASS** — **Music Bank** panel shows **Upload MP3**, **MP3 file** input (`accept` **`.mp3` / `audio/mpeg` / `audio/mp3`**), rights acknowledgement checkbox, **Title** / **Artist** / **BPM** fields, **Your tracks** + **App presets**, and **Load preview (signed URL, ~60s)** for uploaded tracks (copy + control after load); aligns with deployed **`appVersion`** (no manual-only drift).
+- **Browser checklist (Cursor browser MCP):**
+  - Submit **Upload MP3** with metadata but **no file chosen** → inline error **“Choose an MP3 file.”** (**PASS** — client guard).
+  - **Rights-without-checkbox** + **invalid MIME** + **full upload / Load preview / delete** for MP3: **not completed in this tool** — `<input type="file">` is not fillable as text; use a real browser or Playwright **`setInputFiles`** for end-to-end. Client/server messages for rights and MIME are implemented (`music-bank-panel.tsx`, `uploadMp3MusicTrackAction`, `assertUploadedMp3MimeAndSize`).
+  - **BPM sync:** select app preset **Groove 100**, **Use BPM for Metronome** → metronome **BPM** reads **100** (slider + manual + tempo copy) (**PASS**).
+  - **Metronome Start → mark reps → score → save attempt:** **partial** — **Start** control **click intercepted** by fixed bottom **Athlete app** nav in automation after scroll; not re-run successfully in MCP session.
+- **Signed URL / privacy:** **No public bucket or durable public playback URL in product copy**; preview is **short-lived signed URL** only (`getMusicTrackSignedPlaybackUrlAction`, ~60s). **Automated `music-upload:smoke`** again **PASS** — owner signed URL OK; peer/anon blocked; cleanup OK — **secrets/URLs not printed**.
+- **Delete cleanup (uploaded MP3):** **fully exercised in `music-upload:smoke`** (Storage object + row); **browser delete** for MP3 **not** re-run in MCP (same file-input limitation for re-upload after delete).
+- **`npm run smoke:staging`** (`STAGING_BASE_URL=https://vanta-beta.vercel.app`, `INTERNAL_READINESS_SECRET` loaded from **`.env.local`** without printing): **PASS WITH STAGED ITEMS** — **`4 PASS / 6 WARN / 0 FAIL`**; readiness **`401`** with Bearer (**local secret ≠ Vercel** — **staged warning**, unchanged).
+- **`npm run music-upload:smoke`:** **PASS**.
+- **Repo gates:** **`npm test`** **554** PASS; **`npm run type-check`** PASS; **`npm run build`** PASS (non-blocking ESLint warnings in **`src/tests/api-events.test.ts`**, **`src/tests/upload-flow.test.ts`** only).
+
+### Remaining limitations (unchanged)
+
+- No BPM auto-detection, no waveform, **SoundCloud** deferred, no AI music, no public sharing; **Stripe** / billing checkout **deferred**.

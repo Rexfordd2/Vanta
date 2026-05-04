@@ -212,7 +212,7 @@
 - **App:** `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction` (~60s), Music Bank upload UI + optional preview; `music_tracks` rows `provider=uploaded_mp3`, `playback_type=upload`, manual BPM; rights acknowledgement required.
 - **Tests/smoke:** `src/tests/uploaded-track-validation.test.ts`; `npm run music-upload:smoke`.
 - **Still not shipped:** SoundCloud, Stripe checkout enablement, BPM auto-detect, waveform, AI catalog, public sharing.
-- **Staging verification:** **DB + `music-upload:smoke` PASS** (Phase 6D.3) — browser MP3 upload on live deploy pending **redeploy** alignment (staging Metronome snapshot lacked “MP3” text).
+- **Staging verification:** **DB + `music-upload:smoke` PASS**; **Phase 6D.4** redeploy — live **`vanta-beta` `/app/metronome`** shows **Upload MP3** UI; MCP browser: no-file submit + BPM sync **PASS**; file-based upload/preview/delete **manual / Playwright** (not MCP).
 
 ## 2026-05-03 Phase 6C.2 — Music Bank staging + RLS/browser smoke
 
@@ -220,4 +220,4 @@
 - **RLS smoke:** `npm run music-tracks:rls-smoke` → **PASS** (own CRUD vs peer isolation, presets readable, anon reads zero rows).
 - **Browser:** authenticated athlete `/app/metronome` — manual track add/select/delete, BPM sync via **Use BPM for Metronome**, save attempt after score (**PASS**); UI disclaims playback (manual foundation).
 - **Gates:** `npm test` 540 PASS; `npm run build` / `npm run type-check` PASS; `npm run smoke:staging` PASS WITH STAGED ITEMS (readiness degraded for missing Stripe vars — unchanged policy).
-- **Note (post–6C.2 / 6D.3):** **Uploaded MP3** storage migration + **`music-upload:smoke`** **PASS** on staging DB; **browser** upload on **`vanta-beta`** pending **redeploy** (see `docs/STAGING_SMOKE_RESULTS.md` Phase 6D.3).
+- **Note (post–6D.4):** **Uploaded MP3** storage + **`music-upload:smoke`** **PASS**; **browser** shows **Upload MP3** on **`vanta-beta`** after prod deploy; full file workflow **manual** or **Playwright** (see `docs/STAGING_SMOKE_RESULTS.md` Phase 6D.4).
