@@ -1,3 +1,4 @@
+import { resolveDeploymentAppVersion } from "@/lib/server/deployment-version";
 import { NextResponse } from "next/server";
 
 /**
@@ -17,6 +18,7 @@ export async function GET() {
     {
       status: "ok",
       service: "vanta",
+      appVersion: resolveDeploymentAppVersion(),
       ts: new Date().toISOString(),
     },
     {
