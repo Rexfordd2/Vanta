@@ -51,6 +51,7 @@
   - Adjustable Metronome (`/app/metronome`) + save path.
   - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no SoundCloud / external stream URLs persisted; no public audio.
 - Remaining non-blocking gaps:
+  - **`music-tracks` Storage bucket staging apply** (`20260504000000`) + **`npm run music-upload:smoke`** + athlete browser upload checklist before calling uploaded-MP3 path fully staging-validated (**code shipped in Phase 6D**).
   - richer coach challenge assignment workflows,
   - optional team-level private challenge aggregates,
   - UX polish from pilot feedback.

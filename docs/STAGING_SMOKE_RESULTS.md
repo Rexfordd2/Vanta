@@ -1119,3 +1119,34 @@ Result:
 
 - **Manual Music Bank staging-ready:** **YES** (migration applied, RLS smoke PASS, athlete Metronome browser smoke PASS).
 - **Uploaded MP3 staging-ready:** **PENDING** — run Phase 6D checklist above after bucket migration on staging.
+
+---
+
+## 2026-05-04 — Phase 6D.2 Preflight + local verification (uploaded MP3)
+
+### Migration SQL safety (`auth.uidCR()` preflight)
+
+- **`auth.uidCR()`:** not present anywhere in the repo (**documentation typo only**).
+- Policies use **`auth.uid()`**. Path ownership uses **`public.storage_path_athlete_id(name)`** (defined in `supabase/migrations/20260406120000_vanta_initial_schema.sql` — immutable SQL, parses first path segment as UUID when RFC-4122 shaped).
+- `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`: bucket **`music-tracks`** with **`public = false`**; **`file_size_limit = 20971520`** (20 MiB); MIME allow-list **`audio/mpeg`** + **`audio/mp3`** only; **`to authenticated`** on all policies; **`storage_path_athlete_id(name) = auth.uid()`** on SELECT/INSERT/UPDATE/DELETE; no `anon` policies; no `DROP TABLE`; no durable public URLs in migration.
+
+### Staging-oriented smoke / migration (Cursor agent workspace session)
+
+With env loaded locally (URLs/keys loaded from `.env.local` merged per smoke scripts):
+
+- **`supabase db push`** to owner staging link: **not run** here (staging apply remains owner/next session).
+- **`npm run smoke:staging`:** **FAIL** — **`STAGING_BASE_URL` missing** (`node scripts/smoke-check.mjs` requires origin in shell, e.g. PowerShell `$env:STAGING_BASE_URL = "https://…"`).
+- **`npm run music-upload:smoke`:** **FAIL overall** — storage upload failed with **`Bucket not found`** (consistent with **`20260504000000`** migration **not yet applied** to the linked Supabase project, or wrong project keyed in env). Cleanup branch still deleted test row (**PASS**). Re-run **after** staging bucket exists.
+- **Browser Music Bank uploaded-MP3 smoke:** **not run** here (manual athlete session + checklist still pending).
+
+### Local repo gates (workspace)
+
+- Branch **`chore/source-control-stabilization`**; **`git status --short`** empty (**clean**) at verification time.
+- **`npm test`:** **PASS** — 554 tests
+- **`npm run type-check`:** **PASS**
+- **`npm run build`:** **PASS** (non-blocking ESLint warnings unchanged in listed test-only files)
+
+### Deferred (unchanged)
+
+- **SoundCloud:** deferred
+- **Stripe / billing checkout:** deferred / staged warnings as documented elsewhere

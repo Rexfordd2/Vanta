@@ -167,3 +167,12 @@
 - **Not in scope:** SoundCloud, Stripe, public/global leaderboard, paid challenges, AI music, copyright-free claims, BPM auto-detection, waveform, durable public audio URLs.
 - **Staging:** apply migration + run `npm run music-upload:smoke` after deploy; record results in `docs/STAGING_SMOKE_RESULTS.md`.
 
+## 2026-05-04 Phase 6D.2 — Uploaded MP3 staging verification (checkpoint)
+
+- **Migration SQL audit:** **`auth.uidCR()` does not exist in repo** (report typo); policies use **`auth.uid()`**. Owner-only Storage path check uses **`storage_path_athlete_id`** (existing helper). Migration is consistent with **`audio/mpeg` + `audio/mp3`**, 20 MB cap, **`public=false`**, **`authenticated`**-only roles.
+- **`npm run smoke:staging`:** skipped/failed until **`STAGING_BASE_URL`** set in shell (see `scripts/smoke-check.mjs`).
+- **`npm run music-upload:smoke`:** observed **`Bucket not found`** against linked `.env.local` project until **`20260504000000`** applied — treat as blocker for declaring MP3 path staging-ready.
+- **Browser upload smoke:** athlete checklist (rights gate, MIME/size rejections, preview via signed URL, BPM → metronome save, delete) still **manual / pending**.
+- **Local gates rerun:** **`npm test` 554 PASS**; **`npm run type-check` / `npm run build`** **PASS**.
+- **SoundCloud** / **Stripe** remain **deferred**.
+

@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **STAGING-VERIFIED** | Manual + app presets; migration `20260503120000` applied on staging (**Phase 6C.2**); RLS smoke + athlete Metronome browser smoke PASS; legacy `music_bank_tracks` retained; SoundCloud / MP3 upload / AI catalog **still deferred** |
+| Music Bank (`music_tracks`) | **PARTIAL — MP3 staging pending** | Manual + app presets **staging-verified** (**Phase 6C.2**). **Uploaded MP3:** migration `20260504000000` shipped in repo (**`22a4223`**); **`supabase db push` + smoke + browser checklist** still required before uploaded-MP3 path is staging-ready (**see `docs/STAGING_SMOKE_RESULTS.md`**). **SoundCloud** + **Stripe** deferred; AI catalog deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
