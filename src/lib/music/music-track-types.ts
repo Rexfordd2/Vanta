@@ -2,6 +2,7 @@
 export type MusicProvider =
   | "manual"
   | "soundcloud"
+  | "spotify"
   | "uploaded_mp3"
   | "royalty_free"
   | "ai_generated"
@@ -28,6 +29,7 @@ export type RightsStatus =
 export const MUSIC_PROVIDERS: readonly MusicProvider[] = [
   "manual",
   "soundcloud",
+  "spotify",
   "uploaded_mp3",
   "royalty_free",
   "ai_generated",
@@ -61,7 +63,7 @@ export const RIGHTS_STATUSES: readonly RightsStatus[] = [
 /** Raw user/API input before validation (manual MVP). */
 export type MusicTrackInput = {
   provider: MusicProvider;
-  /** External catalog id (e.g. SoundCloud track id / URN fragment). */
+  /** External catalog id (e.g. Spotify track id, SoundCloud track id / URN fragment). */
   providerTrackId?: string | null;
   title: string;
   artist?: string | null;

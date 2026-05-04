@@ -9,15 +9,19 @@ import {
   deleteMyMusicTrackAction,
   getMusicTrackSignedPlaybackUrlAction,
   getSoundCloudMusicBankStatusAction,
+  getSpotifyMusicBankStatusAction,
   importSoundCloudTrackAction,
+  importSpotifyTrackAction,
   listAppPresetMusicTracksAction,
   listMyMusicTracksAction,
   searchSoundCloudTracksAction,
+  searchSpotifyTracksAction,
   uploadMp3MusicTrackAction,
   type CreateManualMusicTrackPayload,
   type MusicTrackDto,
 } from "@/app/app/actions";
 import type { SoundCloudTrackSearchResult } from "@/lib/soundcloud/soundcloud-types";
+import type { SpotifyTrackSearchResult } from "@/lib/spotify/spotify-types";
 
 function parseTagInput(raw: string): string[] {
   return raw
@@ -62,6 +66,16 @@ export function MusicBankPanel({
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [playbackUrl, setPlaybackUrl] = useState<string | null>(null);
 
+  const [spConfigured, setSpConfigured] = useState<boolean | null>(null);
+  const [spMissing, setSpMissing] = useState<string[]>([]);
+  const [spQuery, setSpQuery] = useState("");
+  const [spResults, setSpResults] = useState<SpotifyTrackSearchResult[]>([]);
+  const [spPicked, setSpPicked] = useState<SpotifyTrackSearchResult | null>(null);
+  const [spImportBpm, setSpImportBpm] = useState("");
+  const [spPlaybackPref, setSpPlaybackPref] = useState<"embed" | "external">("embed");
+  const [spSearchPending, setSpSearchPending] = useState(false);
+  const [allowSpotifyEmbedPreview, setAllowSpotifyEmbedPreview] = useState(true);
+
   const [scConfigured, setScConfigured] = useState<boolean | null>(null);
   const [scMissing, setScMissing] = useState<string[]>([]);
   const [scQuery, setScQuery] = useState("");
@@ -100,15 +114,22 @@ export function MusicBankPanel({
     let cancelled = false;
     void (async () => {
       try {
-        const s = await getSoundCloudMusicBankStatusAction();
+        const [sSc, sSp] = await Promise.all([
+          getSoundCloudMusicBankStatusAction(),
+          getSpotifyMusicBankStatusAction(),
+        ]);
         if (!cancelled) {
-          setScConfigured(s.configured);
-          setScMissing(s.missing);
+          setScConfigured(sSc.configured);
+          setScMissing(sSc.missing);
+          setSpConfigured(sSp.configured);
+          setSpMissing(sSp.missing);
         }
       } catch {
         if (!cancelled) {
           setScConfigured(false);
           setScMissing(["SOUNDCLOUD_CLIENT_ID", "SOUNDCLOUD_CLIENT_SECRET"]);
+          setSpConfigured(false);
+          setSpMissing(["SPOTIFY_CLIENT_ID", "SPOTIFY_CLIENT_SECRET"]);
         }
       }
     })();
@@ -273,13 +294,64 @@ export function MusicBankPanel({
     }
   }
 
-  function parseScImportBpm(): number | null {
-    if (scImportBpm.trim() === "") return null;
-    const n = Number.parseFloat(scImportBpm);
+  function parseCatalogImportBpm(raw: string): number | null {
+    if (raw.trim() === "") return null;
+    const n = Number.parseFloat(raw);
     if (!Number.isFinite(n)) {
       throw new Error("Invalid BPM.");
     }
     return n;
+  }
+
+  async function handleSpotifySearch(e: React.FormEvent) {
+    e.preventDefault();
+    setFormError(null);
+    if (FLAGS.demoMode || !spConfigured) return;
+    setSpSearchPending(true);
+    try {
+      const res = await searchSpotifyTracksAction(spQuery);
+      if (!res.ok) {
+        setFormError(res.error);
+        setSpResults([]);
+        return;
+      }
+      setSpResults(res.tracks);
+      setSpPicked(null);
+    } finally {
+      setSpSearchPending(false);
+    }
+  }
+
+  async function handleSpotifyImportFromPicked() {
+    setFormError(null);
+    if (FLAGS.demoMode || !spPicked) return;
+    let bpm: number | null;
+    try {
+      bpm = parseCatalogImportBpm(spImportBpm);
+    } catch {
+      setFormError("Invalid BPM.");
+      return;
+    }
+    setPending(true);
+    try {
+      const res = await importSpotifyTrackAction({
+        result: spPicked,
+        bpm,
+        playbackMode: spPlaybackPref,
+      });
+      if (!res.ok) {
+        setFormError(res.error);
+        return;
+      }
+      setSpPicked(null);
+      setSpImportBpm("");
+      setSpResults([]);
+      setSpQuery("");
+      await refreshLists();
+      setSelectedId(res.track.id);
+    } finally {
+      setPending(false);
+    }
   }
 
   async function handleSoundCloudImportFromPicked() {
@@ -287,7 +359,7 @@ export function MusicBankPanel({
     if (FLAGS.demoMode || !scPicked) return;
     let bpm: number | null;
     try {
-      bpm = parseScImportBpm();
+      bpm = parseCatalogImportBpm(scImportBpm);
     } catch {
       setFormError("Invalid BPM.");
       return;
@@ -321,7 +393,7 @@ export function MusicBankPanel({
     if (FLAGS.demoMode) return;
     let bpm: number | null;
     try {
-      bpm = parseScImportBpm();
+      bpm = parseCatalogImportBpm(scImportBpm);
     } catch {
       setFormError("Invalid BPM.");
       return;
@@ -359,12 +431,14 @@ export function MusicBankPanel({
       <Card flush>
         <div className="p-4 flex flex-col gap-4">
           <p className="text-vanta-smoke text-xs">
-            Manual entries, SoundCloud metadata imports, and private MP3 uploads. Use BPM with
-            Metronome or Just Lift. SoundCloud tracks are not claimed as copyright-free — they stay{' '}
-            <span className="text-vanta-ash">restricted</span> with embed/external links only (no Vanta
-            streaming). For MP3 uploads we do not verify copyright — you confirm you may use the audio (
-            <span className="text-vanta-ash">user_provided</span>). Files stay private; optional preview
-            uses a short-lived signed link (not stored).
+            Manual entries, Spotify metadata imports (priority), optional SoundCloud imports, and private
+            MP3 uploads. Spotify tracks are imported as metadata only — Vanta does not download or stream
+            Spotify audio. Use BPM with Metronome or Just Lift. Catalog imports stay{' '}
+            <span className="text-vanta-ash">restricted</span> with official embed or external links only
+            (no Vanta-hosted Spotify playback). Tracks are not claimed as copyright-free. For MP3 uploads we
+            do not verify copyright — you confirm you may use the audio (
+            <span className="text-vanta-ash">user_provided</span>). Files stay private; optional preview uses a
+            short-lived signed link (not stored).
           </p>
           {FLAGS.demoMode && (
             <p className="text-signal-amber text-xs">Music Bank is disabled in demo mode.</p>
@@ -442,6 +516,150 @@ export function MusicBankPanel({
               Save manual track
             </Button>
           </form>
+
+          <div className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+            <p className="text-vanta-white text-sm font-medium">Spotify</p>
+            <p className="text-vanta-smoke text-xs">
+              Search to save track metadata in your Music Bank. Set BPM manually for Metronome / Just Lift.
+              Playback is only via Spotify&apos;s site or the official embed — preview URLs and streams are
+              never stored.
+            </p>
+            {spConfigured === null && (
+              <p className="text-vanta-smoke text-xs">Checking Spotify connection…</p>
+            )}
+            {spConfigured === false && (
+              <p className="text-vanta-smoke text-xs">
+                Spotify import is not connected yet.
+                {spMissing.length > 0 && (
+                  <span className="block font-mono text-[10px] mt-1 text-vanta-ash">
+                    Missing: {spMissing.join(", ")}
+                  </span>
+                )}
+              </p>
+            )}
+            {spConfigured === true && (
+              <>
+                <form onSubmit={handleSpotifySearch} className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                      Search tracks
+                    </span>
+                    <div className="flex gap-2 flex-wrap">
+                      <input
+                        value={spQuery}
+                        onChange={(e) => setSpQuery(e.target.value)}
+                        disabled={disableActions || spSearchPending}
+                        placeholder="Artist or title"
+                        className="flex-1 min-w-[140px] px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                      />
+                      <Button
+                        type="submit"
+                        variant="secondary"
+                        disabled={disableActions || spSearchPending}
+                      >
+                        Search
+                      </Button>
+                    </div>
+                  </label>
+                </form>
+                {spResults.length > 0 && (
+                  <div className="flex flex-col gap-1 max-h-56 overflow-y-auto">
+                    {spResults.map((r) => (
+                      <button
+                        key={r.providerTrackId}
+                        type="button"
+                        disabled={disableActions}
+                        onClick={() => setSpPicked(r)}
+                        className={`flex items-center gap-2 text-left text-xs px-2 py-1 rounded-sm border ${
+                          spPicked?.providerTrackId === r.providerTrackId
+                            ? "border-signal-red text-vanta-white bg-vanta-charcoal"
+                            : "border-vanta-steel text-vanta-smoke hover:border-vanta-ash"
+                        }`}
+                      >
+                        {r.artworkUrl ? (
+                          // Spotify CDN artwork — skip next/image remote config churn for search thumbnails
+                          // eslint-disable-next-line @next/next/no-img-element -- external CDN thumbnails for pick list only
+                          <img
+                            src={r.artworkUrl}
+                            alt=""
+                            className="w-10 h-10 rounded-sm object-cover shrink-0 bg-black"
+                          />
+                        ) : (
+                          <span className="w-10 h-10 rounded-sm bg-vanta-steel shrink-0" />
+                        )}
+                        <span className="min-w-0">
+                          <span className="text-vanta-white block truncate">{r.title}</span>
+                          {r.artist && (
+                            <span className="block truncate text-vanta-smoke">{r.artist}</span>
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="flex flex-col gap-2">
+                  <label className="flex flex-col gap-1">
+                    <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
+                      BPM (optional until you sync Metronome / Just Lift)
+                    </span>
+                    <input
+                      type="number"
+                      value={spImportBpm}
+                      onChange={(e) => setSpImportBpm(e.target.value)}
+                      disabled={disableActions}
+                      min={20}
+                      max={240}
+                      className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                    />
+                  </label>
+                  <fieldset className="flex flex-col gap-1 border-0 p-0 m-0">
+                    <legend className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-1">
+                      Saved playback hint
+                    </legend>
+                    <label className="flex items-center gap-2 text-xs text-vanta-smoke">
+                      <input
+                        type="radio"
+                        name="sp-playback"
+                        checked={spPlaybackPref === "embed"}
+                        onChange={() => setSpPlaybackPref("embed")}
+                        disabled={disableActions}
+                      />
+                      Embed (official Spotify iframe URL stored)
+                    </label>
+                    <label className="flex items-center gap-2 text-xs text-vanta-smoke">
+                      <input
+                        type="radio"
+                        name="sp-playback"
+                        checked={spPlaybackPref === "external"}
+                        onChange={() => setSpPlaybackPref("external")}
+                        disabled={disableActions}
+                      />
+                      External link only
+                    </label>
+                  </fieldset>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    fullWidth
+                    disabled={disableActions || !spPicked}
+                    onClick={() => void handleSpotifyImportFromPicked()}
+                  >
+                    Import selected to Music Bank
+                  </Button>
+                  {spPicked?.externalUrl && (
+                    <a
+                      href={spPicked.externalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-signal-red underline text-center"
+                    >
+                      Open on Spotify (selected result)
+                    </a>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
 
           <div className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
             <p className="text-vanta-white text-sm font-medium">SoundCloud</p>
@@ -722,6 +940,41 @@ export function MusicBankPanel({
                   Use BPM for Just Lift challenge
                 </Button>
               )}
+              {selectedTrack.provider === "spotify" && selectedTrack.externalUrl && (
+                <div className="flex flex-col gap-2">
+                  <a
+                    href={selectedTrack.externalUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-signal-red underline text-center"
+                  >
+                    Open on Spotify
+                  </a>
+                  {selectedTrack.embedUrl && (
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={allowSpotifyEmbedPreview}
+                        onChange={(e) => setAllowSpotifyEmbedPreview(e.target.checked)}
+                        disabled={disableActions}
+                        className="mt-0.5"
+                      />
+                      <span className="text-vanta-smoke text-xs leading-snug">
+                        Show official embed preview (Spotify iframe)
+                      </span>
+                    </label>
+                  )}
+                  {allowSpotifyEmbedPreview && selectedTrack.embedUrl && (
+                    <iframe
+                      title="Spotify preview"
+                      className="w-full h-[152px] rounded-sm border border-vanta-steel bg-black"
+                      src={selectedTrack.embedUrl}
+                      sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
+                      allow="encrypted-media"
+                    />
+                  )}
+                </div>
+              )}
               {selectedTrack.provider === "soundcloud" && selectedTrack.externalUrl && (
                 <div className="flex flex-col gap-2">
                   <a
@@ -808,6 +1061,9 @@ function TrackRow({
         )}
         {track.bpm != null && (
           <span className="font-mono text-xs text-vanta-ash"> · {track.bpm} BPM</span>
+        )}
+        {track.provider === "spotify" && (
+          <span className="ml-2 text-[10px] uppercase text-vanta-smoke">spotify</span>
         )}
         {track.provider === "soundcloud" && (
           <span className="ml-2 text-[10px] uppercase text-vanta-smoke">soundcloud</span>

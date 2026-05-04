@@ -49,7 +49,7 @@
   - Coach-facing read-only athlete challenge insights (graceful empty fallback when table/data unavailable).
   - Replay breakdown utility/component/tests (no video replay required).
   - Adjustable Metronome (`/app/metronome`) + save path.
-  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **SoundCloud metadata import** (embed/external-first, no `preview_url`, manual BPM), **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no public audio; **Stripe unchanged**.
+  - **Music Bank** — `music_tracks` Supabase table (RLS), manual private tracks, **Spotify metadata import** (**active priority**, embed/external-first, no `preview_url`, manual BPM), **SoundCloud metadata import** (same safety model; **deferred credentials**), **private uploaded MP3** (bucket `music-tracks`, signed playback only), curated app presets, Music Bank UI on Metronome and Just Lift; BPM can override challenge scoring tempo; no public audio; **Stripe unchanged**.
 - Remaining non-blocking gaps:
   - **Browser Upload MP3 checklist** on **`vanta-beta.vercel.app`** after **redeploy** (Phase 6D.3: bucket migration + `music-upload:smoke` already **PASS** on linked staging DB).
   - richer coach challenge assignment workflows,
@@ -202,7 +202,8 @@
 - No private **video** URLs introduced by Music Bank surfaces.
 
 ### Deferred (explicit)
-- **SoundCloud:** Phase **6F** — **code shipped** (metadata/embed-first Music Bank import; **manual BPM**; **no** in-app SoundCloud streaming or `preview_url`). **Staging live API:** **pending** until **`SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`** are set server-side on Vercel and redeployed; until then Music Bank shows **not connected** copy (**not a failure**). Browser import + DB row verification: **manual** after credentials (see `docs/STAGING_SMOKE_RESULTS.md` Phase 6F.2).
+- **Spotify:** Phase **6F.3** — **code shipped** (metadata/embed/external-first; **manual BPM**; **no** Web Playback SDK / in-app Spotify streaming / persisted `preview_url`). **Staging live API:** **pending** until **`SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`** on Vercel; **`npm run spotify:smoke`** (**SKIP** when absent). Browser import + DB row verification: **manual** after credentials (see `docs/STAGING_SMOKE_RESULTS.md`).
+- **SoundCloud:** Phase **6F** — **code retained**; **staging priority deferred** vs Spotify; **pending** **`SOUNDCLOUD_*`** for live API (§1.5b); **not connected** copy when unset.
 - Copyright-free / AI music bank automation: deferred to Phase 6E+ (**unchanged**).
 - Stripe/billing: still deferred and untouched.
 
@@ -211,7 +212,7 @@
 - **Storage:** `music-tracks` private bucket migration; owner-only Storage RLS; optional env `SUPABASE_MUSIC_TRACKS_BUCKET`.
 - **App:** `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction` (~60s), Music Bank upload UI + optional preview; `music_tracks` rows `provider=uploaded_mp3`, `playback_type=upload`, manual BPM; rights acknowledgement required.
 - **Tests/smoke:** `src/tests/uploaded-track-validation.test.ts`; `npm run music-upload:smoke`.
-- **Still not shipped:** SoundCloud **live staging API** (credentials on host), Stripe checkout enablement, BPM auto-detect, waveform, AI catalog, public sharing.
+- **Still not shipped:** Spotify **live staging API** until **`SPOTIFY_*`** on host; SoundCloud **live staging API** until **`SOUNDCLOUD_*`**; Stripe checkout enablement; BPM auto-detect; waveform; AI catalog; public sharing.
 - **Staging verification:** **DB + `music-upload:smoke` PASS**; **Phase 6D.4** redeploy — live **`vanta-beta` `/app/metronome`** shows **Upload MP3** UI; MCP browser: no-file submit + BPM sync **PASS**; file-based upload/preview/delete **manual / Playwright** (not MCP).
 
 ## 2026-05-03 Phase 6C.2 — Music Bank staging + RLS/browser smoke

@@ -1186,7 +1186,7 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 
 ### Remaining limitations (unchanged)
 
-- No BPM auto-detection, no waveform, **SoundCloud live API** requires env (see Phase 6F section above), no AI music, no public sharing; **Stripe** / billing checkout **deferred**.
+- No BPM auto-detection, no waveform, **Spotify / SoundCloud live APIs** require **`SPOTIFY_*`** (priority) / **`SOUNDCLOUD_*`** env (see Phase 6F.3 below), no AI music, no public sharing; **Stripe** / billing checkout **deferred**.
 
 ---
 
@@ -1241,3 +1241,33 @@ Earlier Cursor session: **`STAGING_BASE_URL`** not set; **`music-upload:smoke`**
 - **SoundCloud:** **`code-ready`; `staging-ready`** only after owner adds **`SOUNDCLOUD_*`** on Vercel (presently **missing** on **`vanta-beta`** per Music Bank UI + **`soundcloud:smoke` SKIP**), **`soundcloud:smoke`** PASS **with** secrets, and **full** browser import checklist PASS.
 - **Uploaded MP3:** **unchanged** — private bucket, signed preview only; **`music-upload:smoke` PASS**.
 - **Stripe:** **deferred** (`billing.status: disabled`).
+
+---
+
+## 2026-05-04 Phase 6F.3 — Spotify Music Bank foundation (Client Credentials)
+
+### Implementation (repo)
+
+- **`src/lib/spotify/`:** `spotify-config.ts`, `spotify-types.ts`, `spotify-client.ts` — Client Credentials token (`accounts.spotify.com/api/token`, **Basic** auth; **`grant_type` in body only**), in-memory token cache, **`GET /v1/search?type=track`**, **`normalizeSpotifyTrack`** (no `preview_url`), **`buildSpotifyEmbedUrl`**, **`importSpotifyTrack`** → `music_tracks` with **`provider=spotify`**, **`rights_status=restricted`**, **`preview_url`** null, **`storage_path`** null.
+- **DB:** migration **`20260505120000_music_tracks_provider_spotify.sql`** expands **`music_tracks_provider_check`** with **`spotify`** (non-destructive CHECK swap).
+- **Server actions:** `getSpotifyMusicBankStatusAction`, `searchSpotifyTracksAction`, `importSpotifyTrackAction` in **`src/app/app/actions.ts`**.
+- **UI:** **`src/components/athlete/music-bank-panel.tsx`** — Spotify section **above** SoundCloud; copy states metadata-only import (**no Vanta Spotify streaming**).
+- **Tests:** `src/tests/spotify-config.test.ts`, `src/tests/spotify-client.test.ts`; **`music-track-validation`** Spotify cases.
+- **Smoke:** **`npm run spotify:smoke`** (`scripts/spotify-smoke.mjs`) — mirrors **`soundcloud:smoke`** safety (**SKIP PASS** without env; **`--require`** for CI).
+
+### Vercel env (Spotify)
+
+- **`SPOTIFY_CLIENT_ID`** / **`SPOTIFY_CLIENT_SECRET`:** owner-supplied for **`vanta-beta`** (never logged from repo).
+- **Optional:** **`SPOTIFY_REDIRECT_URI`** = `https://vanta-beta.vercel.app/api/spotify/callback` — future OAuth only (no callback route in MVP).
+
+### Staging verification (this workspace session)
+
+- **`npm run spotify:smoke`** without local **`SPOTIFY_*`:** **SKIP PASS** — **“not connected”** safe state.
+- **Browser:** **not re-run** here for Spotify (follow checklist: Music Bank → Spotify connected → search **workout** → import → BPM → Metronome → embed toggle → delete). When **`SPOTIFY_*`** absent: expect **“Spotify import is not connected yet.”**
+- **SoundCloud:** unchanged — still **deferred priority**; **`soundcloud:smoke`** behavior unchanged.
+
+### Status summary
+
+- **Spotify:** **code-ready**; **staging-ready** after owner adds **`SPOTIFY_*`** on Vercel + applies DB migration + **`spotify:smoke`** PASS **with** secrets + browser checklist.
+- **SoundCloud:** **dormant** until **`SOUNDCLOUD_*`** prioritized again.
+- **Stripe:** **deferred**.

@@ -111,6 +111,31 @@ describe("music-track-validation", () => {
     expect(n.previewUrl).toBeNull();
   });
 
+  it("defaults spotify rights to restricted and strips preview URL", () => {
+    const n = normalizeMusicTrackInput({
+      provider: "spotify",
+      title: "t",
+      providerTrackId: "4uLU6hMCjMI75M1A2tKUQC",
+      externalUrl: "https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC",
+      previewUrl: "https://p.scdn.co/mp3-preview/fake",
+      playbackType: "external",
+    });
+    expect(n.rightsStatus).toBe("restricted");
+    expect(n.previewUrl).toBeNull();
+    expect(n.playbackType).toBe("external");
+  });
+
+  it("coerces spotify playback to embed when invalid", () => {
+    const n = normalizeMusicTrackInput({
+      provider: "spotify",
+      title: "t",
+      providerTrackId: "abc",
+      externalUrl: "https://open.spotify.com/track/abc",
+      playbackType: "none",
+    });
+    expect(n.playbackType).toBe("embed");
+  });
+
   it("raw_metadata rejects secret-like strings", () => {
     expect(() =>
       assertRawMetadataSafe({ k: "api_key: sk_live_abc123" })

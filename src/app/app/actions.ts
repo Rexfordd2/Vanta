@@ -85,6 +85,12 @@ import type {
   SoundCloudPlaybackMode,
   SoundCloudTrackSearchResult,
 } from "@/lib/soundcloud/soundcloud-types";
+import { getSpotifyReadiness, type SpotifyReadiness } from "@/lib/spotify/spotify-config";
+import { importSpotifyTrack, searchSpotifyTracks } from "@/lib/spotify/spotify-client";
+import type {
+  SpotifyPlaybackMode,
+  SpotifyTrackSearchResult,
+} from "@/lib/spotify/spotify-types";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
@@ -1900,7 +1906,7 @@ export type ImportSoundCloudTrackActionInput =
       playbackMode: SoundCloudPlaybackMode;
     };
 
-function parseOptionalBpmForSoundCloud(bpm: number | null): number | null {
+function parseOptionalMusicBankBpm(bpm: number | null): number | null {
   if (bpm == null) return null;
   if (!Number.isFinite(bpm)) {
     throw new Error("Invalid BPM.");
@@ -1918,7 +1924,7 @@ export async function importSoundCloudTrackAction(
 > {
   try {
     const { user, supabase } = await getAuthenticatedUser();
-    const bpm = parseOptionalBpmForSoundCloud(input.bpm);
+    const bpm = parseOptionalMusicBankBpm(input.bpm);
 
     let resolved: SoundCloudTrackSearchResult;
     if (input.source === "url") {
@@ -1960,6 +1966,80 @@ export async function importSoundCloudTrackAction(
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Unable to import SoundCloud track.",
+    };
+  }
+}
+
+export async function getSpotifyMusicBankStatusAction(): Promise<SpotifyReadiness> {
+  return getSpotifyReadiness();
+}
+
+export type SearchSpotifyTracksActionResult =
+  | { ok: true; tracks: SpotifyTrackSearchResult[] }
+  | { ok: false; error: string; code?: string };
+
+export async function searchSpotifyTracksAction(
+  query: string
+): Promise<SearchSpotifyTracksActionResult> {
+  try {
+    await getAuthenticatedUser();
+    const out = await searchSpotifyTracks(query);
+    if (!out.ok) {
+      return { ok: false, error: out.message, code: out.code };
+    }
+    return { ok: true, tracks: out.tracks };
+  } catch {
+    return { ok: false, error: "Unable to search Spotify." };
+  }
+}
+
+export type ImportSpotifyTrackActionInput = {
+  result: SpotifyTrackSearchResult;
+  bpm: number | null;
+  playbackMode: SpotifyPlaybackMode;
+};
+
+export async function importSpotifyTrackAction(
+  input: ImportSpotifyTrackActionInput
+): Promise<
+  { ok: true; track: MusicTrackDto } | { ok: false; error: string; code?: string }
+> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const bpm = parseOptionalMusicBankBpm(input.bpm);
+
+    const normalized = importSpotifyTrack({
+      providerTrackId: input.result.providerTrackId,
+      title: input.result.title,
+      artist: input.result.artist,
+      externalUrl: input.result.externalUrl,
+      artworkUrl: input.result.artworkUrl,
+      durationMs: input.result.durationMs,
+      bpm,
+      playbackMode: input.playbackMode,
+      explicit: input.result.explicit,
+      popularity: input.result.popularity,
+      albumName: input.result.albumName ?? null,
+    });
+
+    if (normalized.provider !== "spotify") {
+      return { ok: false, error: "Invalid import payload." };
+    }
+    if (normalized.previewUrl != null) {
+      return { ok: false, error: "Invalid track payload." };
+    }
+
+    const row = await createMusicTrack(supabase, user.id, normalized);
+
+    if (row.preview_url) {
+      return { ok: false, error: "Import blocked: unexpected preview URL." };
+    }
+
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to import Spotify track.",
     };
   }
 }

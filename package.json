@@ -19,6 +19,7 @@
     "verify:origin-auth-db": "node scripts/verify-origin-auth-db.mjs",
     "smoke:staging": "node scripts/smoke-check.mjs",
     "soundcloud:smoke": "node scripts/soundcloud-smoke.mjs",
+    "spotify:smoke": "node scripts/spotify-smoke.mjs",
     "music-tracks:rls-smoke": "node scripts/music-tracks-rls-smoke.mjs",
     "music-upload:smoke": "node scripts/music-upload-smoke.mjs"
   },

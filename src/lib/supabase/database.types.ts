@@ -766,6 +766,7 @@ export interface Database {
           provider:
             | "manual"
             | "soundcloud"
+            | "spotify"
             | "uploaded_mp3"
             | "royalty_free"
             | "ai_generated"

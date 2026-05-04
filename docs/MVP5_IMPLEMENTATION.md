@@ -32,12 +32,13 @@
   - `src/lib/supabase/repositories/challenge-attempts.ts`
   - `src/app/app/actions.ts` (submit/list leaderboard/replay actions)
 - **Music Bank (manual + uploaded MP3 + app presets)** — `public.music_tracks`:
-  - Migrations: `supabase/migrations/20260503120000_music_tracks.sql`, `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql` (private bucket `music-tracks`, 20 MB cap, `audio/mpeg` / `audio/mp3`)
+  - Migrations: `supabase/migrations/20260503120000_music_tracks.sql`, `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`, `supabase/migrations/20260505120000_music_tracks_provider_spotify.sql` (`provider=spotify` on `music_tracks`)
   - Types / validation: `src/lib/music/music-track-types.ts`, `src/lib/music/music-track-validation.ts`, `src/lib/music/uploaded-track-validation.ts`
   - Repository: `src/lib/supabase/repositories/music-tracks.ts`, `src/lib/supabase/repositories/music-track-uploads.ts`
   - Storage helpers: `src/lib/supabase/storage.ts`, `getMusicTracksBucket()` in `src/lib/supabase/env.ts` (optional env `SUPABASE_MUSIC_TRACKS_BUCKET`)
-  - Server actions: `createManualMusicTrackAction`, `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, **`getSoundCloudMusicBankStatusAction`**, **`searchSoundCloudTracksAction`**, **`importSoundCloudTrackAction`**, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` (deletes Storage object for `uploaded_mp3` when present) in `src/app/app/actions.ts`
-  - SoundCloud (metadata/embed-first): `src/lib/soundcloud/soundcloud-config.ts`, `soundcloud-types.ts`, `soundcloud-client.ts` (server-only API + normalization; no stream URLs returned or stored)
+  - Server actions: `createManualMusicTrackAction`, `uploadMp3MusicTrackAction`, `getMusicTrackSignedPlaybackUrlAction`, **`getSpotifyMusicBankStatusAction`**, **`searchSpotifyTracksAction`**, **`importSpotifyTrackAction`**, **`getSoundCloudMusicBankStatusAction`**, **`searchSoundCloudTracksAction`**, **`importSoundCloudTrackAction`**, `listMyMusicTracksAction`, `listAppPresetMusicTracksAction`, `deleteMyMusicTrackAction` (deletes Storage object for `uploaded_mp3` when present) in `src/app/app/actions.ts`
+  - Spotify (metadata/embed/external-first, **active staging priority**): `src/lib/spotify/spotify-config.ts`, `spotify-types.ts`, `spotify-client.ts` (Client Credentials; **no** `preview_url` / Spotify audio URLs stored or returned from normalization)
+  - SoundCloud (metadata/embed-first, **deferred** vs Spotify keys): `src/lib/soundcloud/soundcloud-config.ts`, `soundcloud-types.ts`, `soundcloud-client.ts`
   - UI: `src/components/athlete/music-bank-panel.tsx`; wired in `metronome-mode.tsx` and `demo-screens.tsx` (Just Lift)
   - Tests: `src/tests/music-track-validation.test.ts`, `src/tests/uploaded-track-validation.test.ts`, `src/tests/music-tracks-repository.test.ts`, **`src/tests/soundcloud-config.test.ts`**, **`src/tests/soundcloud-client.test.ts`**
   - Smoke: `npm run music-upload:smoke` → `scripts/music-upload-smoke.mjs`; **`npm run soundcloud:smoke`** → `scripts/soundcloud-smoke.mjs` (optional API readiness; never prints secrets)
@@ -78,7 +79,8 @@
 - Public video sharing.
 - Paid challenges.
 - Any Stripe/billing coupling.
-- **SoundCloud** — **Phase 6F code shipped** on **`vanta-beta`** (commit **`81042bd`**): metadata search/import via server actions, `provider=soundcloud`, embed/external-first, **`preview_url` not stored**, manual BPM; **live staging API** still needs **server-only** `SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET` on Vercel (`npm run soundcloud:smoke` with secrets; see `docs/deployment/ENVIRONMENT.md` §1.5b). Until then UI shows **not connected** (**safe**).
+- **Spotify** — **Phase 6F.3 code shipped**: Client Credentials metadata search/import, `provider=spotify`, **`preview_url` / Spotify audio URLs not stored**, optional **`open.spotify.com/embed`** URL when embed mode selected, **manual BPM**, **`rights_status=restricted`**; **live staging API** needs **`SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`** on Vercel (`npm run spotify:smoke`; see `docs/deployment/ENVIRONMENT.md` §1.5c). **No** Web Playback SDK, **no** in-app Spotify streaming sync to reps in MVP. Until env exists: **“Spotify import is not connected yet.”**
+- **SoundCloud** — **Phase 6F code retained** (`81042bd` lineage): same embed/external-first rules; **deferred staging priority** vs Spotify — needs **`SOUNDCLOUD_*`** for live API (`npm run soundcloud:smoke`; §1.5b).
 - ~~**Uploaded MP3** music bank path~~ **Shipped in Phase 6D** (private bucket + signed playback only; no public URLs).
 - Royalty-free / **AI** auto-catalog ingestion.
 

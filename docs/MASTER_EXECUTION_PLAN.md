@@ -18,7 +18,7 @@
 | Just Lift feature flag | VERIFIED SAFE | `gameMode` defaults `false`; trials page gate confirmed; auth redirect confirmed |
 | Closed-beta core | GO WITH STAGED WARNINGS | Smoke: 4 PASS / 1 WARN; `closedBeta.status: ready`; 3 staged items |
 | Billing / Stripe | DEFERRED | Hard-blocked; `billing.status=disabled`, all billing flags false |
-| Music Bank (`music_tracks`) | **VERIFIED + SoundCloud code-ready** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **`vanta-beta` deploy:** commit **`81042bd`** live per `/api/health` `appVersion` after **2026-05-04** prod deploy. **SoundCloud:** app code + **`npm run soundcloud:smoke`** helper; **live search/import on staging** still needs owner-confirmed **`SOUNDCLOUD_CLIENT_ID` + `SOUNDCLOUD_CLIENT_SECRET`** in Vercel (presence not verifiable from repo); without them UI shows **“SoundCloud import is not connected yet.”** (**safe state**); **no** `preview_url` / SoundCloud stream URLs stored; **Stripe** + **direct SoundCloud streaming** still deferred. |
+| Music Bank (`music_tracks`) | **VERIFIED + Spotify code-ready (priority)** | Manual + app presets + **uploaded MP3** (private bucket, signed preview). **Spotify:** `src/lib/spotify/*`, **`npm run spotify:smoke`**; **`SPOTIFY_CLIENT_ID` + `SPOTIFY_CLIENT_SECRET`** on Vercel enable live search/import; optional **`SPOTIFY_REDIRECT_URI`** for future OAuth (`https://vanta-beta.vercel.app/api/spotify/callback`). Without **`SPOTIFY_*`**: **“Spotify import is not connected yet.”** (**safe**). **No** `preview_url` / Spotify audio URLs stored; **no** Web Playback SDK / in-Vanta Spotify streaming sync in MVP. **SoundCloud:** code retained (**`npm run soundcloud:smoke`**); **deferred staging priority** vs Spotify; **`SOUNDCLOUD_*`** optional. Migration **`20260505120000_music_tracks_provider_spotify.sql`** adds **`provider=spotify`**. **Stripe** still deferred. |
 | Migration Commit 3 | COMPLETE | `c1d4dc9` — 2 files, 120 insertions |
 | Phase 4C RLS/migration safety | COMPLETE | All 6 migrations synced; `challenge_attempts` live on staging; all policies verified |
 
@@ -512,9 +512,10 @@ None. Closed beta can proceed with staged warnings acknowledged.
 | `npm test` | PASS | 526/526 |
 | `npm run type-check` | PASS | Zero errors |
 | `npm run build` | PASS | Exit 0 |
-| SoundCloud integration | DEFERRED | Phase 6F; no credentials added |
+| SoundCloud integration | DEFERRED (staging priority vs Spotify) | Phase 6F code dormant until `SOUNDCLOUD_*` |
+| Spotify Music Bank import | CODE READY | Phase 6F.3; `SPOTIFY_*` server-only; see ENVIRONMENT §1.5c |
 | Uploaded MP3 storage | STAGING DB + smoke PASS | Migration `20260504000000` applied; `music-upload:smoke` PASS; browser upload on deployed URL pending redeploy alignment |
-| Music Bank schema (`music_tracks`) | COMPLETE | Migration `20260503120000`; **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
+| Music Bank schema (`music_tracks`) | COMPLETE | Migrations `20260503120000` (+ `20260505120000` **`provider=spotify`**); **staging-verified Phase 6C.2**; legacy `music_bank_tracks` retained |
 | Copyright-free music bank | DEFERRED | Phase 6E roadmap |
 | Stripe/billing | DEFERRED | Unchanged |
 
@@ -523,12 +524,12 @@ None. Closed beta can proceed with staged warnings acknowledged.
   - Current Just Lift state
   - Three mode types: Metronome Mode, Song Sync Mode, Challenge Mode
   - Adjustable Metronome MVP spec
-  - Music Bank data model (6 source types: manual, soundcloud, uploaded_mp3, royalty_free, ai_generated, app_preset)
+  - Music Bank data model (7 source types: manual, soundcloud, spotify, uploaded_mp3, royalty_free, ai_generated, app_preset)
   - Rights and safety model (private by default; license metadata required; no ripping; no false copyright claims)
   - BPM sync maturity model (manual → track metadata → BPM detection)
   - Phased roadmap 6B–6G
-  - Future env var placeholders (`SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_REDIRECT_URI`) — do not add until Phase 6F
-  - SoundCloud API constraints and hard guardrails
+  - Future env var placeholders (`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `SOUNDCLOUD_CLIENT_ID`, `SOUNDCLOUD_CLIENT_SECRET`, `SOUNDCLOUD_REDIRECT_URI`) — do not commit secrets
+  - Spotify + SoundCloud API constraints and hard guardrails (metadata/embed-first; no preview persistence)
 
 ### Phase 6B — Adjustable Metronome Mode
 - New files:
@@ -546,7 +547,7 @@ None. Closed beta can proceed with staged warnings acknowledged.
   - No new Supabase policies or migrations
   - No private video URL exposure
   - Auth middleware unchanged
-  - SoundCloud not integrated; no credentials added
+  - Spotify/SoundCloud live API **optional** per owner-supplied keys; Stripe not integrated
   - RLS unchanged
 
 ### Phase 6B save-path fix
@@ -590,12 +591,13 @@ None. Closed beta can proceed with staged warnings acknowledged.
 - **Validation:** `uploaded-track-validation.ts`; extended `music-track-validation.ts` for uploaded rows.
 - **Tests:** `npm test` → **554** PASS; `npm run type-check` / `npm run build` PASS.
 - **Smoke:** `npm run music-upload:smoke` (`scripts/music-upload-smoke.mjs`) — **PASS** on staging after **`supabase db push`** (Phase 6D.3).
-- **Limitations:** no BPM detection, no waveform, no SoundCloud, no AI music, no copyright-free attestations, Stripe still deferred.
+- **Limitations:** no BPM detection, no waveform, catalog live APIs require owner **`SPOTIFY_*`** (priority) or **`SOUNDCLOUD_*`**, no AI music, no copyright-free attestations, Stripe still deferred.
 
 ### Phase 6E — Stop Before APIs (remaining deferred scopes)
-- SoundCloud: not started in product surface; **deferred**
+- Spotify: **code shipped**; staging **`SPOTIFY_*`** pending owner
+- SoundCloud: **code retained**; staging **`SOUNDCLOUD_*`** deferred vs Spotify
 - Uploaded MP3: **Phase 6D staging DB + automated smoke complete** — browser upload on **`vanta-beta`** pending deploy alignment with repo
-- Music Bank **`music_tracks`**: staging-shipped (**Phase 6C / 6C.2**); SoundCloud/embed/stream surfaces still off
+- Music Bank **`music_tracks`**: staging-shipped; **Spotify** UI first + **SoundCloud** optional when configured
 - AI-generated royalty-free catalog automation: **deferred**
 - All deferred API phases above require explicit owner approval before widening scope beyond manual Music Bank MVP.
 

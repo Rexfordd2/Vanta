@@ -115,7 +115,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
     : "none";
   if (provider === "uploaded_mp3") {
     playbackType = "upload";
-  } else if (provider === "soundcloud") {
+  } else if (provider === "soundcloud" || provider === "spotify") {
     if (playbackType !== "embed" && playbackType !== "external") {
       playbackType = "embed";
     }
@@ -124,7 +124,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   let rightsStatus: RightsStatus;
   if (provider === "uploaded_mp3") {
     rightsStatus = "user_provided";
-  } else if (provider === "soundcloud") {
+  } else if (provider === "soundcloud" || provider === "spotify") {
     rightsStatus =
       isRightsStatus(input.rightsStatus) && input.rightsStatus !== "unknown"
         ? input.rightsStatus
@@ -138,7 +138,11 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
   }
 
   const needsRightsDetail =
-    provider !== "manual" && provider !== "app_preset" && provider !== "uploaded_mp3" && provider !== "soundcloud";
+    provider !== "manual" &&
+    provider !== "app_preset" &&
+    provider !== "uploaded_mp3" &&
+    provider !== "soundcloud" &&
+    provider !== "spotify";
   if (needsRightsDetail && rightsStatus === "unknown") {
     throw new Error("Rights status is required for this provider.");
   }
@@ -177,7 +181,7 @@ export function normalizeMusicTrackInput(input: MusicTrackInput): NormalizedMusi
 
   const artworkUrl = normalizeOptionalUrl(input.artworkUrl ?? null);
   let previewUrl = normalizeOptionalUrl(input.previewUrl ?? null);
-  if (provider === "soundcloud") {
+  if (provider === "soundcloud" || provider === "spotify") {
     previewUrl = null;
   }
   const embedUrl = normalizeOptionalUrl(input.embedUrl ?? null);

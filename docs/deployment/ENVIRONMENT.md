@@ -139,6 +139,23 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 ---
 
+### 1.5c Spotify (Music Bank — Phase 6F.3, active priority)
+
+| Variable | Tier | Runtime | Code locations | Missing impact |
+|----------|------|---------|---------------|----------------|
+| `SPOTIFY_CLIENT_ID` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` · `src/lib/spotify/spotify-client.ts` | Music Bank shows **“Spotify import is not connected yet.”**; search/import return not-configured; **build is not blocked** |
+| `SPOTIFY_CLIENT_SECRET` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` · `src/lib/spotify/spotify-client.ts` | Same as above — **never** use `NEXT_PUBLIC_*`; never log |
+| `SPOTIFY_REDIRECT_URI` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` | Reserved for future **authorization code** OAuth (e.g. `https://vanta-beta.vercel.app/api/spotify/callback` — route not implemented in Client Credentials MVP) |
+| `SPOTIFY_API_BASE_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://api.spotify.com` |
+| `SPOTIFY_TOKEN_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://accounts.spotify.com/api/token` |
+| `SPOTIFY_MARKET` | OPTIONAL | Server-only | `src/lib/spotify/spotify-config.ts` | When set to a **two-letter** ISO market (e.g. `US`), appended to search queries |
+
+**Product note:** Imports store **metadata + open.spotify.com external URL + optional official embed URL** only; **`preview_url` / Spotify streaming URLs are not persisted**. Manual BPM drives Metronome / Just Lift. **Do not** claim Spotify catalog as copyright-free. **Do not** stream Spotify inside Vanta or sync rep timing to Spotify audio in MVP. **Stripe** remains unrelated.
+
+**Smoke helper:** `npm run spotify:smoke` (`scripts/spotify-smoke.mjs`) — same safety rules as SoundCloud smoke; **`--require`** for CI gates.
+
+---
+
 ### 1.6 Internal readiness API
 
 | Variable | Tier | Runtime | Code locations | Missing impact |
