@@ -34,6 +34,13 @@ import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  if (pathname.startsWith("/supabase-todos")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+
   // ─── Demo mode: fully isolated bypass ───────────────────────────────────
   const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
@@ -49,7 +56,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // ─── Create a mutable response so session cookies can be refreshed ───────
   const response = NextResponse.next({
     request: { headers: request.headers },
   });

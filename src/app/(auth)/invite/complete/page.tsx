@@ -149,8 +149,13 @@ export default function InviteCompletePage() {
       <Badge variant="success" className="mb-6">
         Invitation
       </Badge>
+      <div className="mb-4">
+        <h1 className="text-2xl font-bold text-vanta-white">Finishing your invite</h1>
+      </div>
       <div className="border border-vanta-steel rounded-sm p-6 bg-vanta-obsidian/60">
-        <p className="text-vanta-ash text-sm">{message}</p>
+        <p className="text-vanta-ash text-sm" aria-live="polite">
+          {message}
+        </p>
       </div>
     </>
   );

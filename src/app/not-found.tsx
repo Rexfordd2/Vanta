@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { BRAND } from "@/config/brand";
+import { focusRingClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 export default function NotFound() {
   return (
@@ -15,7 +17,12 @@ export default function NotFound() {
       </p>
       <Link
         href="/"
-        className="px-6 py-3 border border-vanta-steel text-vanta-ash font-mono text-sm uppercase tracking-widest rounded hover:border-vanta-white hover:text-vanta-white transition-colors"
+        className={cn(
+          "inline-flex min-h-[2.75rem] items-center justify-center px-6 py-3 font-mono text-sm uppercase tracking-widest transition-colors",
+          "rounded-sm border border-vanta-steel text-vanta-ash hover:border-vanta-white hover:text-vanta-white",
+          focusRingClass,
+          "focus-visible:ring-offset-vanta-black"
+        )}
       >
         ← Back to {BRAND.name}
       </Link>

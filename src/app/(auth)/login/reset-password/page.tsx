@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { focusRingClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { updatePasswordAction } from "../../actions";
 
@@ -43,37 +46,27 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
       )}
 
       <form action={updatePasswordAction} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="label">
-            New password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            placeholder="Min. 8 characters"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-          />
-        </div>
+        <FormField
+          id="password"
+          name="password"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          placeholder="Min. 8 characters"
+        />
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="confirmPassword" className="label">
-            Confirm new password
-          </label>
-          <input
-            id="confirmPassword"
-            name="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            placeholder="Repeat your password"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-          />
-        </div>
+        <FormField
+          id="confirmPassword"
+          name="confirmPassword"
+          label="Confirm new password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          placeholder="Repeat your password"
+        />
 
         <SubmitButton pendingLabel="Saving…" className="mt-2">
           Set New Password
@@ -83,7 +76,10 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
       <div className="mt-6 pt-6 border-t border-vanta-steel text-center">
         <Link
           href="/login"
-          className="text-vanta-ash hover:text-vanta-white transition-colors text-sm"
+          className={cn(
+            focusRingClass,
+            "inline-flex rounded-sm text-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+          )}
         >
           Back to sign in
         </Link>

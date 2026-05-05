@@ -1,0 +1,77 @@
+/**
+ * Vanta design tokens — semantic layer on top of the literal brand palette.
+ * Consumed via CSS variables → Tailwind (see tailwind.config.ts) and component classes (globals.css).
+ */
+
+:root {
+  /* ─── Canvas & surfaces ──────────────────────────────────────────────── */
+  --vanta-canvas: #0a0a0a;
+  --vanta-raised: #111111;
+  --vanta-depth: #1c1c1c;
+  --vanta-sunken: #0d0d0d;
+
+  /* ─── Typography color ───────────────────────────────────────────────── */
+  --vanta-fg: #f5f5f5;
+  --vanta-fg-muted: #a3a3a3;
+  /** Tertiary text — lifted from #6b6b6b for AA-ish contrast on canvas + depth surfaces */
+  --vanta-fg-subtle: #8a8a8a;
+  --vanta-fg-faint: #3d3d3d;
+
+  /* ─── Edges ──────────────────────────────────────────────────────────── */
+  --vanta-edge: #2a2a2a;
+  --vanta-edge-strong: #3d3d3d;
+  --vanta-edge-hairline: rgb(245 245 245 / 0.06);
+
+  /* ─── Intent (signal) — sparing use ──────────────────────────────────── */
+  --vanta-accent: #e63946;
+  --vanta-accent-hover: rgb(230 57 70 / 0.88);
+  --vanta-accent-active: rgb(230 57 70 / 0.72);
+  --vanta-accent-glow: rgb(230 57 70 / 0.12);
+
+  --vanta-info: #457b9d;
+  --vanta-positive: #2a9d8f;
+  --vanta-warning: #f4a261;
+  --vanta-critical: #e63946;
+
+  /* ─── Radius (sharp-athletic baseline) ───────────────────────────────── */
+  --radius: 0.25rem;
+  --radius-xs: 0.125rem;
+  --radius-sm: var(--radius);
+  --radius-md: 0.375rem;
+
+  /* ─── Depth — crisp top ridge + diffuse lift (no glass blur) ─────────── */
+  --shadow-depth-sm:
+    inset 0 1px 0 var(--vanta-edge-hairline),
+    0 1px 2px rgb(0 0 0 / 0.35),
+    0 12px 32px rgb(0 0 0 / 0.28);
+  --shadow-depth-md:
+    inset 0 1px 0 rgb(245 245 245 / 0.055),
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 20px 48px rgb(0 0 0 / 0.42);
+  --shadow-inset-subtle:
+    inset 0 1px 0 rgb(245 245 245 / 0.04),
+    inset 0 -1px 0 rgb(0 0 0 / 0.35);
+
+  /* ─── Rhythm (4px grid) — slightly open for product feel vs cramped dashboards */
+  --space-section-sm: 1.75rem;
+  --space-section: 2.375rem;
+  --space-section-lg: 3.125rem;
+
+  --content-max: 76rem;
+
+  /* ─── Typography scale (rem) — pair with utilities in globals.css ───────── */
+  --text-display: clamp(1.75rem, 1.35rem + 1.4vw, 2.375rem);
+  --text-title-lg: 1.75rem;
+  --text-title-md: 1.375rem;
+  --text-title-sm: 1.125rem;
+  --text-lede: 1.0625rem;
+  --text-body: 0.9375rem;
+  --text-caption-size: 0.8125rem;
+
+  /* ─── Focus & motion ─────────────────────────────────────────────────── */
+  --vanta-ring: rgb(69 123 157 / 0.95);
+  --vanta-ring-offset: var(--vanta-canvas);
+  --vanta-motion-fast: 150ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --vanta-motion-standard: 220ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --vanta-motion-reveal: 320ms cubic-bezier(0.25, 0.46, 0.45, 1);
+}

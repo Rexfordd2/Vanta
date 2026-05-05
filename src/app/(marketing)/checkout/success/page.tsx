@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { BRAND } from "@/config/brand";
+import {
+  marketingHeroPrimaryLinkClasses,
+  marketingHeroSecondaryLinkClasses,
+} from "@/components/ui/button";
 
 export const metadata = {
   title: "Subscription confirmed — Vanta",
@@ -47,16 +51,10 @@ export default function CheckoutSuccessPage() {
       </div>
 
       <div className="flex flex-wrap justify-center gap-4">
-        <Link
-          href="/coach"
-          className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
+        <Link href="/coach" className={marketingHeroPrimaryLinkClasses()}>
           Open Coach Dashboard
         </Link>
-        <Link
-          href="/"
-          className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
+        <Link href="/" className={marketingHeroSecondaryLinkClasses()}>
           Back to Home
         </Link>
       </div>

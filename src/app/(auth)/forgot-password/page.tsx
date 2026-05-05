@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { focusRingClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { requestPasswordResetAction } from "../actions";
 
@@ -17,20 +20,15 @@ export default function ForgotPasswordPage() {
       </div>
 
       <form action={requestPasswordResetAction} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="label">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder="you@email.com"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-          />
-        </div>
+        <FormField
+          id="email"
+          name="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="you@email.com"
+        />
 
         <SubmitButton pendingLabel="Sending link…">
           Send Reset Link
@@ -40,7 +38,10 @@ export default function ForgotPasswordPage() {
       <div className="mt-6 pt-6 border-t border-vanta-steel text-center">
         <Link
           href="/login"
-          className="text-vanta-ash hover:text-vanta-white transition-colors text-sm"
+          className={cn(
+            focusRingClass,
+            "inline-flex rounded-sm text-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+          )}
         >
           Back to sign in
         </Link>

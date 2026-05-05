@@ -1,7 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import { Barlow_Semi_Condensed, Inter } from "next/font/google";
 import "./globals.css";
 import { BRAND, BRAND_COLORS } from "@/config/brand";
 import { validateEnv } from "@/lib/env";
+
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  display: "swap",
+});
+
+const barlowDisplay = Barlow_Semi_Condensed({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -65,8 +79,8 @@ export default function RootLayout({
   validateEnv();
 
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-vanta-black text-vanta-white font-sans">
+    <html lang="en" className={`dark ${inter.variable} ${barlowDisplay.variable}`}>
+      <body className="min-h-screen bg-vanta-black text-vanta-white font-sans antialiased">
         {children}
       </body>
     </html>

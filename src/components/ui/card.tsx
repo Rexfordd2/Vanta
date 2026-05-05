@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
-import type { HTMLAttributes } from "react";
+import type { HTMLAttributes, KeyboardEvent, MouseEvent } from "react";
+import { focusRingClass } from "./button";
 
 type CardAccent = "none" | "red" | "green" | "amber" | "blue";
 
@@ -29,20 +30,42 @@ export function Card({
   flush = false,
   className,
   children,
+  onClick,
+  onKeyDown,
+  tabIndex,
+  role,
   ...props
 }: CardProps) {
+  const activatable = Boolean(interactive && onClick);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    onKeyDown?.(event);
+    if (!activatable || event.defaultPrevented) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      (onClick as (e: MouseEvent<HTMLDivElement>) => void)(
+        event as unknown as MouseEvent<HTMLDivElement>
+      );
+    }
+  };
+
   return (
     <div
+      {...props}
       className={cn(
-        "border border-vanta-steel rounded-sm",
-        elevated ? "bg-vanta-charcoal" : "bg-vanta-obsidian",
-        !flush && "p-4",
+        "rounded-sm border border-edge/85 bg-raised shadow-vanta-sm ring-1 ring-inset ring-white/[0.045] transition-[border-color,box-shadow,background-color] duration-vanta ease-vanta",
+        elevated && "bg-depth shadow-vanta-md ring-white/[0.06]",
+        !flush && "p-5 sm:p-6",
         interactive &&
-          "cursor-pointer hover:border-vanta-iron hover:bg-vanta-charcoal transition-colors",
+          "cursor-pointer transition-[border-color,background-color,transform,box-shadow] duration-vanta ease-vanta hover:border-edge-strong hover:bg-depth hover:-translate-y-px hover:shadow-vanta-md active:translate-y-0 active:shadow-vanta-sm",
+        activatable && focusRingClass,
         accentStyles[accent],
         className
       )}
-      {...props}
+      tabIndex={activatable ? (tabIndex ?? 0) : tabIndex}
+      role={activatable ? (role ?? "button") : role}
+      onClick={onClick}
+      onKeyDown={activatable ? handleKeyDown : onKeyDown}
     >
       {children}
     </div>
@@ -58,7 +81,7 @@ export function CardHeader({
   return (
     <div
       className={cn(
-        "flex items-center justify-between pb-3 mb-3 border-b border-vanta-steel",
+        "flex items-center justify-between pb-3.5 mb-3 border-b border-edge/60",
         className
       )}
       {...props}
@@ -76,7 +99,7 @@ export function CardSection({
 }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn("pt-3 mt-3 border-t border-vanta-steel/50", className)}
+      className={cn("pt-3 mt-3 border-t border-edge/55", className)}
       {...props}
     >
       {children}

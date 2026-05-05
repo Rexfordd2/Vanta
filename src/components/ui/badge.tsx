@@ -14,23 +14,23 @@ export type BadgeVariant =
 
 const variantStyles: Record<BadgeVariant, string> = {
   default:
-    "bg-vanta-steel/50 text-vanta-ash border-vanta-iron/50",
+    "border-edge/90 bg-depth/92 text-fg-muted shadow-vanta-inset ring-1 ring-inset ring-white/[0.035]",
   fault:
-    "bg-signal-red/10 text-signal-red border-signal-red/30",
+    "border-signal-red/34 bg-signal-red/[0.09] text-signal-red shadow-[inset_0_1px_0_rgb(245_245_245/0.05)] ring-1 ring-inset ring-white/[0.04]",
   success:
-    "bg-signal-green/10 text-signal-green border-signal-green/30",
+    "border-signal-green/34 bg-signal-green/[0.09] text-signal-green ring-1 ring-inset ring-white/[0.03]",
   warning:
-    "bg-signal-amber/10 text-signal-amber border-signal-amber/30",
+    "border-signal-amber/36 bg-signal-amber/[0.09] text-signal-amber ring-1 ring-inset ring-white/[0.03]",
   info:
-    "bg-signal-blue/10 text-signal-blue border-signal-blue/30",
+    "border-signal-blue/34 bg-signal-blue/[0.09] text-signal-blue ring-1 ring-inset ring-white/[0.03]",
   coach:
-    "bg-signal-blue/10 text-signal-blue border-signal-blue/30",
+    "border-signal-blue/38 bg-signal-blue/[0.1] text-signal-blue ring-1 ring-inset ring-white/[0.035]",
   demo:
-    "bg-signal-amber/20 text-signal-amber border-signal-amber/40",
+    "border-signal-amber/44 bg-signal-amber/[0.14] text-signal-amber ring-1 ring-inset ring-white/[0.05]",
   pending:
-    "bg-vanta-charcoal text-vanta-smoke border-vanta-steel",
+    "border-edge/85 bg-raised text-fg-muted shadow-vanta-inset ring-1 ring-inset ring-white/[0.03]",
   "low-confidence":
-    "bg-signal-red/10 text-signal-red border-signal-red/40",
+    "border-signal-red/44 bg-signal-red/[0.11] text-signal-red ring-1 ring-inset ring-white/[0.04]",
 };
 
 interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
@@ -51,8 +51,8 @@ export function Badge({
     <span
       className={cn(
         "inline-flex items-center",
-        "px-1.5 py-0.5",
-        "text-[10px] font-mono uppercase tracking-widest",
+        "px-2 py-0.5",
+        "text-[11px] leading-tight font-mono uppercase tracking-[0.12em]",
         "border rounded-sm",
         variantStyles[variant],
         className
@@ -79,7 +79,7 @@ export function ConfidenceBadge({
     low: "low-confidence",
   };
   const label: Record<"high" | "medium" | "low", string> = {
-    high: "High Confidence",
+    high: "High confidence",
     medium: "Medium confidence",
     low: "Low confidence",
   };

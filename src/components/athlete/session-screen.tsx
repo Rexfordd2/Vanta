@@ -23,11 +23,20 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MetricGrid, MetricCell } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
+import { FLAGS } from "@/config/feature-flags";
+import { BRAND } from "@/config/brand";
 import {
   getSessionSummaryForAthleteAction,
   finishSessionAction,
   type SessionSummaryData,
 } from "@/app/app/actions";
+import type { Route } from "next";
+import { cn } from "@/lib/utils";
+import {
+  athleteMainCentered,
+  athleteMainDenseFlow,
+  athleteMainSpaced,
+} from "@/components/shell/athlete-main-classes";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -50,6 +59,9 @@ type ScreenState =
 export function RealSessionScreen() {
   const params = useParams<{ sessionId: string }>();
   const router = useRouter();
+  const sessionHubBack = FLAGS.gameMode
+    ? ({ href: "/app/trials" as Route, label: BRAND.gameMode })
+    : ({ href: "/app" as Route, label: BRAND.nav.athlete.home });
   const [screen, setScreen] = useState<ScreenState>({
     phase: "loading",
     detail: "Loading session…",
@@ -96,7 +108,7 @@ export function RealSessionScreen() {
     return (
       <>
         <AthleteHeader title="Session Summary" />
-        <main className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4">
+        <main className={cn(athleteMainCentered(), "py-14 sm:py-16")}>
           <div className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse" />
           <p className="text-vanta-smoke text-sm">{screen.detail}</p>
         </main>
@@ -109,8 +121,8 @@ export function RealSessionScreen() {
   if (screen.phase === "not_found") {
     return (
       <>
-        <AthleteHeader title="Session Summary" back={{ href: "/app" }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader title="Session Summary" back={sessionHubBack} />
+        <main className={athleteMainSpaced()}>
           <EmptyState title="Session not found." compact />
         </main>
       </>
@@ -129,8 +141,8 @@ export function RealSessionScreen() {
 
   return (
     <>
-      <AthleteHeader title="Session Summary" back={{ href: "/app", label: "Home" }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <AthleteHeader title="Session Summary" back={sessionHubBack} />
+      <main className={athleteMainDenseFlow()}>
         {/* ── Header card ──────────────────────────────────────────────────── */}
         <Card flush>
           <div className="p-4 flex items-start justify-between gap-4">

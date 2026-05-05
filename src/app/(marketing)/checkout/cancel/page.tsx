@@ -1,4 +1,8 @@
 import Link from "next/link";
+import {
+  marketingHeroPrimaryLinkClasses,
+  marketingHeroSecondaryLinkClasses,
+} from "@/components/ui/button";
 
 export const metadata = {
   title: "Checkout cancelled — Vanta",
@@ -35,16 +39,10 @@ export default function CheckoutCancelPage() {
       </div>
 
       <div className="flex flex-wrap justify-center gap-4">
-        <Link
-          href="/beta"
-          className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
+        <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
           Back to Beta Page
         </Link>
-        <Link
-          href="/sample-breakdown"
-          className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
+        <Link href="/sample-breakdown" className={marketingHeroSecondaryLinkClasses()}>
           See a Sample Rep
         </Link>
       </div>

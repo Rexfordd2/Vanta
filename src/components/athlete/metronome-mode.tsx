@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formControlInputCompactClasses } from "@/components/ui/form-field";
 import { MetricRow } from "@/components/ui/metric-row";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FLAGS } from "@/config/feature-flags";
@@ -27,6 +28,11 @@ import {
   type PersonalLeaderboardEntryDto,
   type MusicTrackDto,
 } from "@/app/app/actions";
+import {
+  athleteMainSpaced,
+  athleteMainStack,
+} from "@/components/shell/athlete-main-classes";
+import { cn } from "@/lib/utils";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -420,7 +426,7 @@ export function MetronomeModeScreen() {
           title="Metronome"
           back={{ href: "/app/trials", label: "Just Lift" }}
         />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="Just Lift is off."
             description="Metronome mode requires game mode. Core analyzer flows remain active."
@@ -451,7 +457,7 @@ export function MetronomeModeScreen() {
         title="Metronome"
         back={{ href: "/app/trials", label: "Just Lift" }}
       />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+      <main className={athleteMainStack()}>
         {/* Header card */}
         <Card accent="blue" flush>
           <div className="p-4">
@@ -512,7 +518,7 @@ export function MetronomeModeScreen() {
                 value={bpm}
                 onChange={handleSliderChange}
                 disabled={isRunning}
-                className="w-full accent-signal-red disabled:opacity-40"
+                className="w-full accent-signal-red disabled:opacity-[0.52]"
                 aria-label="BPM slider"
               />
               <div className="flex items-center gap-2">
@@ -532,7 +538,7 @@ export function MetronomeModeScreen() {
                   onBlur={handleBpmInputCommit}
                   onKeyDown={handleBpmInputKeyDown}
                   disabled={isRunning}
-                  className="w-24 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono disabled:opacity-40"
+                  className={cn("w-24", formControlInputCompactClasses("font-mono tabular-nums"))}
                 />
               </div>
             </div>
@@ -648,7 +654,7 @@ export function MetronomeModeScreen() {
                     )
                   }
                   disabled={isRunning}
-                  className="mt-1 w-20 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono disabled:opacity-40"
+                  className={cn("mt-1 w-20", formControlInputCompactClasses("font-mono tabular-nums"))}
                 />
               </div>
 

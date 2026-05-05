@@ -93,8 +93,8 @@ export default async function ReadinessPage() {
   const warnChecks = readiness.checks.filter((c) => c.status === "warn");
 
   return (
-    <main className="min-h-screen bg-neutral-950 text-white p-8">
-      <div className="max-w-2xl mx-auto space-y-6">
+    <div className="min-h-[calc(100vh-3.25rem)] bg-neutral-950 p-4 text-white sm:p-8">
+      <div className="mx-auto max-w-2xl space-y-6">
 
         {/* Header */}
         <div>
@@ -173,6 +173,6 @@ export default async function ReadinessPage() {
           <code className="font-mono">INTERNAL_READINESS_SECRET</code> is set.
         </p>
       </div>
-    </main>
+    </div>
   );
 }

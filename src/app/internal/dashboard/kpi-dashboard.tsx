@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { Route } from "next";
 import { track, getLocalKpis } from "@/lib/analytics";
 import {
   loadCoachWorkspaceState,
@@ -139,7 +138,7 @@ function ResetButton() {
       onClick={handleReset}
       disabled={done}
       aria-busy={done}
-      className="rounded-sm border border-signal-red/30 bg-signal-red/5 px-4 py-2 font-mono text-xs uppercase tracking-widest text-signal-red transition-colors hover:bg-signal-red/10 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+      className="rounded-sm border border-signal-red/30 bg-signal-red/5 px-4 py-2 font-mono text-xs uppercase tracking-widest text-signal-red transition-colors hover:bg-signal-red/10 disabled:opacity-[0.52] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
     >
       {done ? "Resetting…" : "Reset Demo Data"}
     </button>
@@ -160,51 +159,24 @@ function DashboardShell({
   showReset?: boolean;
 }) {
   return (
-    <div className="min-h-screen bg-vanta-black">
-      <div className="border-b border-vanta-steel px-6 py-4 flex items-center justify-between">
-        <div>
+    <>
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-vanta-steel px-4 py-4 sm:px-6">
+        <div className="min-w-0">
           <p className="font-mono text-xs uppercase tracking-widest text-vanta-smoke">
-            Vanta Internal · {mode}
+            Workspace · {mode}
           </p>
-          <h1 className="text-lg font-semibold text-vanta-white mt-0.5">
+          <h1 className="mt-0.5 text-lg font-semibold text-vanta-white">
             KPI Dashboard
           </h1>
         </div>
-        <div className="flex items-center gap-4 flex-wrap justify-end">
-          <Link
-            href="/coach"
-            className="font-mono text-xs uppercase tracking-widest text-vanta-smoke hover:text-vanta-white transition-colors"
-          >
-            Coach View
-          </Link>
-          <Link
-            href={"/internal/readiness" as Route}
-            className="font-mono text-xs uppercase tracking-widest text-vanta-smoke hover:text-vanta-white transition-colors"
-          >
-            Readiness
-          </Link>
-          {FLAGS.demoMode ? (
-            <Link
-              href="/demo"
-              className="font-mono text-xs uppercase tracking-widest text-vanta-smoke hover:text-vanta-white transition-colors"
-            >
-              Investor Demo
-            </Link>
-          ) : (
-            <span
-              className="font-mono text-xs uppercase tracking-widest text-vanta-smoke/50 cursor-default"
-              title="With NEXT_PUBLIC_DEMO_MODE=false, /demo redirects to home — enable demo mode to use the showcase."
-            >
-              Demo (off)
-            </span>
-          )}
+        <div className="flex flex-wrap items-center justify-end gap-4">
           {showReset && <ResetButton />}
         </div>
       </div>
-      <main className="mx-auto max-w-7xl px-6 py-10 flex flex-col gap-12">
+      <div className="mx-auto flex max-w-7xl flex-col gap-12 px-4 py-8 sm:px-6 sm:py-10">
         {children}
-      </main>
-    </div>
+      </div>
+    </>
   );
 }
 

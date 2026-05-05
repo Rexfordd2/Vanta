@@ -18,20 +18,22 @@ import type { MovementId } from "@/types/movements";
 import type { LoadInput, LoadUnit } from "@/types/load-input";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { MusicBankPanel } from "@/components/athlete/music-bank-panel";
-import { Button } from "@/components/ui/button";
+import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { Badge, ConfidenceBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import {
+  formControlInputCompactClasses,
+} from "@/components/ui/form-field";
 import { MetricCell, MetricGrid, MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
-import { COPY } from "@/config/brand";
+import { BRAND, COPY } from "@/config/brand";
 import {
   finishDemoSession,
-  getCorrectionStreak,
   getDemoComparison,
   getEarnedAchievements,
-  getImprovementEvents,
   getMovementProgress,
   getProgressShareText,
   getRepRecord,
@@ -39,17 +41,11 @@ import {
   getSessionRecord,
   getSessionRepRecords,
   getSessionShareText,
-  getTodayFocus,
-  loadDemoAthleteState,
   type DemoAthleteState,
   type DemoRepSource,
-  resetDemoAthleteState,
-  saveDemoAthleteState,
   submitDemoRep,
 } from "@/lib/demo-athlete-session";
 import {
-  loadAthleteStateAction,
-  listAthleteHistoryAction,
   listPersonalChallengeAttemptsAction,
   listPersonalChallengeLeaderboardAction,
   submitChallengeAttemptAction,
@@ -57,9 +53,6 @@ import {
   type ChallengeAttemptDto,
   type PersonalLeaderboardEntryDto,
   type MusicTrackDto,
-  startSessionAction,
-  submitRepAction,
-  finishSessionAction,
   createRepCaptureAction,
   analyzeRepAction,
 } from "@/app/app/actions";
@@ -67,6 +60,12 @@ import { uploadRepVideoWithProgress } from "@/lib/supabase/upload-client";
 import { FLAGS } from "@/config/feature-flags";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
+import {
+  athleteMainCentered,
+  athleteMainDenseFlow,
+  athleteMainSpaced,
+  athleteMainStack,
+} from "@/components/shell/athlete-main-classes";
 import {
   ACCEPTED_VIDEO_MIME_TYPES,
   MAX_VIDEO_SIZE_LABEL,
@@ -88,6 +87,12 @@ import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 import { computeRhythmScore } from "@/lib/game/rhythm-scoring";
 import { buildReplayBreakdown } from "@/lib/game/replay-breakdown";
 import { AthleteReplayBreakdown } from "@/components/athlete/replay-breakdown";
+import { ScreenLoading } from "@/components/athlete/screen-loading";
+import { useDemoAthlete, useAthleteHistory } from "@/components/athlete/use-demo-athlete";
+import { Skeleton } from "@/components/ui/skeleton";
+
+export { AthleteHomeScreen } from "@/components/athlete/athlete-home-screen";
+export { ScreenLoading } from "@/components/athlete/screen-loading";
 
 const CAMERA_OPTIONS: Record<
   MovementId,
@@ -159,229 +164,6 @@ function getJustLiftSourceLabel(source: string): JustLiftSourceLabel {
   return { label: "Unavailable", tone: "default" };
 }
 
-function useAthleteHistory(enabled: boolean, refreshKey: number) {
-  const [items, setItems] = useState<AthleteHistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
-
-  useEffect(() => {
-    if (!enabled) {
-      setItems([]);
-      return;
-    }
-
-    let cancelled = false;
-    setLoading(true);
-    listAthleteHistoryAction(180)
-      .then((rows) => {
-        if (!cancelled) {
-          setItems(rows);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setItems([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [enabled, refreshKey]);
-
-  return { items, loading };
-}
-
-function useDemoAthlete() {
-  const [state, setState] = useState<DemoAthleteState | null>(null);
-  const [sessionIdCache, setSessionIdCache] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (FLAGS.demoMode) {
-      setState(loadDemoAthleteState());
-    } else {
-      // Production: load from Supabase; fall back to a blank slate while loading
-      loadAthleteStateAction()
-        .then((loaded) => {
-          setState(loaded ?? {
-            version: 1,
-            athleteName: "Athlete",
-            athleteTag: "Team",
-            lastMovementId: "first-step-acceleration",
-            currentSessionId: null,
-            sessions: [],
-            reps: [],
-          });
-        })
-        .catch(() => {
-          // If Supabase is unreachable, surface empty state gracefully
-          setState({
-            version: 1,
-            athleteName: "Athlete",
-            athleteTag: "Team",
-            lastMovementId: "first-step-acceleration",
-            currentSessionId: null,
-            sessions: [],
-            reps: [],
-          });
-        });
-    }
-  }, []);
-
-  /**
-   * Demo mode: write-through to localStorage and update React state.
-   * Real mode: update React state immediately (optimistic), mutations
-   *            happen via server actions called from the screens.
-   */
-  const persist = (nextState: DemoAthleteState) => {
-    if (FLAGS.demoMode) {
-      saveDemoAthleteState(nextState);
-    }
-    setState(nextState);
-  };
-
-  /**
-   * Starts a real session on the server and returns the DB session ID.
-   * In demo mode this is a no-op returning null (session managed locally).
-   */
-  const startRealSession = async (movementId: MovementId): Promise<string | null> => {
-    if (FLAGS.demoMode) return null;
-    try {
-      const id = await startSessionAction(movementId);
-      setSessionIdCache(id);
-      return id;
-    } catch (error) {
-      console.error("[AthleteCaptureScreen] startSessionAction failed", {
-        movementId,
-        error,
-      });
-      return null;
-    }
-  };
-
-  /**
-   * Submits a rep to the real analysis pipeline and refreshes local state.
-   * Returns { repCaptureId, totalScore, requiresReview } or null on failure.
-   * In demo mode this is a no-op (handled by submitDemoRep in callers).
-   */
-  const submitRealRep = async (
-    sessionId: string,
-    movementId: MovementId,
-    source: DemoRepSource,
-    cameraAngle: import("@/types/analysis").AnalysisCameraAngle,
-    retryOfRepId?: string | null,
-    exerciseType?: ExerciseTypeId,
-    loadInput?: LoadInput
-  ): Promise<{ repCaptureId: string; totalScore: number; confidenceLevel: "high" | "medium" | "low"; requiresReview: boolean } | null> => {
-    if (FLAGS.demoMode) return null;
-    try {
-      const result = await submitRepAction({
-        sessionId,
-        movementId,
-        source,
-        cameraAngle,
-        retryOfRepId,
-        exerciseType,
-        loadInput,
-      });
-      // Refresh state from server so subsequent reads have the new rep
-      const refreshed = await loadAthleteStateAction();
-      if (refreshed) setState(refreshed);
-      return {
-        repCaptureId: result.repCaptureId,
-        totalScore: result.totalScore,
-        confidenceLevel: result.confidenceLevel,
-        requiresReview: result.requiresReview,
-      };
-    } catch {
-      return null;
-    }
-  };
-
-  /**
-   * Closes a session on the server (computes scores, grants achievements).
-   * In demo mode this is a no-op.
-   */
-  const finishRealSession = async (sessionId: string): Promise<void> => {
-    if (FLAGS.demoMode) return;
-    try {
-      await finishSessionAction(sessionId);
-      const refreshed = await loadAthleteStateAction();
-      if (refreshed) setState(refreshed);
-    } catch {
-      // Non-fatal; UI state already updated
-    }
-  };
-
-  /**
-   * Re-reads the full athlete state from Supabase and updates React state.
-   * Used after a two-phase upload so the processing screen can find the new
-   * rep record. In demo mode this is a no-op.
-   */
-  const refreshFromServer = async (): Promise<void> => {
-    if (FLAGS.demoMode) return;
-    try {
-      const refreshed = await loadAthleteStateAction();
-      if (refreshed) setState(refreshed);
-    } catch {
-      // Non-fatal
-    }
-  };
-
-  return {
-    state,
-    ready: state !== null,
-    isDemo: FLAGS.demoMode,
-    sessionIdCache,
-    persist,
-    startRealSession,
-    submitRealRep,
-    finishRealSession,
-    refreshFromServer,
-    reset: () => {
-      if (!FLAGS.demoMode) return state;
-      const nextState = resetDemoAthleteState();
-      setState(nextState);
-      track("demo_reset", { source: "athlete" });
-      return nextState;
-    },
-  };
-}
-
-function ScreenLoading({
-  title,
-  detail = "Pulling your demo session.",
-}: {
-  title: string;
-  detail?: string;
-}) {
-  return (
-    <>
-      <AthleteHeader title={title} />
-      <main
-        className="flex-1 px-4 py-8 flex flex-col gap-4"
-        aria-busy="true"
-        aria-live="polite"
-      >
-        <Card flush>
-          <div className="p-5 flex flex-col gap-3">
-            <Badge variant="demo">Beta mode</Badge>
-            <p className="text-vanta-white text-base font-medium">Loading athlete view</p>
-            <p className="text-vanta-smoke text-sm">{detail}</p>
-            <div className="h-2 bg-vanta-steel rounded-sm overflow-hidden">
-              <div className="h-full w-2/3 bg-signal-red animate-pulse" />
-            </div>
-          </div>
-        </Card>
-      </main>
-    </>
-  );
-}
-
 function MovementPill({
   active,
   children,
@@ -397,7 +179,8 @@ function MovementPill({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "px-3 py-2 rounded-sm border text-left text-xs font-mono uppercase tracking-widest transition-colors",
+        focusRingClass,
+        "min-h-[2.75rem] rounded-sm border px-3 py-2 text-left text-xs font-mono uppercase tracking-widest transition-colors",
         active
           ? "border-signal-red bg-signal-red/10 text-vanta-white"
           : "border-vanta-steel bg-vanta-obsidian text-vanta-smoke hover:text-vanta-ash"
@@ -470,7 +253,10 @@ function SessionRepList({
         <Link
           key={rep.repId}
           href={`/app/result/${rep.repId}`}
-          className="border border-vanta-steel rounded-sm bg-vanta-obsidian px-4 py-3 flex items-center justify-between"
+          className={cn(
+            focusRingClass,
+            "flex items-center justify-between gap-3 rounded-sm border border-vanta-steel bg-vanta-obsidian px-4 py-3 transition-colors hover:border-vanta-ash"
+          )}
         >
           <div>
             <p className="text-vanta-white text-sm font-medium">Rep {index + 1}</p>
@@ -485,292 +271,6 @@ function SessionRepList({
         </Link>
       ))}
     </div>
-  );
-}
-
-export function AthleteHomeScreen() {
-  const router = useRouter();
-  const { state, ready } = useDemoAthlete();
-  const history = useAthleteHistory(!FLAGS.demoMode, state?.reps.length ?? 0);
-
-  if (!ready || !state) {
-    return <ScreenLoading title="Home" detail="Building your focus board." />;
-  }
-
-  const focus = getTodayFocus(state);
-  const weekStart = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const focusProgress = getMovementProgress(state, focus.movement.id);
-  const weekCorrected = getImprovementEvents(state).filter(
-    (event) =>
-      event.corrected && new Date(event.after.createdAt).getTime() >= weekStart
-  );
-  const overallBestRep = [...state.reps].sort(
-    (a, b) => b.result.totalScore - a.result.totalScore
-  )[0];
-  const overallStreak = getCorrectionStreak(getImprovementEvents(state));
-  const earnedAchievements = getEarnedAchievements(state);
-  const openSession =
-    state.currentSessionId !== null ? getSessionRecord(state, state.currentSessionId) : null;
-  const openSessionProgress = openSession
-    ? getMovementProgress(state, openSession.movementId)
-    : null;
-  const openSessionCorrected = openSession
-    ? getImprovementEvents(state, openSession.movementId).filter(
-        (event) => event.after.sessionId === openSession.sessionId && event.corrected
-      ).length
-    : 0;
-  const openSessionBestRep = openSession
-    ? [...getSessionRepRecords(state, openSession.sessionId)].sort(
-        (a, b) => b.result.totalScore - a.result.totalScore
-      )[0]
-    : null;
-  const latestAnalysis = history.items[0] ?? null;
-  const weekWindowMs = 7 * 24 * 60 * 60 * 1000;
-  const nowMs = Date.now();
-  const weekAnalyses = history.items.filter(
-    (item) => nowMs - new Date(item.capturedAt).getTime() <= weekWindowMs
-  );
-  const weekTrendDelta =
-    weekAnalyses.length >= 2
-      ? weekAnalyses[0].movementScore - weekAnalyses[weekAnalyses.length - 1].movementScore
-      : null;
-  const recentUploads = history.items.slice(0, 4);
-
-  return (
-    <>
-      <AthleteHeader />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
-        <Card accent="red" flush>
-          <div className="p-4 flex flex-col gap-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <Badge variant="demo" className="mb-2">
-                  {FLAGS.gameMode ? "Just Lift" : "Analyzer focus"}
-                </Badge>
-                <p className="text-vanta-white text-xl font-semibold">
-                  {FLAGS.gameMode
-                    ? "Serious progress for phase-1 movement work."
-                    : "Build consistent movement quality from each analyzed rep."}
-                </p>
-                <p className="text-vanta-smoke text-sm mt-1">
-                  {FLAGS.gameMode
-                    ? "One mission per session. Progress only counts when the correction changes the rep."
-                    : "Just Lift is optional. Core upload, scoring, and coach feedback stay unchanged."}
-                </p>
-              </div>
-              <div className="text-right">
-                <p className="text-vanta-smoke text-[10px] font-mono uppercase tracking-widest">
-                  Best rep
-                </p>
-                <p className="text-vanta-white text-3xl font-mono font-bold">
-                  {overallBestRep?.result.totalScore ?? "—"}
-                </p>
-              </div>
-            </div>
-
-            {FLAGS.gameMode && (
-              <div className="border border-vanta-steel rounded-sm bg-vanta-obsidian px-4 py-3">
-                <p className="label mb-1">Today&apos;s Just Lift focus</p>
-                <p className="text-vanta-white text-lg font-semibold">
-                  {focusProgress.trial.title}
-                </p>
-                <p className="text-vanta-smoke text-sm mt-1">{focusProgress.currentMission.title}</p>
-                <p className="text-vanta-ash text-xs mt-2">
-                  {focusProgress.currentMission.description}
-                </p>
-              </div>
-            )}
-
-            <div className="flex flex-col gap-2">
-              <Button
-                variant="primary"
-                size="lg"
-                fullWidth
-                onClick={() => router.push(`/app/grade?movement=${focus.movement.id}`)}
-              >
-                {FLAGS.gameMode
-                  ? openSession?.movementId === focus.movement.id
-                    ? "Continue live mission"
-                    : "Open Just Lift"
-                  : "Start capture"}
-              </Button>
-              {FLAGS.gameMode && (
-                <Button variant="ghost" fullWidth onClick={() => router.push("/app/trials")}>
-                  Open all four trials
-                </Button>
-              )}
-            </div>
-          </div>
-        </Card>
-
-        <MetricGrid>
-          <MetricCell label="Corrected reps" value={weekCorrected.length} />
-          <MetricCell label="Current streak" value={overallStreak.current} />
-          <MetricCell label="Best streak" value={overallStreak.best} />
-          <MetricCell label="Achievements" value={earnedAchievements.length} />
-        </MetricGrid>
-
-        {!FLAGS.demoMode && (
-          <Card accent="blue" flush>
-            <div className="p-4 flex flex-col gap-4">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="label mb-1">Performance analyzer snapshot</p>
-                  <p className="text-vanta-white text-lg font-semibold">
-                    {latestAnalysis
-                      ? `${EXERCISE_LABELS[latestAnalysis.exerciseType]} • ${latestAnalysis.movementScore}`
-                      : "Upload your first video"}
-                  </p>
-                  <p className="text-vanta-smoke text-xs mt-1">
-                    {latestAnalysis
-                      ? `Top issue: ${latestAnalysis.topIssue ?? "No major issue flagged"}`
-                      : "Your first analyzed rep will unlock trends and top cues here."}
-                  </p>
-                </div>
-                {latestAnalysis ? (
-                  <ScoreChip score={latestAnalysis.movementScore} size="lg" showBand />
-                ) : (
-                  <Badge variant="pending">No analysis yet</Badge>
-                )}
-              </div>
-
-              <MetricGrid>
-                <MetricCell label="Weekly activity" value={weekAnalyses.length} />
-                <MetricCell
-                  label="Score trend"
-                  value={weekTrendDelta == null ? "—" : `${weekTrendDelta >= 0 ? "+" : ""}${weekTrendDelta}`}
-                />
-                <MetricCell
-                  label="Recent uploads"
-                  value={recentUploads.length}
-                />
-                <MetricCell
-                  label="History"
-                  value={history.loading ? "Refreshing…" : `${history.items.length} saved`}
-                />
-              </MetricGrid>
-
-              <div className="flex flex-col gap-2">
-                <Button
-                  variant="primary"
-                  fullWidth
-                  onClick={() =>
-                    router.push(`/app/grade?movement=${latestAnalysis?.movementId ?? focus.movement.id}`)
-                  }
-                >
-                  Quick upload
-                </Button>
-                <Button variant="secondary" fullWidth onClick={() => router.push("/app/progress")}>
-                  Open progress history
-                </Button>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {FLAGS.gameMode && (
-          <section>
-            <div className="flex items-center justify-between mb-3">
-              <p className="label">Live reward layer</p>
-              {openSession && (
-                <Link
-                  href={`/app/session/${openSession.sessionId}`}
-                  className="text-vanta-smoke text-xs font-mono"
-                >
-                  Session summary →
-                </Link>
-              )}
-            </div>
-            {openSession ? (
-              <Card accent="green" flush>
-                <div className="p-4 flex flex-col gap-3">
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <Badge variant="success" className="mb-2">
-                        Live session
-                      </Badge>
-                      <p className="text-vanta-white text-lg font-semibold">
-                        {openSessionProgress?.trial.title}
-                      </p>
-                      <p className="text-vanta-smoke text-sm">
-                        {openSessionProgress?.currentMission.title}
-                      </p>
-                    </div>
-                    {openSessionBestRep ? (
-                      <ScoreChip
-                        score={openSessionBestRep.result.totalScore}
-                        size="lg"
-                        showBand
-                      />
-                    ) : (
-                      <Badge variant="pending">No reps yet</Badge>
-                    )}
-                  </div>
-                  <MetricGrid>
-                    <MetricCell
-                      label="Best rep"
-                      value={openSessionBestRep?.result.totalScore ?? "—"}
-                    />
-                    <MetricCell label="Corrected" value={openSessionCorrected} />
-                    <MetricCell
-                      label="Target"
-                      value={`${openSessionProgress?.currentMission.targetScore ?? focus.targetScore}+`}
-                    />
-                    <MetricCell
-                      label="Streak"
-                      value={openSessionProgress?.correctionStreak.current ?? 0}
-                    />
-                  </MetricGrid>
-                </div>
-              </Card>
-            ) : (
-              <EmptyState
-                title="No live mission."
-                description="Enter a trial, lock one correction, and prove it on the next rep."
-                compact
-              />
-            )}
-          </section>
-        )}
-
-        {FLAGS.gameMode && (
-          <section>
-            <p className="label mb-3">Phase-1 trials</p>
-            <div className="flex flex-col gap-2">
-              {ACTIVE_MOVEMENTS.map((movement) => {
-                const progress = getMovementProgress(state, movement.id);
-                return (
-                  <Link
-                    key={movement.id}
-                    href={`/app/grade?movement=${movement.id}`}
-                    className="border border-vanta-steel bg-vanta-obsidian rounded-sm px-4 py-3 flex items-center justify-between gap-4"
-                  >
-                    <div>
-                      <p className="text-vanta-white text-sm font-medium">{progress.trial.title}</p>
-                      <p className="text-vanta-smoke text-xs">{progress.currentMission.title}</p>
-                    </div>
-                    <div className="text-right">
-                      {progress.bestRep ? (
-                        <>
-                          <p className="text-vanta-white font-mono text-lg font-bold">
-                            {progress.bestRep.result.totalScore}
-                          </p>
-                          <p className="text-vanta-smoke text-[10px] uppercase tracking-widest font-mono">
-                            best
-                          </p>
-                        </>
-                      ) : (
-                        <Badge variant="pending">No reps</Badge>
-                      )}
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-        )}
-      </main>
-    </>
   );
 }
 
@@ -1102,7 +602,7 @@ export function AthleteCaptureScreen() {
   return (
     <>
       <AthleteHeader title="Capture" back={{ href: "/app" }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+      <main className={athleteMainStack()}>
         <Card flush>
           <div className="p-4 flex items-start justify-between">
             <div>
@@ -1205,6 +705,7 @@ export function AthleteCaptureScreen() {
                 aria-pressed={option.id === cameraAngle}
                 onClick={() => setCameraAngle(option.id)}
                 className={cn(
+                  focusRingClass,
                   "border rounded-sm px-4 py-3 text-left transition-colors",
                   option.id === cameraAngle
                     ? "border-signal-red bg-signal-red/10"
@@ -1265,13 +766,13 @@ export function AthleteCaptureScreen() {
                   disabled={isBodyweight}
                   onChange={(event) => setLoadValue(event.target.value)}
                   placeholder={isBodyweight ? "No external load" : "Load value"}
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm disabled:opacity-60"
+                  className={formControlInputCompactClasses()}
                 />
                 <select
                   value={loadUnit}
                   disabled={isBodyweight}
                   onChange={(event) => setLoadUnit(event.target.value as LoadUnit)}
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm disabled:opacity-60"
+                  className={formControlInputCompactClasses()}
                 >
                   <option value="lb">lb</option>
                   <option value="kg">kg</option>
@@ -1282,7 +783,7 @@ export function AthleteCaptureScreen() {
                 value={loadNotes}
                 onChange={(event) => setLoadNotes(event.target.value)}
                 placeholder="Notes (optional)"
-                className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
               <p className="text-vanta-smoke text-xs">
                 Velocity is beta-only and may be unavailable on low-confidence reps.
@@ -1490,7 +991,10 @@ export function AthleteCaptureScreen() {
               disabled={busy}
               aria-label="Use a built-in sample clip for demo upload"
               onClick={() => handleDemoSubmit("upload")}
-              className="text-vanta-smoke text-xs font-mono uppercase tracking-widest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black rounded-sm"
+              className={cn(
+                focusRingClass,
+                "text-vanta-smoke text-xs font-mono uppercase tracking-widest rounded-sm transition-colors hover:text-vanta-ash"
+              )}
             >
               Use seeded sample upload
             </button>
@@ -1546,8 +1050,11 @@ export function AthleteProcessingScreen() {
 
     return (
       <>
-        <AthleteHeader title="Processing" back={{ href: "/app/grade" }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader
+          title="Processing"
+          back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+        />
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="That rep is gone."
             description="Start another rep from Capture."
@@ -1560,8 +1067,11 @@ export function AthleteProcessingScreen() {
 
   return (
     <>
-      <AthleteHeader title="Processing" back={{ href: "/app/grade" }} />
-      <main className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-5 text-center">
+      <AthleteHeader
+        title="Processing"
+        back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+      />
+      <main className={cn(athleteMainCentered(), "gap-5 py-12 sm:py-14")}>
         <div className="w-24 h-24 rounded-full border border-signal-red/30 flex items-center justify-center">
           <div className="w-16 h-16 rounded-full border border-signal-red/60 flex items-center justify-center">
             <div className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse" />
@@ -1605,7 +1115,7 @@ export function AthleteRepResultScreen() {
     return (
       <>
         <AthleteHeader title="Rep Result" back={{ href: "/app" }} />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="Result missing."
             description="That rep is not in this demo session anymore."
@@ -1625,8 +1135,8 @@ export function AthleteRepResultScreen() {
 
   return (
     <>
-      <AthleteHeader title="Rep Result" back={{ href: "/app", label: "Home" }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainDenseFlow()}>
         {rep.result.confidenceRating.level === "low" && (
           <div className="border border-signal-red/40 bg-signal-red/10 rounded-sm px-4 py-3">
             <div className="flex items-center justify-between gap-3">
@@ -1760,7 +1270,7 @@ export function AthleteBreakdownScreen() {
     return (
       <>
         <AthleteHeader title="Breakdown" back={{ href: "/app" }} />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState title="No breakdown found." compact />
         </main>
       </>
@@ -1770,7 +1280,7 @@ export function AthleteBreakdownScreen() {
   return (
     <>
       <AthleteHeader title="Breakdown" back={{ href: `/app/result/${rep.repId}` as Route }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <main className={athleteMainDenseFlow()}>
         <Card flush>
           <div className="p-4 flex items-start justify-between">
             <div>
@@ -1853,7 +1363,7 @@ export function AthleteCompareScreen() {
   const { state, ready } = useDemoAthlete();
 
   if (!ready || !state) {
-    return <ScreenLoading title="Compare" detail="Building before vs after." />;
+    return <ScreenLoading title="Compare" detail="Building before vs after." backFallback={{ href: "/app/progress", label: BRAND.nav.athlete.progress }} />;
   }
 
   const comparison = getDemoComparison(state, params.repId);
@@ -1865,7 +1375,7 @@ export function AthleteCompareScreen() {
           title="Compare"
           back={{ href: (rep ? `/app/result/${rep.repId}` : "/app") as Route }}
         />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="No before rep yet."
             description="Take one more rep with the cue and this screen will light up."
@@ -1889,7 +1399,7 @@ export function AthleteCompareScreen() {
         title="Compare"
         back={{ href: `/app/result/${comparison.after.repId}` as Route, label: "Result" }}
       />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <main className={athleteMainDenseFlow()}>
         <Card accent={improved ? "green" : "amber"} flush>
           <div className="p-4 flex items-center justify-between gap-4">
             <div>
@@ -1981,6 +1491,9 @@ export function AthleteCompareScreen() {
           >
             Finish session
           </Button>
+          <Button variant="ghost" fullWidth onClick={() => router.push("/app/progress")}>
+            View progress
+          </Button>
         </div>
       </main>
     </>
@@ -1991,6 +1504,9 @@ export function AthleteSessionSummaryScreen() {
   const params = useParams<{ sessionId: string }>();
   const router = useRouter();
   const { state, ready, persist, finishRealSession } = useDemoAthlete();
+  const sessionHubBack = FLAGS.gameMode
+    ? ({ href: "/app/trials" as Route, label: BRAND.gameMode })
+    : ({ href: "/app" as Route, label: BRAND.nav.athlete.home });
 
   useEffect(() => {
     if (!state) {
@@ -2021,8 +1537,8 @@ export function AthleteSessionSummaryScreen() {
   if (!session) {
     return (
       <>
-        <AthleteHeader title="Session Summary" back={{ href: "/app" }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader title="Session Summary" back={sessionHubBack} />
+        <main className={athleteMainSpaced()}>
           <EmptyState title="Session not found." compact />
         </main>
       </>
@@ -2039,8 +1555,8 @@ export function AthleteSessionSummaryScreen() {
 
   return (
     <>
-      <AthleteHeader title="Session Summary" back={{ href: "/app", label: "Home" }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <AthleteHeader title="Session Summary" back={sessionHubBack} />
+      <main className={athleteMainDenseFlow()}>
         <Card flush>
           <div className="p-4 flex items-start justify-between gap-4">
             <div>
@@ -2176,7 +1692,7 @@ export function AthleteProgressScreen() {
   }, [state]);
 
   if (!ready || !state) {
-    return <ScreenLoading title="Progress" detail="Charting session trends." />;
+    return <ScreenLoading title={BRAND.nav.athlete.progress} detail="Charting session trends." />;
   }
 
   if (!FLAGS.demoMode) {
@@ -2222,10 +1738,30 @@ export function AthleteProgressScreen() {
 
     return (
       <>
-        <AthleteHeader title="Progress" />
-        <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+        <AthleteHeader title={BRAND.nav.athlete.progress} />
+        <main className={athleteMainStack()}>
+          {history.error ? (
+            <FeedbackBanner tone="warning" role="alert" aria-live="assertive">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="font-medium">{history.error}</p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => history.refetch()}>
+                  Retry
+                </Button>
+              </div>
+            </FeedbackBanner>
+          ) : null}
+
           <MetricGrid>
-            <MetricCell label="Saved analyses" value={history.items.length} />
+            <MetricCell
+              label="Saved analyses"
+              value={
+                history.error
+                  ? "—"
+                  : history.loading && history.items.length === 0
+                    ? "…"
+                    : history.items.length
+              }
+            />
             <MetricCell label="Filtered results" value={filteredHistory.length} />
             <MetricCell
               label="Best score"
@@ -2244,7 +1780,9 @@ export function AthleteProgressScreen() {
                 <select
                   value={exerciseFilter}
                   onChange={(event) => setExerciseFilter(event.target.value as ExerciseTypeId | "all")}
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm"
+                  className={formControlInputCompactClasses()}
+                  disabled={!!history.error}
+                  aria-disabled={!!history.error}
                 >
                   <option value="all">All exercises</option>
                   {MVP_EXERCISE_OPTIONS.map((option) => (
@@ -2256,7 +1794,9 @@ export function AthleteProgressScreen() {
                 <select
                   value={dateFilter}
                   onChange={(event) => setDateFilter(event.target.value as "7" | "30" | "90" | "all")}
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm"
+                  className={formControlInputCompactClasses()}
+                  disabled={!!history.error}
+                  aria-disabled={!!history.error}
                 >
                   <option value="7">Last 7 days</option>
                   <option value="30">Last 30 days</option>
@@ -2272,7 +1812,9 @@ export function AthleteProgressScreen() {
                   value={minScoreFilter}
                   onChange={(event) => setMinScoreFilter(event.target.value)}
                   placeholder="Min score"
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm"
+                  className={formControlInputCompactClasses()}
+                  disabled={!!history.error}
+                  aria-disabled={!!history.error}
                 />
                 <input
                   type="number"
@@ -2281,7 +1823,9 @@ export function AthleteProgressScreen() {
                   value={maxScoreFilter}
                   onChange={(event) => setMaxScoreFilter(event.target.value)}
                   placeholder="Max score"
-                  className="bg-vanta-charcoal border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm"
+                  className={formControlInputCompactClasses()}
+                  disabled={!!history.error}
+                  aria-disabled={!!history.error}
                 />
               </div>
             </div>
@@ -2290,12 +1834,29 @@ export function AthleteProgressScreen() {
           <Card flush>
             <div className="p-4">
               <p className="label mb-3">Movement score trend</p>
-              {chartData.length > 0 ? (
+              {history.error ? (
+                <EmptyState
+                  compact
+                  title="Could not load trend data."
+                  description="Reconnect, then reload your saved analyses."
+                  action={{ label: "Retry", onClick: () => history.refetch() }}
+                />
+              ) : history.loading && history.items.length === 0 ? (
+                <div
+                  className="flex h-48 flex-col justify-end gap-3 rounded-sm border border-edge/40 bg-depth/40 p-4"
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading score trend"
+                >
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="h-28 w-full" />
+                </div>
+              ) : chartData.length > 0 ? (
                 <div className="h-48">
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData}>
-                      <XAxis dataKey="name" tick={{ fill: "#6B6B6B", fontSize: 12 }} axisLine={false} tickLine={false} />
-                      <YAxis domain={[0, 100]} tick={{ fill: "#6B6B6B", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <XAxis dataKey="name" tick={{ fill: "#8A8A8A", fontSize: 12 }} axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fill: "#8A8A8A", fontSize: 12 }} axisLine={false} tickLine={false} />
                       <Tooltip
                         contentStyle={{
                           background: "#111111",
@@ -2309,7 +1870,15 @@ export function AthleteProgressScreen() {
                   </ResponsiveContainer>
                 </div>
               ) : (
-                <EmptyState title={history.loading ? "Refreshing analyses…" : "No data for selected filters."} compact />
+                <EmptyState
+                  compact
+                  title={history.loading ? "Refreshing analyses…" : "No data for selected filters."}
+                  description={
+                    !history.loading
+                      ? "Widen dates or scores, or grade a new rep to populate this chart."
+                      : undefined
+                  }
+                />
               )}
             </div>
           </Card>
@@ -2317,7 +1886,14 @@ export function AthleteProgressScreen() {
           <Card flush>
             <div className="p-4">
               <p className="label mb-3">Previous best by exercise</p>
-              {bestByExercise.length > 0 ? (
+              {history.error ? (
+                <EmptyState
+                  compact
+                  title="Best scores unavailable."
+                  description={history.error}
+                  action={{ label: "Retry", onClick: () => history.refetch() }}
+                />
+              ) : bestByExercise.length > 0 ? (
                 bestByExercise.map((item) => (
                   <MetricRow
                     key={`best-${item.exerciseType}`}
@@ -2327,7 +1903,19 @@ export function AthleteProgressScreen() {
                   />
                 ))
               ) : (
-                <EmptyState title="No saved best scores yet." compact />
+                <EmptyState
+                  compact
+                  title={
+                    history.loading && history.items.length === 0
+                      ? "Loading best scores…"
+                      : "No saved best scores yet."
+                  }
+                  description={
+                    !history.loading
+                      ? "Grade a rep — bests appear here grouped by lift."
+                      : undefined
+                  }
+                />
               )}
             </div>
           </Card>
@@ -2335,7 +1923,13 @@ export function AthleteProgressScreen() {
           <Card flush>
             <div className="p-4">
               <p className="label mb-3">Analysis history</p>
-              {filteredHistory.length > 0 ? (
+              {history.error ? (
+                <EmptyState
+                  compact
+                  title="History did not sync."
+                  action={{ label: "Retry", onClick: () => history.refetch() }}
+                />
+              ) : filteredHistory.length > 0 ? (
                 filteredHistory.map((item) => (
                   <Link
                     key={item.repId}
@@ -2365,7 +1959,19 @@ export function AthleteProgressScreen() {
                   </Link>
                 ))
               ) : (
-                <EmptyState title="No analyses match these filters." compact />
+                <EmptyState
+                  compact
+                  title={
+                    history.loading && history.items.length === 0
+                      ? "Loading history…"
+                      : "No analyses match these filters."
+                  }
+                  description={
+                    !history.loading
+                      ? "Clear filters or open Grade to capture a new rep."
+                      : undefined
+                  }
+                />
               )}
             </div>
           </Card>
@@ -2384,8 +1990,8 @@ export function AthleteProgressScreen() {
 
   return (
     <>
-      <AthleteHeader title="Progress" />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+      <AthleteHeader title={BRAND.nav.athlete.progress} />
+      <main className={athleteMainStack()}>
         <MetricGrid>
           <MetricCell label="Total reps" value={state.reps.length} />
           <MetricCell label="Sessions" value={totalSessions} />
@@ -2516,10 +2122,10 @@ export function AthleteProgressScreen() {
               <div className="h-48">
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={chartData}>
-                    <XAxis dataKey="name" tick={{ fill: "#6B6B6B", fontSize: 12 }} axisLine={false} tickLine={false} />
+                    <XAxis dataKey="name" tick={{ fill: "#8A8A8A", fontSize: 12 }} axisLine={false} tickLine={false} />
                     <YAxis
                       domain={[0, 100]}
-                      tick={{ fill: "#6B6B6B", fontSize: 12 }}
+                      tick={{ fill: "#8A8A8A", fontSize: 12 }}
                       axisLine={false}
                       tickLine={false}
                     />
@@ -2649,6 +2255,8 @@ export function AthleteTrialsScreen() {
   const [challengeMusicTrack, setChallengeMusicTrack] = useState<MusicTrackDto | null>(
     null
   );
+  const [challengeFeedError, setChallengeFeedError] = useState<string | null>(null);
+  const [challengeFeedRetryNonce, setChallengeFeedRetryNonce] = useState(0);
 
   useEffect(() => {
     setChallengeBpmOverride(null);
@@ -2669,19 +2277,23 @@ export function AthleteTrialsScreen() {
         if (!cancelled) {
           setChallengeAttempts(attemptRows);
           setPersonalLeaderboard(leaderboardRows);
+          setChallengeFeedError(null);
         }
       })
       .catch(() => {
         if (!cancelled) {
           setChallengeAttempts([]);
           setPersonalLeaderboard([]);
+          setChallengeFeedError(
+            "Challenge history didn't load. You can still score; retry to refresh saved attempts."
+          );
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [ready, state]);
+  }, [ready, state, challengeFeedRetryNonce]);
 
   const selectedChallenge =
     challengeTemplates.find((template) => template.slug === selectedChallengeSlug) ??
@@ -2930,7 +2542,7 @@ export function AthleteTrialsScreen() {
     return (
       <>
         <AthleteHeader title="Just Lift" />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="Just Lift is off."
             description="This mode is optional in closed beta. Core analyzer flows remain active."
@@ -2946,7 +2558,23 @@ export function AthleteTrialsScreen() {
   return (
     <>
       <AthleteHeader title="Just Lift" />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+      <main className={athleteMainStack()}>
+
+        {!FLAGS.demoMode && challengeFeedError ? (
+          <FeedbackBanner tone="warning" role="alert" aria-live="assertive">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="font-medium">{challengeFeedError}</p>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setChallengeFeedRetryNonce((n) => n + 1)}
+              >
+                Retry
+              </Button>
+            </div>
+          </FeedbackBanner>
+        ) : null}
 
         {/* ── Header ─────────────────────────────────────────────────────────── */}
         <Card accent="blue" flush>
@@ -2960,20 +2588,26 @@ export function AthleteTrialsScreen() {
 
         {/* ── Quick actions ───────────────────────────────────────────────────── */}
         <div className="grid grid-cols-2 gap-2">
-          <Link href={"/app/grade" as Route}>
-            <Button variant="primary" size="sm" fullWidth>
-              Grade a Clip
-            </Button>
+          <Link
+            href={"/app/grade" as Route}
+            className={linkButtonClasses({ variant: "primary", size: "sm", fullWidth: true })}
+          >
+            Grade a Clip
           </Link>
-          <Link href={"/app/metronome" as Route}>
-            <Button variant="secondary" size="sm" fullWidth>
-              Metronome
-            </Button>
+          <Link
+            href={"/app/metronome" as Route}
+            className={linkButtonClasses({ variant: "secondary", size: "sm", fullWidth: true })}
+          >
+            Metronome
           </Link>
           {!FLAGS.demoMode && (
             <button
               type="button"
-              className="col-span-2 border border-vanta-steel rounded-sm bg-vanta-obsidian text-vanta-smoke text-xs font-mono uppercase tracking-widest px-4 py-2 text-center"
+              aria-controls="just-lift-results"
+              className={cn(
+                focusRingClass,
+                "col-span-2 min-h-[2.75rem] rounded-sm border border-vanta-steel bg-vanta-obsidian px-4 py-2 text-center text-xs font-mono uppercase tracking-widest text-vanta-smoke transition-colors hover:border-vanta-ash hover:text-vanta-ash"
+              )}
               onClick={() => {
                 const el = document.getElementById("just-lift-results");
                 el?.scrollIntoView({ behavior: "smooth" });
@@ -2994,10 +2628,11 @@ export function AthleteTrialsScreen() {
               <p className="text-vanta-smoke text-sm">
                 Grade a clip to get your movement score, then use it here.
               </p>
-              <Link href={"/app/grade" as Route}>
-                <Button variant="primary" fullWidth>
-                  Grade a Clip
-                </Button>
+              <Link
+                href={"/app/grade" as Route}
+                className={linkButtonClasses({ variant: "primary", size: "md", fullWidth: true })}
+              >
+                Grade a Clip
               </Link>
             </div>
           </Card>
@@ -3015,8 +2650,11 @@ export function AthleteTrialsScreen() {
                   <p className="text-vanta-white text-sm font-semibold">Metronome</p>
                   <p className="text-vanta-smoke text-xs mt-0.5">Train to a custom BPM.</p>
                 </div>
-                <Link href={"/app/metronome" as Route}>
-                  <Button variant="secondary" size="sm">Open</Button>
+                <Link
+                  href={"/app/metronome" as Route}
+                  className={linkButtonClasses({ variant: "secondary", size: "sm" })}
+                >
+                  Open
                 </Link>
               </div>
             </Card>
@@ -3116,7 +2754,7 @@ export function AthleteTrialsScreen() {
                       id="just-lift-analysis-select"
                       value={selectedAnalysisId}
                       onChange={(event) => setSelectedAnalysisId(event.target.value)}
-                      className="w-full px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                      className={cn("w-full", formControlInputCompactClasses())}
                     >
                       <option value="latest">Latest result</option>
                       {challengeCandidates.map((item) => (
@@ -3162,7 +2800,7 @@ export function AthleteTrialsScreen() {
         </section>
 
         {/* ── Results ────────────────────────────────────────────────────────── */}
-        <section id="just-lift-results">
+        <section id="just-lift-results" aria-label="Challenge and scoring results">
           <p className="label mb-3">Results</p>
           <Card flush>
             <div className="p-4">

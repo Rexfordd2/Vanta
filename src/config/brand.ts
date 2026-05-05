@@ -61,17 +61,25 @@ export const BRAND = {
   /** Nav labels — used in athlete and coach shells */
   nav: {
     athlete: {
-      home: "Home",
-      grade: "Grade Clip",
-      capture: "Grade Clip",
-      trials: "Just Lift",
-      progress: "Progress",
+      /** Primary dashboard — today's focus */
+      home: "Today",
+      /** Core tool: record/upload a rep for grading */
+      grade: "Grade",
+      capture: "Grade",
+      /** Trials hub tab — shortened for bottom bar (see gameMode for full name). */
+      trials: "Lift",
+      /** Rep history / trends hub */
+      progress: "History",
     },
     coach: {
-      dashboard: "Dashboard",
-      athletes: "Athletes",
-      review: "Review",
-      insights: "Insights",
+      /** Primary coach overview */
+      dashboard: "Home",
+      /** Roster directory */
+      roster: "Roster",
+      /** Low-confidence reps awaiting sign-off */
+      queue: "Queue",
+      /** Team metrics and fault patterns */
+      trends: "Trends",
     },
     marketing: {
       beta: "Coach Beta",
@@ -83,8 +91,8 @@ export const BRAND = {
 
 /**
  * Brand color palette.
- * These values mirror tailwind.config.ts exactly.
- * Use Tailwind classes for styling; use these in dynamic styles / metadata.
+ * Mirrors literal values in Tailwind (`tailwind.config.ts`) and semantic tokens (`src/styles/design-tokens.css`).
+ * Prefer Tailwind classes; use BRAND_COLORS for dynamic/metadata only.
  */
 export const BRAND_COLORS = {
   // Neutrals — scale from darkest to lightest
@@ -93,7 +101,7 @@ export const BRAND_COLORS = {
   charcoal: "#1C1C1C",
   steel: "#2A2A2A",
   iron: "#3D3D3D",
-  smoke: "#6B6B6B",
+  smoke: "#8A8A8A",
   ash: "#A3A3A3",
   ghost: "#E5E5E5",
   white: "#F5F5F5",
@@ -137,7 +145,7 @@ export const COPY = {
   coach: {
     panelTitle: "Coach View",
     overrideLabel: "Override Analysis",
-    reviewQueueLabel: "Needs Review",
+    reviewQueueLabel: "Queue",
     certifiedLabel: "Coach Certified",
     noAthletesYet: "No athletes yet. Invite your first athlete to get started.",
     noReviewItems: "Queue is clear. All reps reviewed.",

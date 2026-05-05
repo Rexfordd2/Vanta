@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { BRAND } from "@/config/brand";
 import { CoachWorkspaceProvider } from "@/components/coach/coach-workspace-provider";
+import { CoachWorkspaceSyncBanner } from "@/components/coach/coach-workspace-sync-banner";
 import { CoachSidebar } from "@/components/nav/coach-nav";
+import { SkipToContent } from "@/components/shell/skip-to-content";
 
 export const metadata: Metadata = {
   title: {
@@ -11,9 +13,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * Coach app shell — desktop-first.
- * Left sidebar + main content area.
- * Sidebar collapses on mobile via CoachSidebar internal state.
+ * Coach app shell — sidebar + main stage with capped width for dashboard focus.
  */
 export default function CoachAppLayout({
   children,
@@ -22,15 +22,19 @@ export default function CoachAppLayout({
 }) {
   return (
     <CoachWorkspaceProvider>
-      <div className="min-h-screen bg-vanta-obsidian flex">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:rounded-sm focus:px-4 focus:py-2 focus:bg-vanta-black focus:text-vanta-white focus:ring-2 focus:ring-signal-blue focus:ring-offset-2 focus:ring-offset-vanta-black focus:outline-none"
-        >
-          Skip to main content
-        </a>
+      <div className="app-shell-coach flex min-h-screen bg-depth text-fg antialiased">
+        <SkipToContent ringOffset="depth" />
         <CoachSidebar />
-        <main id="main-content" tabIndex={-1} className="flex-1 overflow-auto min-w-0">{children}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="app-shell-coach-main flex-1 min-w-0 overflow-auto border-l border-edge/40 outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue/80 focus-visible:ring-offset-2 focus-visible:ring-offset-depth max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))] max-md:pt-[max(3.5rem,calc(env(safe-area-inset-top,0px)+3rem))] max-md:pl-[max(4.25rem,calc(1rem+2.75rem+0.75rem+env(safe-area-inset-left,0px)))] max-md:pr-4"
+        >
+          <div className="coach-app-stage min-h-full">
+            <CoachWorkspaceSyncBanner />
+            {children}
+          </div>
+        </main>
       </div>
     </CoachWorkspaceProvider>
   );

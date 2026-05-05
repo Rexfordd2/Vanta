@@ -26,12 +26,16 @@ import { MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import Link from "next/link";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
-import { COPY } from "@/config/brand";
+import { COPY, BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
 import {
   getRepResultForAthleteAction,
   type RepResultData,
 } from "@/app/app/actions";
+import {
+  athleteMainDenseFlow,
+  athleteMainSpaced,
+} from "@/components/shell/athlete-main-classes";
 
 // ─── Shared state shape ───────────────────────────────────────────────────────
 
@@ -137,12 +141,12 @@ function CoachReviewStatusAnnouncer({ data }: { data: RepResultData }) {
 function NotFound({ title }: { title: string }) {
   return (
     <>
-      <AthleteHeader title={title} back={{ href: "/app" }} />
-      <main className="flex-1 px-4 py-8">
+      <AthleteHeader title={title} back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainSpaced()}>
         <EmptyState
           title="Result missing."
           description="That rep couldn't be found or doesn't belong to your account."
-          action={{ label: "Back to home", href: "/app" }}
+          action={{ label: `Back to ${BRAND.nav.athlete.home}`, href: "/app" }}
         />
       </main>
     </>
@@ -228,8 +232,8 @@ export function RealRepResultScreen() {
 
   return (
     <>
-      <AthleteHeader title="Rep Result" back={{ href: "/app", label: "Home" }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainDenseFlow()}>
         <CoachReviewStatusAnnouncer data={data} />
         <BetaScoreBanner data={data} />
         <RepConfidenceCallouts data={data} />
@@ -406,7 +410,7 @@ export function RealBreakdownScreen() {
         title="Breakdown"
         back={{ href: `/app/result/${data.repId}` as Route }}
       />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <main className={athleteMainDenseFlow()}>
         <CoachReviewStatusAnnouncer data={data} />
         <RepConfidenceCallouts data={data} />
 

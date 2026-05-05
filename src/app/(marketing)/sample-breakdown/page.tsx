@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { marketingHeroPrimaryLinkClasses } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { SAMPLE_BREAKDOWN } from "@/modules/marketing/content";
@@ -175,10 +176,7 @@ export default function SampleBreakdownPage() {
       </section>
 
       <div className="border-t border-vanta-steel pt-8">
-        <Link
-          href="/beta"
-          className="inline-flex rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85"
-        >
+        <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
           Request coach beta
         </Link>
       </div>

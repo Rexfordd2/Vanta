@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { formControlInputCompactClasses } from "@/components/ui/form-field";
 import { FLAGS } from "@/config/feature-flags";
+import { cn } from "@/lib/utils";
 import {
   createManualMusicTrackAction,
   deleteMyMusicTrackAction,
@@ -448,7 +450,7 @@ export function MusicBankPanel({
           )}
           {formError && <p className="text-signal-red text-xs">{formError}</p>}
 
-          <form onSubmit={handleCreate} className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+          <form onSubmit={handleCreate} className="flex flex-col gap-3 border-b border-edge/55 pb-4">
             <p className="text-vanta-white text-sm font-medium">
               Add track manually (metadata only)
             </p>
@@ -460,7 +462,7 @@ export function MusicBankPanel({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 disabled={disableActions}
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -471,7 +473,7 @@ export function MusicBankPanel({
                 value={artist}
                 onChange={(e) => setArtist(e.target.value)}
                 disabled={disableActions}
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -485,7 +487,7 @@ export function MusicBankPanel({
                 disabled={disableActions}
                 min={20}
                 max={240}
-                className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -497,7 +499,7 @@ export function MusicBankPanel({
                 onChange={(e) => setMovementTagsRaw(e.target.value)}
                 disabled={disableActions}
                 placeholder="squat, warm-up"
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -509,7 +511,7 @@ export function MusicBankPanel({
                 onChange={(e) => setMoodTagsRaw(e.target.value)}
                 disabled={disableActions}
                 placeholder="focused, upbeat"
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <Button type="submit" variant="secondary" disabled={disableActions} fullWidth>
@@ -517,7 +519,7 @@ export function MusicBankPanel({
             </Button>
           </form>
 
-          <div className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+          <div className="flex flex-col gap-3 border-b border-edge/55 pb-4">
             <p className="text-vanta-white text-sm font-medium">Spotify</p>
             <p className="text-vanta-smoke text-xs">
               Search to save track metadata in your Music Bank. Set BPM manually for Metronome / Just Lift.
@@ -550,7 +552,7 @@ export function MusicBankPanel({
                         onChange={(e) => setSpQuery(e.target.value)}
                         disabled={disableActions || spSearchPending}
                         placeholder="Artist or title"
-                        className="flex-1 min-w-[140px] px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                        className={cn("min-w-[140px] flex-1", formControlInputCompactClasses())}
                       />
                       <Button
                         type="submit"
@@ -572,8 +574,8 @@ export function MusicBankPanel({
                         onClick={() => setSpPicked(r)}
                         className={`flex items-center gap-2 text-left text-xs px-2 py-1 rounded-sm border ${
                           spPicked?.providerTrackId === r.providerTrackId
-                            ? "border-signal-red text-vanta-white bg-vanta-charcoal"
-                            : "border-vanta-steel text-vanta-smoke hover:border-vanta-ash"
+                            ? "border-signal-red bg-depth text-fg"
+                            : "border-edge text-fg-muted hover:border-edge-strong hover:text-fg"
                         }`}
                       >
                         {r.artworkUrl ? (
@@ -585,7 +587,7 @@ export function MusicBankPanel({
                             className="w-10 h-10 rounded-sm object-cover shrink-0 bg-black"
                           />
                         ) : (
-                          <span className="w-10 h-10 rounded-sm bg-vanta-steel shrink-0" />
+                          <span className="h-10 w-10 shrink-0 rounded-sm bg-edge/70" />
                         )}
                         <span className="min-w-0">
                           <span className="text-vanta-white block truncate">{r.title}</span>
@@ -609,7 +611,7 @@ export function MusicBankPanel({
                       disabled={disableActions}
                       min={20}
                       max={240}
-                      className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                      className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
                     />
                   </label>
                   <fieldset className="flex flex-col gap-1 border-0 p-0 m-0">
@@ -661,7 +663,7 @@ export function MusicBankPanel({
             )}
           </div>
 
-          <div className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+          <div className="flex flex-col gap-3 border-b border-edge/55 pb-4">
             <p className="text-vanta-white text-sm font-medium">SoundCloud</p>
             <p className="text-vanta-smoke text-xs">
               Search or paste a public track link to save metadata in your Music Bank. Set BPM
@@ -694,7 +696,7 @@ export function MusicBankPanel({
                         onChange={(e) => setScQuery(e.target.value)}
                         disabled={disableActions || scSearchPending}
                         placeholder="Artist or title"
-                        className="flex-1 min-w-[140px] px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                        className={cn("min-w-[140px] flex-1", formControlInputCompactClasses())}
                       />
                       <Button
                         type="submit"
@@ -716,8 +718,8 @@ export function MusicBankPanel({
                         onClick={() => setScPicked(r)}
                         className={`text-left text-xs px-2 py-1 rounded-sm border ${
                           scPicked?.providerTrackId === r.providerTrackId
-                            ? "border-signal-red text-vanta-white bg-vanta-charcoal"
-                            : "border-vanta-steel text-vanta-smoke hover:border-vanta-ash"
+                            ? "border-signal-red bg-depth text-fg"
+                            : "border-edge text-fg-muted hover:border-edge-strong hover:text-fg"
                         }`}
                       >
                         <span className="text-vanta-white">{r.title}</span>
@@ -738,7 +740,7 @@ export function MusicBankPanel({
                       disabled={disableActions}
                       min={20}
                       max={240}
-                      className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                      className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
                     />
                   </label>
                   <fieldset className="flex flex-col gap-1 border-0 p-0 m-0">
@@ -786,7 +788,7 @@ export function MusicBankPanel({
                       onChange={(e) => setScManualUrl(e.target.value)}
                       disabled={disableActions}
                       placeholder="https://soundcloud.com/..."
-                      className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                      className={formControlInputCompactClasses()}
                     />
                   </label>
                   <Button
@@ -802,7 +804,7 @@ export function MusicBankPanel({
             )}
           </div>
 
-          <form onSubmit={handleUploadMp3} className="flex flex-col gap-3 border-b border-vanta-steel pb-4">
+          <form onSubmit={handleUploadMp3} className="flex flex-col gap-3 border-b border-edge/55 pb-4">
             <p className="text-vanta-white text-sm font-medium">Upload MP3</p>
             <label className="flex flex-col gap-1">
               <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
@@ -812,7 +814,7 @@ export function MusicBankPanel({
                 value={uploadTitle}
                 onChange={(e) => setUploadTitle(e.target.value)}
                 disabled={disableActions}
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -823,7 +825,7 @@ export function MusicBankPanel({
                 value={uploadArtist}
                 onChange={(e) => setUploadArtist(e.target.value)}
                 disabled={disableActions}
-                className="px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                className={formControlInputCompactClasses()}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -837,7 +839,7 @@ export function MusicBankPanel({
                 disabled={disableActions}
                 min={20}
                 max={240}
-                className="w-28 px-2 py-1 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono"
+                className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -900,7 +902,7 @@ export function MusicBankPanel({
           </div>
 
           {selectedTrack && (
-            <div className="flex flex-col gap-2 pt-2 border-t border-vanta-steel">
+            <div className="flex flex-col gap-2 border-t border-edge/55 pt-2">
               <p className="text-vanta-smoke text-xs">
                 Selected: <span className="text-vanta-white">{selectedTrack.title}</span>
                 {selectedTrack.bpm != null && (
@@ -967,7 +969,7 @@ export function MusicBankPanel({
                   {allowSpotifyEmbedPreview && selectedTrack.embedUrl && (
                     <iframe
                       title="Spotify preview"
-                      className="w-full h-[152px] rounded-sm border border-vanta-steel bg-black"
+                      className="h-[152px] w-full rounded-sm border border-edge bg-black"
                       src={selectedTrack.embedUrl}
                       sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
                       allow="encrypted-media"
@@ -1002,7 +1004,7 @@ export function MusicBankPanel({
                   {allowScEmbedPreview && selectedTrack.embedUrl && (
                     <iframe
                       title="SoundCloud preview"
-                      className="w-full h-[120px] rounded-sm border border-vanta-steel bg-black"
+                      className="h-[120px] w-full rounded-sm border border-edge bg-black"
                       src={selectedTrack.embedUrl}
                       sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"
                     />
@@ -1048,7 +1050,7 @@ function TrackRow({
   disableActions: boolean;
 }) {
   return (
-    <div className="flex items-center gap-2 border border-vanta-steel rounded-sm px-2 py-2 bg-vanta-charcoal/50">
+    <div className="flex items-center gap-2 rounded-sm border border-edge bg-depth/50 px-2 py-2">
       <button
         type="button"
         onClick={onSelect}

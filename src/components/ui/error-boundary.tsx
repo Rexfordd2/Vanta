@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ReactNode, type ErrorInfo } from "react";
+import { Button, linkButtonClasses } from "./button";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -74,11 +75,12 @@ function DefaultErrorFallback({
 
   if (compact) {
     return (
-      <div className="flex items-center justify-between gap-4 rounded-sm border border-signal-red/20 bg-signal-red/5 px-4 py-3">
+      <div className="flex items-center justify-between gap-4 rounded-sm border border-signal-red/28 bg-signal-red/[0.07] px-4 py-3 shadow-[inset_0_1px_0_rgb(245_245_245/0.04)]">
         <p className="text-xs text-signal-red">{message}</p>
         <button
+          type="button"
           onClick={reset}
-          className="font-mono text-xs uppercase tracking-widest text-signal-red hover:text-signal-red/70 transition-colors"
+          className={linkButtonClasses({ variant: "ghost", size: "sm", className: "text-signal-red" })}
         >
           Retry
         </button>
@@ -87,20 +89,17 @@ function DefaultErrorFallback({
   }
 
   return (
-    <div className="flex flex-col items-center justify-center gap-6 rounded-sm border border-signal-red/20 bg-signal-red/5 px-6 py-14 text-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-signal-red/30">
+    <div className="flex flex-col items-center justify-center gap-6 rounded-sm border border-signal-red/28 bg-signal-red/[0.07] px-6 py-14 text-center shadow-[inset_0_1px_0_rgb(245_245_245/0.04)]">
+      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-signal-red/35 bg-signal-red/5">
         <span className="font-mono text-lg text-signal-red">!</span>
       </div>
       <div className="flex flex-col gap-2">
-        <p className="font-medium text-vanta-white">Rendering error</p>
-        <p className="max-w-sm text-sm text-vanta-ash">{message}</p>
+        <p className="font-medium text-fg">Rendering error</p>
+        <p className="max-w-sm text-sm text-fg-muted">{message}</p>
       </div>
-      <button
-        onClick={reset}
-        className="rounded-sm border border-vanta-steel px-5 py-2 font-mono text-xs uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
-      >
+      <Button type="button" variant="secondary" size="sm" onClick={reset}>
         Try again
-      </button>
+      </Button>
     </div>
   );
 }

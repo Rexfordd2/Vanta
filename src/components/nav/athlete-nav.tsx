@@ -2,18 +2,19 @@
 
 import type { Route } from "next";
 import Link from "next/link";
+import { useId } from "react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
-import { Home, Video, Target, TrendingUp, Settings } from "lucide-react";
+import { Home, Video, Target, TrendingUp, Settings, Timer } from "lucide-react";
+import { isAthleteNavItemActive } from "@/components/nav/athlete-route-active";
+import { focusRingClass } from "@/components/ui/button";
 
 interface NavItem {
   label: string;
   href: Route;
   icon: React.ComponentType<{ className?: string }>;
-  /** Exact match or prefix match */
-  matchExact?: boolean;
 }
 
 const BASE_NAV_ITEMS: NavItem[] = [
@@ -21,7 +22,6 @@ const BASE_NAV_ITEMS: NavItem[] = [
     label: BRAND.nav.athlete.home,
     href: "/app",
     icon: Home,
-    matchExact: true,
   },
   {
     label: BRAND.nav.athlete.grade,
@@ -36,39 +36,37 @@ const BASE_NAV_ITEMS: NavItem[] = [
 ];
 
 /**
- * AthleteNav — fixed bottom tab bar for the athlete app shell.
- * Mobile-first. Four tabs: Home, Capture, Just Lift, Progress.
+ * AthleteNav — fixed bottom tab bar for the athlete shell.
+ *
+ * Tabs: Today, Grade, History. When {@link FLAGS.gameMode} is on, inserts the
+ * Lift hub (/app/trials) between Grade and History. Metronome stays on /app/metronome
+ * as a visible header control (same weight as Settings), not a mystery menu.
  */
 export function AthleteNav() {
   const pathname = usePathname();
-  const navItems = FLAGS.gameMode
+  const gm = FLAGS.gameMode;
+  const navItems = gm
     ? [
-        ...BASE_NAV_ITEMS.slice(0, 2),
+        BASE_NAV_ITEMS[0],
+        BASE_NAV_ITEMS[1],
         {
           label: BRAND.nav.athlete.trials,
           href: "/app/trials",
           icon: Target,
         } satisfies NavItem,
-        ...BASE_NAV_ITEMS.slice(2),
+        BASE_NAV_ITEMS[2],
       ]
     : BASE_NAV_ITEMS;
 
-  function isActive(item: NavItem) {
-    if (item.matchExact) return pathname === item.href;
-    // Treat /app/capture as matching /app/grade (redirect parity)
-    if (item.href === "/app/grade" && pathname.startsWith("/app/capture")) return true;
-    return pathname.startsWith(item.href);
-  }
-
   return (
     <nav
-      className="fixed bottom-0 inset-x-0 z-50 bg-vanta-black border-t border-vanta-steel safe-area-bottom"
-      aria-label="Athlete app"
+      className="fixed bottom-0 inset-x-0 z-50 border-t border-edge/60 bg-canvas/98 shadow-[0_-8px_32px_-12px_rgb(0_0_0/0.65)] backdrop-blur-[2px] safe-area-bottom supports-[backdrop-filter]:bg-canvas/90"
+      aria-label="Athlete navigation"
     >
-      <div className="container-athlete">
-        <div className="flex items-center justify-around py-2">
+      <div className="app-athlete-track">
+        <div className="flex min-h-[4rem] items-stretch justify-around py-2.5">
           {navItems.map((item) => {
-            const active = isActive(item);
+            const active = isAthleteNavItemActive(pathname, item.href, gm);
             const Icon = item.icon;
             return (
               <Link
@@ -76,31 +74,33 @@ export function AthleteNav() {
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex flex-col items-center gap-1 px-4 py-2 min-w-[64px]",
-                  "rounded-sm transition-colors",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black",
-                  active
-                    ? "text-vanta-white"
-                    : "text-vanta-smoke hover:text-vanta-ash"
+                  "relative flex min-h-[52px] min-w-0 max-w-[6.75rem] flex-1 flex-col items-center justify-center gap-1.5 rounded-sm px-2 py-2",
+                  "transition-[color,background-color,box-shadow,transform] duration-vanta ease-vanta",
+                  focusRingClass,
+                  active &&
+                    "translate-y-0 bg-depth text-fg shadow-vanta-inset ring-1 ring-edge/60",
+                  !active &&
+                    "text-fg-subtle hover:bg-raised/50 hover:text-fg-muted active:scale-[0.98]"
                 )}
               >
                 <Icon
-                  className={cn(
-                    "w-5 h-5",
-                    active && "text-signal-red"
-                  )}
+                  className={cn("size-[1.375rem] shrink-0", active && "text-signal-red")}
+                  strokeWidth={1.75}
                   aria-hidden
                 />
                 <span
                   className={cn(
-                    "text-[9px] font-mono uppercase tracking-widest",
-                    active ? "text-vanta-white" : "text-vanta-smoke"
+                    "text-[10px] font-mono uppercase tracking-[0.14em] leading-tight text-center line-clamp-2",
+                    active ? "text-fg" : "text-fg-subtle"
                   )}
                 >
                   {item.label}
                 </span>
                 {active && (
-                  <span className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-[2px] bg-signal-red" />
+                  <span
+                    className="pointer-events-none absolute bottom-2 left-1/2 z-10 h-0.5 w-6 -translate-x-1/2 rounded-full bg-signal-red shadow-[0_0_12px_rgb(230_57_70/0.45)]"
+                    aria-hidden
+                  />
                 )}
               </Link>
             );
@@ -113,7 +113,8 @@ export function AthleteNav() {
 
 /**
  * AthleteHeader — top bar for the athlete shell.
- * Shows logo on left, optional action/avatar on right.
+ * Left: logo or back affordance; center: optional title; right: optional metronome (game mode),
+ * optional action slot, settings.
  */
 export function AthleteHeader({
   title,
@@ -124,43 +125,83 @@ export function AthleteHeader({
   back?: { href: Route; label?: string };
   action?: React.ReactNode;
 }) {
+  const pathname = usePathname();
+  const titleId = useId();
+  const onMetronome = pathname.startsWith("/app/metronome");
+  const showMetronomeShortcut = FLAGS.gameMode && !onMetronome;
+
   return (
-    <header className="sticky top-0 z-40 bg-vanta-black border-b border-vanta-steel">
-      <div className="container-athlete flex items-center justify-between h-14 px-4">
+    <header
+      className="sticky top-0 z-40 border-b border-edge/55 bg-canvas/95 backdrop-blur-[3px] supports-[backdrop-filter]:bg-canvas/88 shadow-[0_1px_0_rgb(245_245_245/0.04)]"
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : `${BRAND.name} athlete workspace`}
+    >
+      <div className="app-athlete-track flex min-h-[3.5rem] items-center justify-between sm:min-h-14">
         {back ? (
           <Link
             href={back.href}
             aria-label={back.label ? `Back: ${back.label}` : "Back"}
-            className="text-vanta-smoke hover:text-vanta-white transition-colors flex items-center gap-1.5 text-sm font-mono rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+            className={cn(
+              "flex items-center gap-1.5 rounded-sm px-1 text-sm font-mono text-fg-muted",
+              "max-sm:min-h-[2.75rem] max-sm:px-2 sm:px-0 sm:py-1",
+              "transition-colors duration-vanta ease-vanta hover:text-fg",
+              focusRingClass
+            )}
           >
-            <span className="text-base leading-none" aria-hidden>
+            <span className="text-base leading-none shrink-0" aria-hidden>
               ←
             </span>
-            <span>{back.label ?? "Back"}</span>
+            <span className="min-w-0 truncate">{back.label ?? "Back"}</span>
           </Link>
         ) : (
-          <span className="font-mono font-bold text-sm uppercase tracking-widest text-vanta-white">
+          <Link
+            href={"/app" as Route}
+            className={cn(
+              "rounded-sm font-mono text-sm font-bold uppercase tracking-[0.14em] text-fg",
+              focusRingClass
+            )}
+            aria-label={`${BRAND.name} home`}
+          >
             {BRAND.name}
-          </span>
+          </Link>
         )}
 
-        {title && !back && (
-          <span className="absolute left-1/2 -translate-x-1/2 text-sm font-mono text-vanta-ash uppercase tracking-wider">
+        {title ? (
+          <h1
+            id={titleId}
+            className="pointer-events-none absolute left-1/2 top-1/2 m-0 max-w-[9rem] -translate-x-1/2 -translate-y-1/2 truncate text-center text-xs font-mono uppercase tracking-[0.12em] text-fg-muted sm:max-w-[12rem] sm:text-sm"
+          >
             {title}
-          </span>
-        )}
+          </h1>
+        ) : null}
 
-        <div className="flex items-center gap-3">
-          {action}
-          {!back && (
+        <div className="flex shrink-0 items-center gap-2">
+          {showMetronomeShortcut && (
             <Link
-              href={"/app/settings" as Route}
-              aria-label="Settings"
-              className="w-7 h-7 rounded-sm bg-vanta-steel flex items-center justify-center hover:bg-vanta-ash/20 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+              href="/app/metronome"
+              aria-label={`Metronome — ${BRAND.gameMode}`}
+              title="Metronome"
+              className={cn(
+                "touch-target-icon rounded-sm border border-edge bg-depth shadow-vanta-inset",
+                "text-fg-muted transition-[color,box-shadow,border-color] duration-vanta ease-vanta hover:border-edge-strong hover:text-fg",
+                focusRingClass
+              )}
             >
-              <Settings className="w-3.5 h-3.5 text-vanta-ash" />
+              <Timer className="size-[1.125rem] shrink-0" strokeWidth={1.75} aria-hidden />
             </Link>
           )}
+          {action}
+          <Link
+            href={"/app/settings" as Route}
+            aria-label="Settings"
+            className={cn(
+              "touch-target-icon rounded-sm border border-edge bg-depth shadow-vanta-inset",
+              "text-fg-muted transition-[color,background-color,border-color] duration-vanta ease-vanta hover:border-edge-strong hover:text-fg",
+              focusRingClass
+            )}
+          >
+            <Settings className="size-[1.125rem]" strokeWidth={1.75} aria-hidden />
+          </Link>
         </div>
       </div>
     </header>

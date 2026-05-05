@@ -7,14 +7,18 @@ import { useRouter, useSearchParams } from "next/navigation";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
-import { Button } from "@/components/ui/button";
+import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { FLAGS } from "@/config/feature-flags";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
+import { BRAND } from "@/config/brand";
+import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import {
   ACCEPTED_VIDEO_MIME_TYPES,
   MAX_VIDEO_SIZE_LABEL,
@@ -82,6 +86,25 @@ type CapturePhase =
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+function recentRowClasses() {
+  return cn(
+    focusRingClass,
+    "flex items-center justify-between gap-3 rounded-sm border border-edge/70 bg-depth/40 px-4 py-3",
+    "transition-[border-color,background-color,box-shadow] duration-vanta ease-vanta",
+    "hover:border-edge-strong hover:bg-depth/65 hover:shadow-vanta-sm"
+  );
+}
+
+function pillClasses(active: boolean) {
+  return cn(
+    focusRingClass,
+    "min-h-[2.5rem] rounded-sm border px-3 py-2 text-xs font-mono uppercase tracking-[0.12em] transition-colors",
+    active
+      ? "border-signal-red bg-signal-red/10 text-fg"
+      : "border-edge bg-depth text-fg-subtle hover:border-edge-strong hover:text-fg-muted"
+  );
+}
+
 function resolveMovement(id: string | null | undefined): (typeof ACTIVE_MOVEMENTS)[0] {
   return ACTIVE_MOVEMENTS.find((m) => m.id === id) ?? ACTIVE_MOVEMENTS[0]!;
 }
@@ -121,13 +144,13 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
           <Link
             key={rep.repId}
             href={`/app/result/${rep.repId}` as Route}
-            className="border border-vanta-steel rounded-sm bg-vanta-obsidian px-4 py-3 flex items-center justify-between"
+            className={recentRowClasses()}
           >
-            <div>
-              <p className="text-vanta-white text-sm font-medium">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-fg">
                 {ACTIVE_MOVEMENTS.find((m) => m.id === rep.movementId)?.name ?? rep.movementId}
               </p>
-              <p className="text-vanta-smoke text-xs">
+              <p className="truncate text-xs text-fg-subtle">
                 {new Date(rep.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
               </p>
             </div>
@@ -141,7 +164,13 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
   }
 
   if (loading) {
-    return <p className="text-vanta-smoke text-sm">Loading…</p>;
+    return (
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading recent results">
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+      </div>
+    );
   }
 
   if (items.length === 0) {
@@ -160,13 +189,13 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
         <Link
           key={item.repId}
           href={`/app/result/${item.repId}` as Route}
-          className="border border-vanta-steel rounded-sm bg-vanta-obsidian px-4 py-3 flex items-center justify-between"
+          className={recentRowClasses()}
         >
-          <div>
-            <p className="text-vanta-white text-sm font-medium">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-fg">
               {ACTIVE_MOVEMENTS.find((m) => m.id === item.movementId)?.name ?? item.movementId}
             </p>
-            <p className="text-vanta-smoke text-xs">
+            <p className="truncate text-xs text-fg-subtle">
               {new Date(item.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </p>
           </div>
@@ -258,13 +287,13 @@ function LiveCapturePanel({
   return (
     <div className="flex flex-col gap-3">
       {captureError && (
-        <div className="border border-signal-red/40 bg-signal-red/10 rounded-sm px-4 py-3" role="alert">
-          <p className="text-signal-red text-sm font-semibold">{captureError}</p>
-        </div>
+        <FeedbackBanner tone="error" role="alert">
+          <p className="font-medium">{captureError}</p>
+        </FeedbackBanner>
       )}
 
       {(capture.phase === "ready" || capture.phase === "recording") && (
-        <div className="rounded-sm overflow-hidden bg-vanta-steel aspect-video w-full">
+        <div className="aspect-video w-full overflow-hidden rounded-sm border border-edge bg-edge/40">
           <video
             ref={videoRef}
             autoPlay
@@ -437,163 +466,154 @@ export function GradeClipScreen() {
 
   return (
     <>
-      <AthleteHeader title="Grade a Clip" back={{ href: "/app" as Route }} />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-5">
+      <AthleteHeader title={BRAND.nav.athlete.grade} back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainStack()}>
 
-        {/* ── Headline ───────────────────────────────────────────────────────── */}
-        <Card flush>
-          <div className="p-4">
-            <p className="text-vanta-white text-lg font-semibold">Grade a Clip</p>
-            <p className="text-vanta-smoke text-sm mt-1">
-              Upload or record a short set. Vanta grades form, control, rhythm, and velocity where
-              available.
-            </p>
-            <p className="text-vanta-smoke text-xs mt-2 italic">
-              Beta score — useful for practice, not final measurement.
-            </p>
+        {/* Setup + capture pipeline */}
+        <Card flush className="overflow-hidden">
+          <div className="space-y-5 border-b border-edge/55 p-5 sm:p-6">
+            <div>
+              <p className="label mb-1">Grade workspace</p>
+              <h2 className="text-lg font-semibold text-fg">Clip setup</h2>
+              <p className="text-caption mt-2 max-w-prose">
+                Upload or record a short set. Vanta grades form, control, rhythm, and velocity where
+                available.
+              </p>
+              <p className="mt-2 text-xs italic text-fg-subtle">
+                Beta score — useful for practice, not final measurement.
+              </p>
+            </div>
+            <div role="group" aria-labelledby="grade-movement-label">
+              <p id="grade-movement-label" className="label mb-2">
+                Movement
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ACTIVE_MOVEMENTS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={movementId === m.id}
+                    onClick={() => setMovementId(m.id as MovementId)}
+                    className={pillClasses(movementId === m.id)}
+                  >
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div role="group" aria-labelledby="grade-camera-label">
+              <p id="grade-camera-label" className="label mb-2">
+                Camera angle
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {CAMERA_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={cameraAngle === opt.id}
+                    onClick={() => setCameraAngle(opt.id)}
+                    className={pillClasses(cameraAngle === opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6 p-5 sm:p-6">
+            {uploadPhase.phase === "error" ? (
+              <FeedbackBanner tone="error" role="alert">
+                <p className="font-medium">{getUploadFailureMessage(uploadPhase.reason)}</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setUploadPhase({ phase: "idle" })}
+                >
+                  Dismiss
+                </Button>
+              </FeedbackBanner>
+            ) : null}
+
+            {(uploadPhase.phase === "uploading" || uploadPhase.phase === "grading") ? (
+              <div
+                className="rounded-sm border border-edge/60 bg-depth/40 p-4 shadow-vanta-inset"
+                aria-live="polite"
+                aria-busy="true"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-medium text-fg">
+                    {uploadPhase.phase === "grading"
+                      ? "Grading…"
+                      : `Uploading ${uploadPhase.percent}%`}
+                  </p>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-edge/80">
+                  <div
+                    className={cn(
+                      "h-full transition-all duration-300",
+                      uploadPhase.phase === "grading"
+                        ? "w-full animate-pulse bg-signal-blue"
+                        : "bg-signal-red"
+                    )}
+                    style={
+                      uploadPhase.phase === "uploading"
+                        ? { width: `${uploadPhase.percent}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <p className="label mb-3">Upload video</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                aria-label="Choose a video file to upload"
+                accept={ACCEPTED_VIDEO_MIME_TYPES.join(",")}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  void handleFileSelected(file);
+                }}
+              />
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={busy}
+                onClick={() => {
+                  setUploadPhase({ phase: "idle" });
+                  fileInputRef.current?.click();
+                }}
+              >
+                Upload Clip
+              </Button>
+              <p className="text-caption mt-2 text-center">
+                MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}
+              </p>
+            </div>
+
+            <div className="border-t border-edge/55 pt-6">
+              <p className="label mb-3">Record live</p>
+              <LiveCapturePanel onFile={handleFileSelected} busy={busy} />
+            </div>
           </div>
         </Card>
 
-        {/* ── Movement selector ──────────────────────────────────────────────── */}
-        <Card flush>
-          <div className="p-4">
-            <p className="label mb-2">Movement</p>
-            <div className="flex flex-wrap gap-2">
-              {ACTIVE_MOVEMENTS.map((m) => (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={movementId === m.id}
-                  onClick={() => setMovementId(m.id as MovementId)}
-                  className={cn(
-                    "px-3 py-2 rounded-sm border text-xs font-mono uppercase tracking-widest transition-colors",
-                    movementId === m.id
-                      ? "border-signal-red bg-signal-red/10 text-vanta-white"
-                      : "border-vanta-steel bg-vanta-obsidian text-vanta-smoke hover:text-vanta-ash"
-                  )}
-                >
-                  {m.name}
-                </button>
-              ))}
-            </div>
-            <p className="label mt-3 mb-2">Camera angle</p>
-            <div className="flex gap-2">
-              {CAMERA_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={cameraAngle === opt.id}
-                  onClick={() => setCameraAngle(opt.id)}
-                  className={cn(
-                    "px-3 py-2 rounded-sm border text-xs font-mono uppercase tracking-widest transition-colors",
-                    cameraAngle === opt.id
-                      ? "border-signal-red bg-signal-red/10 text-vanta-white"
-                      : "border-vanta-steel bg-vanta-obsidian text-vanta-smoke hover:text-vanta-ash"
-                  )}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Card>
-
-        {/* ── Error state ────────────────────────────────────────────────────── */}
-        {uploadPhase.phase === "error" && (
-          <div
-            className="border border-signal-red/40 bg-signal-red/10 rounded-sm px-4 py-3"
-            role="alert"
-          >
-            <p className="text-signal-red text-sm font-semibold">
-              {getUploadFailureMessage(uploadPhase.reason)}
-            </p>
-            <button
-              type="button"
-              className="text-vanta-smoke text-xs mt-2 underline"
-              onClick={() => setUploadPhase({ phase: "idle" })}
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* ── Progress ───────────────────────────────────────────────────────── */}
-        {(uploadPhase.phase === "uploading" || uploadPhase.phase === "grading") && (
-          <Card flush>
-            <div className="p-4">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-vanta-white text-sm font-medium">
-                  {uploadPhase.phase === "grading"
-                    ? "Grading…"
-                    : `Uploading ${uploadPhase.percent}%`}
-                </p>
-              </div>
-              <div className="h-1.5 bg-vanta-steel rounded-full overflow-hidden">
-                <div
-                  className={cn(
-                    "h-full transition-all duration-300",
-                    uploadPhase.phase === "grading"
-                      ? "bg-signal-blue animate-pulse w-full"
-                      : "bg-signal-red"
-                  )}
-                  style={
-                    uploadPhase.phase === "uploading"
-                      ? { width: `${uploadPhase.percent}%` }
-                      : undefined
-                  }
-                />
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {/* ── Section: Upload Clip ───────────────────────────────────────────── */}
-        <section>
-          <p className="label mb-3">Upload Video</p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            aria-label="Choose a video file to upload"
-            accept={ACCEPTED_VIDEO_MIME_TYPES.join(",")}
-            className="hidden"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              e.target.value = "";
-              if (!file) return;
-              void handleFileSelected(file);
-            }}
-          />
-          <Button
-            variant="primary"
-            size="lg"
-            fullWidth
-            disabled={busy}
-            onClick={() => {
-              setUploadPhase({ phase: "idle" });
-              fileInputRef.current?.click();
-            }}
-          >
-            Upload Clip
-          </Button>
-          <p className="text-vanta-smoke text-xs mt-2 text-center">
-            MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}
-          </p>
-        </section>
-
-        {/* ── Section: Live Capture ──────────────────────────────────────────── */}
-        <section>
-          <p className="label mb-3">Record Live</p>
-          <LiveCapturePanel onFile={handleFileSelected} busy={busy} />
-        </section>
-
-        {/* ── Section: What Vanta Grades ─────────────────────────────────────── */}
-        <Card flush>
-          <div className="p-4">
-            <p className="label mb-2">What Vanta grades</p>
-            <ul className="flex flex-col gap-1">
+        <Card flush className="overflow-hidden">
+          <div className="p-5 sm:p-6">
+            <p className="label mb-3">What Vanta grades</p>
+            <ul className="flex flex-col gap-2">
               {GRADE_METRICS.map((m) => (
-                <li key={m} className="text-vanta-smoke text-sm flex items-center gap-2">
-                  <span className="w-1 h-1 rounded-full bg-signal-red flex-shrink-0" />
+                <li key={m} className="flex items-center gap-2 text-sm text-fg-muted">
+                  <span className="h-1 w-1 shrink-0 rounded-full bg-signal-red" />
                   {m}
                 </li>
               ))}
@@ -601,13 +621,15 @@ export function GradeClipScreen() {
           </div>
         </Card>
 
-        {/* ── Section: Recent Results ────────────────────────────────────────── */}
         <section>
-          <div className="flex items-center justify-between mb-3">
-            <p className="label">Recent Results</p>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="label">Recent results</p>
             <Link
               href="/app/progress"
-              className="text-vanta-smoke text-xs underline"
+              className={cn(
+                "text-xs text-fg-muted underline-offset-4 transition-colors hover:text-fg hover:underline",
+                focusRingClass
+              )}
             >
               See all
             </Link>
@@ -615,24 +637,24 @@ export function GradeClipScreen() {
           <RecentResults refreshKey={resultRefreshKey} />
         </section>
 
-        {/* ── Just Lift bridge ───────────────────────────────────────────────── */}
-        {FLAGS.gameMode && (
-          <Card accent="blue" flush>
-            <div className="p-4 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-vanta-white text-sm font-semibold">Use results in Just Lift</p>
-                <p className="text-vanta-smoke text-xs mt-1">
+        {FLAGS.gameMode ? (
+          <Card accent="blue" flush className="overflow-hidden">
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-fg">Use results in Just Lift</p>
+                <p className="mt-1 text-xs text-fg-muted">
                   Grade a clip, then beat your last attempt.
                 </p>
               </div>
-              <Link href="/app/trials">
-                <Button variant="secondary" size="sm">
-                  Just Lift
-                </Button>
+              <Link
+                href="/app/trials"
+                className={linkButtonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
+              >
+                Just Lift
               </Link>
             </div>
           </Card>
-        )}
+        ) : null}
 
       </main>
     </>

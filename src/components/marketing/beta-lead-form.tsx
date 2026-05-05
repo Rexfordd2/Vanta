@@ -3,6 +3,13 @@
 import { useActionState, useId } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import {
+  formControlInputClasses,
+  formControlNativeSelectComfortableClasses,
+  formControlTextareaOpenClasses,
+  formControlErrorTextClasses,
+} from "@/components/ui/form-field";
 import { submitBetaLead } from "@/app/(marketing)/beta/actions";
 import type { BetaLeadFormState } from "@/app/(marketing)/beta/actions";
 
@@ -35,7 +42,7 @@ function FieldError({
   }
 
   return (
-    <p id={id} className="text-xs text-signal-red" role="alert">
+    <p id={id} className={formControlErrorTextClasses()} role="alert">
       {error}
     </p>
   );
@@ -63,12 +70,12 @@ export function BetaLeadForm() {
     initialState
   );
 
-  const formTone =
+  const footerTone =
     state.status === "success"
-      ? "border-signal-green/30 text-signal-green"
+      ? "success"
       : state.status === "error"
-        ? "border-signal-red/30 text-signal-red"
-        : "border-vanta-steel text-vanta-smoke";
+        ? "error"
+        : ("neutral" as const);
 
   return (
     <form action={formAction} className="flex flex-col gap-5" noValidate>
@@ -80,7 +87,7 @@ export function BetaLeadForm() {
             name="fullName"
             type="text"
             placeholder="Coach name"
-            className="w-full px-4 py-3 text-sm"
+            className={formControlInputClasses()}
             aria-invalid={Boolean(state.fieldErrors?.fullName)}
             aria-describedby={
               state.fieldErrors?.fullName ? err("fullName") : undefined
@@ -96,7 +103,7 @@ export function BetaLeadForm() {
             name="email"
             type="email"
             placeholder="coach@school.edu"
-            className="w-full px-4 py-3 text-sm"
+            className={formControlInputClasses()}
             autoComplete="email"
             aria-invalid={Boolean(state.fieldErrors?.email)}
             aria-describedby={
@@ -115,7 +122,7 @@ export function BetaLeadForm() {
             name="programName"
             type="text"
             placeholder="Westfield Football"
-            className="w-full px-4 py-3 text-sm"
+            className={formControlInputClasses()}
             aria-invalid={Boolean(state.fieldErrors?.programName)}
             aria-describedby={
               state.fieldErrors?.programName ? err("programName") : undefined
@@ -134,7 +141,7 @@ export function BetaLeadForm() {
             name="title"
             type="text"
             placeholder="Head strength coach"
-            className="w-full px-4 py-3 text-sm"
+            className={formControlInputClasses()}
             aria-invalid={Boolean(state.fieldErrors?.title)}
             aria-describedby={
               state.fieldErrors?.title ? err("title") : undefined
@@ -152,7 +159,7 @@ export function BetaLeadForm() {
             name="sport"
             type="text"
             placeholder="Football"
-            className="w-full px-4 py-3 text-sm"
+            className={formControlInputClasses()}
             aria-invalid={Boolean(state.fieldErrors?.sport)}
             aria-describedby={
               state.fieldErrors?.sport ? err("sport") : undefined
@@ -167,7 +174,7 @@ export function BetaLeadForm() {
             id={`${formId}-athleteCountRange`}
             name="athleteCountRange"
             defaultValue=""
-            className="w-full appearance-none px-4 py-3 text-sm"
+            className={formControlNativeSelectComfortableClasses()}
             aria-invalid={Boolean(state.fieldErrors?.athleteCountRange)}
             aria-describedby={
               state.fieldErrors?.athleteCountRange
@@ -198,7 +205,7 @@ export function BetaLeadForm() {
           name="notes"
           rows={4}
           placeholder="Tell us the movements, athlete group, or review bottleneck you want Vanta to solve first."
-          className="w-full px-4 py-3 text-sm"
+          className={formControlTextareaOpenClasses()}
           aria-invalid={Boolean(state.fieldErrors?.notes)}
           aria-describedby={
             state.fieldErrors?.notes ? err("notes") : undefined
@@ -209,8 +216,8 @@ export function BetaLeadForm() {
 
       <SubmitButton />
 
-      <div
-        className={`rounded-sm border px-4 py-3 text-sm ${formTone}`}
+      <FeedbackBanner
+        tone={footerTone}
         role={
           state.status === "error"
             ? "alert"
@@ -225,11 +232,12 @@ export function BetaLeadForm() {
               ? "assertive"
               : "polite"
         }
+        className="text-sm leading-relaxed"
       >
         {state.status === "idle"
           ? "Coach beta requests go directly into our onboarding queue."
           : state.message}
-      </div>
+      </FeedbackBanner>
     </form>
   );
 }

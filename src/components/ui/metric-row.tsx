@@ -25,23 +25,23 @@ export function MetricRow({
     <div
       className={cn(
         "flex items-start justify-between py-2.5",
-        "border-b border-vanta-steel/50 last:border-0",
-        accent && "bg-signal-red/5 -mx-4 px-4",
+        "border-b border-edge/55 last:border-0",
+        accent && "-mx-4 bg-signal-red/5 px-4",
         className
       )}
     >
       <div className="flex flex-col">
-        <span className="text-xs font-mono uppercase tracking-widest text-vanta-ash">
+        <span className="text-xs font-mono uppercase tracking-widest text-fg-muted">
           {label}
         </span>
         {sublabel && (
-          <span className="text-[10px] text-vanta-smoke mt-0.5">{sublabel}</span>
+          <span className="mt-0.5 text-[10px] text-fg-subtle">{sublabel}</span>
         )}
       </div>
       <div
         className={cn(
           "text-sm font-medium text-right max-w-[60%]",
-          accent ? "text-signal-red" : "text-vanta-white"
+          accent ? "text-signal-red" : "text-fg",
         )}
       >
         {value}
@@ -59,7 +59,7 @@ export function MetricGrid({
   className?: string;
 }) {
   return (
-    <div className={cn("grid grid-cols-2 gap-3", className)}>{children}</div>
+    <div className={cn("grid grid-cols-2 gap-3.5 md:gap-4", className)}>{children}</div>
   );
 }
 
@@ -76,14 +76,14 @@ export function MetricCell({
   return (
     <div
       className={cn(
-        "flex flex-col gap-1 p-3 bg-vanta-obsidian border border-vanta-steel rounded-sm",
+        "flex flex-col gap-1 rounded-sm border border-edge bg-depth/80 p-3 shadow-vanta-inset",
         className
       )}
     >
-      <span className="text-[10px] font-mono uppercase tracking-widest text-vanta-ash">
+      <span className="text-[10px] font-mono uppercase tracking-widest text-fg-subtle">
         {label}
       </span>
-      <span className="text-lg font-bold font-mono text-vanta-white tabular-nums">
+      <span className="text-lg font-mono font-bold tabular-nums text-fg">
         {value}
       </span>
     </div>

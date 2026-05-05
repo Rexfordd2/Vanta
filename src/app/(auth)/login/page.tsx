@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
+import { focusRingClass } from "@/components/ui/button";
+import { FormField, formControlInputClasses } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
+import { cn } from "@/lib/utils";
 import { loginAction } from "../actions";
 
 export const metadata = { title: "Sign In" };
@@ -58,20 +61,15 @@ export default async function LoginPage({ searchParams }: Props) {
       <form action={loginAction} className="flex flex-col gap-4">
         {next && <input type="hidden" name="next" value={next} />}
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="label">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
-            required
-            placeholder="you@email.com"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-          />
-        </div>
+        <FormField
+          id="email"
+          name="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="you@email.com"
+        />
 
         <div className="flex flex-col gap-1.5">
           <div className="flex items-center justify-between">
@@ -80,7 +78,10 @@ export default async function LoginPage({ searchParams }: Props) {
             </label>
             <Link
               href="/forgot-password"
-              className="text-vanta-ash text-xs font-mono hover:text-vanta-white transition-colors focus-visible:outline-none focus-visible:rounded-sm focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+              className={cn(
+                "text-vanta-ash text-xs font-mono hover:text-vanta-white transition-colors rounded-sm",
+                focusRingClass
+              )}
             >
               Forgot password?
             </Link>
@@ -92,7 +93,7 @@ export default async function LoginPage({ searchParams }: Props) {
             autoComplete="current-password"
             required
             placeholder="••••••••"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
+            className={formControlInputClasses()}
           />
         </div>
 
@@ -106,7 +107,10 @@ export default async function LoginPage({ searchParams }: Props) {
           Don&apos;t have an account?{" "}
           <Link
             href="/signup"
-            className="text-vanta-ash hover:text-vanta-white transition-colors"
+            className={cn(
+              focusRingClass,
+              "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+            )}
           >
             Sign up
           </Link>

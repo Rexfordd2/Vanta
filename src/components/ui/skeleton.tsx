@@ -16,7 +16,7 @@ export function Skeleton({ className, width, height }: SkeletonProps) {
   return (
     <div
       className={cn(
-        "animate-pulse rounded-sm bg-vanta-steel/60",
+        "animate-pulse rounded-sm bg-edge/45",
         className
       )}
       style={{
@@ -56,7 +56,7 @@ export function SkeletonRepCard({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "surface rounded-sm border border-vanta-steel/60 p-4",
+        "surface-panel rounded-sm border border-edge p-4",
         className
       )}
       aria-hidden="true"
@@ -78,7 +78,7 @@ export function SkeletonAthleteRow({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        "flex items-center gap-4 border-b border-vanta-steel/40 py-4",
+        "flex items-center gap-4 border-b border-edge/55 py-4",
         className
       )}
       aria-hidden="true"
@@ -97,7 +97,7 @@ export function SkeletonAthleteRow({ className }: { className?: string }) {
 export function SkeletonStatCard({ className }: { className?: string }) {
   return (
     <div
-      className={cn("surface rounded-sm border border-vanta-steel/60 p-5", className)}
+      className={cn("surface-panel p-5", className)}
       aria-hidden="true"
     >
       <Skeleton className="h-2.5 w-24 mb-3" />

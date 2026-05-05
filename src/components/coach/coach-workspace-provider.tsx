@@ -25,6 +25,19 @@ import {
   updateMissionForAthlete,
   type CoachWorkspaceState,
 } from "@/lib/coach-workspace";
+
+/** Minimal workspace used when roster is empty or load failed client-side */
+const EMPTY_COACH_WORKSPACE: CoachWorkspaceState = {
+  version: 1,
+  coachName: "Coach",
+  teamName: "Team",
+  athletes: [],
+  reps: [],
+  challengeAttempts: [],
+  missions: [],
+  reviews: {},
+  athleteNotes: {},
+};
 import {
   loadCoachStateAction,
   submitCoachReviewAction,
@@ -37,6 +50,11 @@ import { track } from "@/lib/analytics";
 interface CoachWorkspaceContextValue {
   state: CoachWorkspaceState | null;
   ready: boolean;
+  /** Set when loading coach workspace from Supabase failed (distinct from empty roster). */
+  coachWorkspaceSyncError: string | null;
+  /** Re-fetch workspace from server; clears error on success. */
+  reloadCoachWorkspace: () => void;
+  coachWorkspaceReloading: boolean;
   dashboard: ReturnType<typeof getDashboardData> | null;
   athleteSummaries: ReturnType<typeof getAthleteSummaries>;
   reviewQueue: ReturnType<typeof getReviewQueue>;
@@ -70,46 +88,47 @@ const CoachWorkspaceContext = createContext<CoachWorkspaceContextValue | null>(n
 
 export function CoachWorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<CoachWorkspaceState | null>(null);
+  const [coachWorkspaceSyncError, setCoachWorkspaceSyncError] = useState<string | null>(null);
+  const [coachWorkspaceReloading, setCoachWorkspaceReloading] = useState(false);
+  const [loadNonce, setLoadNonce] = useState(0);
+
+  const reloadCoachWorkspace = useCallback(() => {
+    if (FLAGS.demoMode) return;
+    setLoadNonce((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     if (FLAGS.demoMode) {
+      setCoachWorkspaceSyncError(null);
+      setCoachWorkspaceReloading(false);
       setState(loadCoachWorkspaceState());
-    } else {
-      loadCoachStateAction()
-        .then((loaded) => {
-          if (loaded) {
-            setState(loaded);
-          } else {
-            // Coach has no roster yet — show empty workspace
-            setState({
-              version: 1,
-              coachName: "Coach",
-              teamName: "Team",
-              athletes: [],
-              reps: [],
-              challengeAttempts: [],
-              missions: [],
-              reviews: {},
-              athleteNotes: {},
-            });
-          }
-        })
-        .catch(() => {
-          // Fallback gracefully on network error
-          setState({
-            version: 1,
-            coachName: "Coach",
-            teamName: "Team",
-            athletes: [],
-            reps: [],
-            challengeAttempts: [],
-            missions: [],
-            reviews: {},
-            athleteNotes: {},
-          });
-        });
+      return;
     }
-  }, []);
+
+    let cancelled = false;
+    setCoachWorkspaceReloading(loadNonce > 0);
+
+    loadCoachStateAction()
+      .then((loaded) => {
+        if (cancelled) return;
+        setState(loaded ?? EMPTY_COACH_WORKSPACE);
+        setCoachWorkspaceSyncError(null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setState(EMPTY_COACH_WORKSPACE);
+        setCoachWorkspaceSyncError("Could not load team data. Check your connection and try again.");
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCoachWorkspaceReloading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadNonce]);
 
   /**
    * Commits state: persists to localStorage in demo mode, or
@@ -314,6 +333,9 @@ export function CoachWorkspaceProvider({ children }: { children: ReactNode }) {
     return {
       state,
       ready: state !== null,
+      coachWorkspaceSyncError,
+      reloadCoachWorkspace,
+      coachWorkspaceReloading,
       dashboard: state ? getDashboardData(state) : null,
       athleteSummaries: state ? getAthleteSummaries(state) : [],
       reviewQueue: state ? getReviewQueue(state) : [],
@@ -330,7 +352,10 @@ export function CoachWorkspaceProvider({ children }: { children: ReactNode }) {
   }, [
     approveReview,
     assignMission,
+    coachWorkspaceReloading,
+    coachWorkspaceSyncError,
     overrideReview,
+    reloadCoachWorkspace,
     resetWorkspace,
     saveAthleteNote,
     state,

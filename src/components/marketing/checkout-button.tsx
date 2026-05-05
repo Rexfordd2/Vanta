@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { cn } from "@/lib/utils";
+import { primaryCtaButtonClasses } from "@/components/ui/button";
 import { track } from "@/lib/analytics";
 import { FOUNDING_COACH_PLAN_KEY } from "@/modules/billing/plans";
 
@@ -58,8 +60,10 @@ export function CheckoutButton({
     }
   }
 
-  const defaultClass =
-    "rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black";
+  const defaultClass = cn(
+    primaryCtaButtonClasses({ size: "hero" }),
+    "disabled:opacity-50 disabled:cursor-not-allowed"
+  );
 
   const errorId = "checkout-button-error";
 
@@ -72,7 +76,7 @@ export function CheckoutButton({
         aria-busy={state === "loading"}
         aria-disabled={state === "loading"}
         aria-describedby={state === "error" && errorMsg ? errorId : undefined}
-        className={className ?? defaultClass}
+        className={cn(defaultClass, className)}
       >
         {state === "loading" ? "Redirecting…" : label}
       </button>
@@ -80,7 +84,7 @@ export function CheckoutButton({
         <p
           id={errorId}
           role="alert"
-          className="text-xs text-signal-amber leading-relaxed max-w-sm"
+          className="text-sm font-medium text-signal-amber leading-relaxed max-w-sm"
         >
           {errorMsg}
         </p>

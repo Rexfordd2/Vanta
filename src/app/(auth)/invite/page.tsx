@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
 import { linkButtonClasses } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { acceptInviteAction } from "../actions";
@@ -94,36 +95,25 @@ export default async function InvitePage({ searchParams }: Props) {
 
       {hasSession ? (
         <form action={acceptInviteAction} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="fullName" className="label">
-              Your name
-            </label>
-            <input
-              id="fullName"
-              name="fullName"
-              type="text"
-              autoComplete="name"
-              required
-              placeholder="First Last"
-              className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-            />
-          </div>
+          <FormField
+            id="fullName"
+            name="fullName"
+            label="Your name"
+            autoComplete="name"
+            required
+            placeholder="First Last"
+          />
 
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="password" className="label">
-              Set a password
-            </label>
-            <input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              placeholder="Min. 8 characters"
-              className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-            />
-          </div>
+          <FormField
+            id="password"
+            name="password"
+            label="Set a password"
+            type="password"
+            autoComplete="new-password"
+            required
+            minLength={8}
+            placeholder="Min. 8 characters"
+          />
 
           <SubmitButton pendingLabel="Setting up…" className="mt-2">
             Accept Invite
