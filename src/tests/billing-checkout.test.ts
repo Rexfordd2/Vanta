@@ -43,11 +43,16 @@ const {
   mockUpdate,
   mockEq,
   mockFrom,
+  mockProfileMaybeSingle,
 } = vi.hoisted(() => {
   const mockEq = vi.fn().mockResolvedValue({ error: null });
   const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
   const mockUpsert = vi.fn().mockResolvedValue({ error: null });
-  const mockFrom = vi.fn().mockReturnValue({ upsert: mockUpsert, update: mockUpdate });
+  const mockProfileMaybeSingle = vi.fn().mockResolvedValue({
+    data: { role: "athlete" as const, full_name: null },
+    error: null,
+  });
+  const mockFrom = vi.fn();
 
   return {
     mockCreateSession: vi.fn(),
@@ -57,8 +62,28 @@ const {
     mockUpdate,
     mockEq,
     mockFrom,
+    mockProfileMaybeSingle,
   };
 });
+
+function setupSupabaseAdminFromMock() {
+  mockProfileMaybeSingle.mockResolvedValue({
+    data: { role: "athlete", full_name: null },
+    error: null,
+  });
+  mockFrom.mockImplementation((table: string) => {
+    if (table === "profiles") {
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: mockProfileMaybeSingle,
+          })),
+        })),
+      };
+    }
+    return { upsert: mockUpsert, update: mockUpdate };
+  });
+}
 
 // ─── Module mocks ─────────────────────────────────────────────────────────────
 
@@ -116,7 +141,7 @@ describe("POST /api/billing/checkout", () => {
     mockEq.mockResolvedValue({ error: null });
     mockUpdate.mockReturnValue({ eq: mockEq });
     mockUpsert.mockResolvedValue({ error: null });
-    mockFrom.mockReturnValue({ upsert: mockUpsert, update: mockUpdate });
+    setupSupabaseAdminFromMock();
 
     process.env.STRIPE_SECRET_KEY = "sk_test_abc";
     process.env.STRIPE_PRICE_FOUNDING_COACH_MONTHLY = "price_test_xyz";
@@ -214,7 +239,7 @@ describe("POST /api/webhooks/stripe — checkout.session.completed", () => {
     mockEq.mockResolvedValue({ error: null });
     mockUpdate.mockReturnValue({ eq: mockEq });
     mockUpsert.mockResolvedValue({ error: null });
-    mockFrom.mockReturnValue({ upsert: mockUpsert, update: mockUpdate });
+    setupSupabaseAdminFromMock();
 
     process.env.STRIPE_SECRET_KEY = "sk_test_abc";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
@@ -337,7 +362,8 @@ describe("POST /api/webhooks/stripe — subscription lifecycle", () => {
     vi.clearAllMocks();
     mockEq.mockResolvedValue({ error: null });
     mockUpdate.mockReturnValue({ eq: mockEq });
-    mockFrom.mockReturnValue({ upsert: mockUpsert, update: mockUpdate });
+    mockUpsert.mockResolvedValue({ error: null });
+    setupSupabaseAdminFromMock();
 
     process.env.STRIPE_SECRET_KEY = "sk_test_abc";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
