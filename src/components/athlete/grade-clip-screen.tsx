@@ -1,0 +1,662 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Route } from "next";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import type { AnalysisCameraAngle } from "@/types/analysis";
+import type { MovementId } from "@/types/movements";
+import { AthleteHeader } from "@/components/nav/athlete-nav";
+import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FeedbackBanner } from "@/components/ui/feedback-banner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ScoreChip } from "@/components/ui/score-chip";
+import { ACTIVE_MOVEMENTS } from "@/modules/movements";
+import { FLAGS } from "@/config/feature-flags";
+import { track } from "@/lib/analytics";
+import { cn } from "@/lib/utils";
+import { BRAND } from "@/config/brand";
+import { athleteMainStack } from "@/components/shell/athlete-main-classes";
+import {
+  ACCEPTED_VIDEO_MIME_TYPES,
+  MAX_VIDEO_SIZE_LABEL,
+  validateVideoUploadFile,
+  resolveVideoMimeType,
+} from "@/lib/uploads/upload-validation";
+import {
+  classifyUploadFailure,
+  getUploadFailureMessage,
+  type UploadFailureReason,
+} from "@/lib/uploads/upload-errors";
+import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
+import {
+  requestLiveCaptureSession,
+  getLiveCaptureErrorMessage,
+  type LiveCaptureSession,
+  type LiveCaptureErrorCode,
+} from "@/lib/capture/media-recorder";
+import {
+  createRepCaptureAction,
+  analyzeRepAction,
+  startSessionAction,
+  loadAthleteStateAction,
+  listAthleteHistoryAction,
+  type AthleteHistoryItem,
+} from "@/app/app/actions";
+import { uploadRepVideoWithProgress } from "@/lib/supabase/upload-client";
+import {
+  loadDemoAthleteState,
+  saveDemoAthleteState,
+  submitDemoRep,
+} from "@/lib/demo-athlete-session";
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const CAMERA_OPTIONS: Array<{ id: AnalysisCameraAngle; label: string }> = [
+  { id: "side", label: "Side" },
+  { id: "rear_45", label: "Rear 45°" },
+  { id: "front", label: "Front" },
+];
+
+const GRADE_METRICS = [
+  "Form",
+  "Control",
+  "Rhythm",
+  "Velocity",
+  "Consistency",
+] as const;
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+type UploadPhase =
+  | { phase: "idle" }
+  | { phase: "uploading"; percent: number }
+  | { phase: "grading" }
+  | { phase: "error"; reason: UploadFailureReason }
+  | { phase: "capture_error"; code: LiveCaptureErrorCode };
+
+type CapturePhase =
+  | { phase: "idle" }
+  | { phase: "requesting" }
+  | { phase: "ready"; session: LiveCaptureSession }
+  | { phase: "recording"; session: LiveCaptureSession }
+  | { phase: "stopped" };
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function recentRowClasses() {
+  return cn(
+    focusRingClass,
+    "flex items-center justify-between gap-3 rounded-sm border border-edge/70 bg-depth/40 px-4 py-3",
+    "transition-[border-color,background-color,box-shadow] duration-vanta ease-vanta",
+    "hover:border-edge-strong hover:bg-depth/65 hover:shadow-vanta-sm"
+  );
+}
+
+function pillClasses(active: boolean) {
+  return cn(
+    focusRingClass,
+    "min-h-[2.5rem] rounded-sm border px-3 py-2 text-xs font-mono uppercase tracking-[0.12em] transition-colors",
+    active
+      ? "border-signal-red bg-signal-red/10 text-fg"
+      : "border-edge bg-depth text-fg-subtle hover:border-edge-strong hover:text-fg-muted"
+  );
+}
+
+function resolveMovement(id: string | null | undefined): (typeof ACTIVE_MOVEMENTS)[0] {
+  return ACTIVE_MOVEMENTS.find((m) => m.id === id) ?? ACTIVE_MOVEMENTS[0]!;
+}
+
+// ─── Recent results list ──────────────────────────────────────────────────────
+
+function RecentResults({ refreshKey }: { refreshKey: number }) {
+  const [items, setItems] = useState<AthleteHistoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (FLAGS.demoMode) return;
+    let cancelled = false;
+    setLoading(true);
+    listAthleteHistoryAction(6)
+      .then((rows) => { if (!cancelled) setItems(rows); })
+      .catch(() => { if (!cancelled) setItems([]); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [refreshKey]);
+
+  if (FLAGS.demoMode) {
+    const state = loadDemoAthleteState();
+    const reps = [...(state?.reps ?? [])].reverse().slice(0, 6);
+    if (reps.length === 0) {
+      return (
+        <EmptyState
+          title="No graded clips yet."
+          description="Upload or record a clip to see your results here."
+          compact
+        />
+      );
+    }
+    return (
+      <div className="flex flex-col gap-2">
+        {reps.map((rep) => (
+          <Link
+            key={rep.repId}
+            href={`/app/result/${rep.repId}` as Route}
+            className={recentRowClasses()}
+          >
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium text-fg">
+                {ACTIVE_MOVEMENTS.find((m) => m.id === rep.movementId)?.name ?? rep.movementId}
+              </p>
+              <p className="truncate text-xs text-fg-subtle">
+                {new Date(rep.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <ScoreChip score={rep.result.totalScore} size="sm" />
+            </div>
+          </Link>
+        ))}
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label="Loading recent results">
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+        <Skeleton className="h-[4.25rem] w-full rounded-sm" />
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title="No graded clips yet."
+        description="Upload or record a clip to see your results here."
+        compact
+      />
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      {items.slice(0, 6).map((item) => (
+        <Link
+          key={item.repId}
+          href={`/app/result/${item.repId}` as Route}
+          className={recentRowClasses()}
+        >
+          <div className="min-w-0">
+            <p className="truncate text-sm font-medium text-fg">
+              {ACTIVE_MOVEMENTS.find((m) => m.id === item.movementId)?.name ?? item.movementId}
+            </p>
+            <p className="truncate text-xs text-fg-subtle">
+              {new Date(item.capturedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <ScoreChip score={item.movementScore} size="sm" />
+          </div>
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+// ─── Live Capture panel ───────────────────────────────────────────────────────
+
+function LiveCapturePanel({
+  onFile,
+  busy,
+}: {
+  onFile: (file: File) => void;
+  busy: boolean;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [capture, setCapture] = useState<CapturePhase>({ phase: "idle" });
+  const [captureError, setCaptureError] = useState<string | null>(null);
+
+  // Attach stream to video element for preview
+  useEffect(() => {
+    if (
+      (capture.phase === "ready" || capture.phase === "recording") &&
+      videoRef.current
+    ) {
+      videoRef.current.srcObject = capture.session.stream;
+    }
+  }, [capture]);
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (capture.phase === "ready" || capture.phase === "recording") {
+        capture.session.release();
+      }
+    };
+    // only run on unmount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function handleStart() {
+    setCaptureError(null);
+    setCapture({ phase: "requesting" });
+    try {
+      const session = await requestLiveCaptureSession();
+      setCapture({ phase: "ready", session });
+    } catch (err) {
+      const code = (err as { code?: LiveCaptureErrorCode }).code ?? "camera_unavailable";
+      setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
+      setCapture({ phase: "idle" });
+    }
+  }
+
+  function handleRecord() {
+    if (capture.phase !== "ready") return;
+    const session = capture.session;
+    session.start();
+    setCapture({ phase: "recording", session });
+  }
+
+  async function handleStop() {
+    if (capture.phase !== "recording") return;
+    const session = capture.session;
+    setCapture({ phase: "stopped" });
+    try {
+      const file = await session.stop();
+      onFile(file);
+    } catch (err) {
+      const code = (err as { code?: LiveCaptureErrorCode }).code ?? "record_failed";
+      setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
+      setCapture({ phase: "idle" });
+    }
+  }
+
+  function handleCancel() {
+    if (capture.phase === "ready" || capture.phase === "recording") {
+      capture.session.release();
+    }
+    setCapture({ phase: "idle" });
+    setCaptureError(null);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {captureError && (
+        <FeedbackBanner tone="error" role="alert">
+          <p className="font-medium">{captureError}</p>
+        </FeedbackBanner>
+      )}
+
+      {(capture.phase === "ready" || capture.phase === "recording") && (
+        <div className="aspect-video w-full overflow-hidden rounded-sm border border-edge bg-edge/40">
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            className="w-full h-full object-cover"
+          />
+        </div>
+      )}
+
+      {capture.phase === "idle" && (
+        <Button
+          variant="secondary"
+          size="lg"
+          fullWidth
+          disabled={busy}
+          onClick={handleStart}
+        >
+          Open Camera
+        </Button>
+      )}
+
+      {capture.phase === "requesting" && (
+        <Button variant="secondary" size="lg" fullWidth disabled>
+          Requesting camera…
+        </Button>
+      )}
+
+      {capture.phase === "ready" && (
+        <div className="flex gap-2">
+          <Button variant="primary" size="lg" fullWidth onClick={handleRecord}>
+            Start Recording
+          </Button>
+          <Button variant="ghost" size="lg" onClick={handleCancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {capture.phase === "recording" && (
+        <div className="flex gap-2">
+          <Button variant="primary" size="lg" fullWidth onClick={handleStop}>
+            <span className="inline-block w-2 h-2 rounded-full bg-signal-red animate-pulse mr-2" />
+            Stop &amp; Grade
+          </Button>
+          <Button variant="ghost" size="lg" onClick={handleCancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {capture.phase === "stopped" && (
+        <Button variant="secondary" size="lg" fullWidth disabled>
+          Submitting…
+        </Button>
+      )}
+    </div>
+  );
+}
+
+// ─── Main GradeClipScreen ─────────────────────────────────────────────────────
+
+export function GradeClipScreen() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const movementParam = searchParams.get("movement");
+  const [movementId, setMovementId] = useState<MovementId>(
+    (resolveMovement(movementParam).id) as MovementId
+  );
+  const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
+  const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
+  const [resultRefreshKey, setResultRefreshKey] = useState(0);
+
+  const busy = uploadPhase.phase === "uploading" || uploadPhase.phase === "grading";
+
+  // ── Session + rep pipeline ─────────────────────────────────────────────────
+
+  async function ensureSession(mId: MovementId): Promise<string> {
+    const state = FLAGS.demoMode ? loadDemoAthleteState() : await loadAthleteStateAction();
+    const openSession = state?.sessions.find(
+      (s) => s.movementId === mId && s.finishedAt === null
+    );
+    if (openSession) return openSession.sessionId;
+    return startSessionAction(mId);
+  }
+
+  async function runUploadPipeline(file: File) {
+    setUploadPhase({ phase: "uploading", percent: 0 });
+
+    const resolved = resolveVideoMimeType(file) ?? (file.type || "video/mp4");
+
+    try {
+      const sessionId = await ensureSession(movementId);
+      const exerciseType: ExerciseTypeId = normalizeExerciseType(undefined, movementId);
+
+      const { repCaptureId, athleteId } = await createRepCaptureAction({
+        sessionId,
+        movementId,
+        source: "record",
+        cameraAngle,
+        exerciseType,
+      });
+
+      const { bucket, path } = await uploadRepVideoWithProgress(
+        { athleteId, sessionId, repCaptureId, file, resolvedMime: resolved },
+        (percent) => setUploadPhase({ phase: "uploading", percent })
+      );
+
+      setUploadPhase({ phase: "grading" });
+
+      const result = await analyzeRepAction({
+        repCaptureId,
+        sessionId,
+        movementId,
+        source: "record",
+        cameraAngle,
+        videoPath: path,
+        storageBucket: bucket,
+        exerciseType,
+      });
+
+      track("clip_upload", { movementId, source: "record", cameraAngle, sessionId });
+      track("analysis_completed", {
+        repId: result.repCaptureId,
+        movementId,
+        score: result.totalScore,
+        confidenceLevel: result.confidenceLevel,
+        requiresReview: result.requiresReview,
+        provider: "production",
+      });
+
+      setResultRefreshKey((k) => k + 1);
+      setUploadPhase({ phase: "idle" });
+      router.push(`/app/processing/${result.repCaptureId}` as Route);
+    } catch (err) {
+      setUploadPhase({ phase: "error", reason: classifyUploadFailure(err) });
+    }
+  }
+
+  async function handleFileSelected(file: File) {
+    const validation = validateVideoUploadFile(file);
+    if (!validation.ok) {
+      setUploadPhase({
+        phase: "error",
+        reason: validation.error === "invalid_type"
+          ? "invalid_type"
+          : validation.error === "too_large"
+            ? "too_large"
+            : "upload_failed",
+      });
+      return;
+    }
+
+    if (FLAGS.demoMode) {
+      // Demo: synthetic result, no real upload
+      const state = loadDemoAthleteState();
+      if (!state) return;
+      const result = submitDemoRep(state, { movementId, source: "upload", cameraAngle });
+      saveDemoAthleteState(result.state);
+      router.push(`/app/processing/${result.rep.repId}` as Route);
+      return;
+    }
+
+    await runUploadPipeline(file);
+  }
+
+  // ─── Render ─────────────────────────────────────────────────────────────────
+
+  return (
+    <>
+      <AthleteHeader title={BRAND.nav.athlete.grade} back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainStack()}>
+
+        {/* Setup + capture pipeline */}
+        <Card flush className="overflow-hidden">
+          <div className="space-y-5 border-b border-edge/55 p-5 sm:p-6">
+            <div>
+              <p className="label mb-1">Grade</p>
+              <h2 className="text-lg font-semibold text-fg">Clip setup</h2>
+              <p className="text-caption mt-2 max-w-prose">
+                Upload or record a short set. Vanta grades form, control, rhythm, and velocity where
+                available.
+              </p>
+              <p className="mt-2 text-xs italic text-fg-subtle">
+                Beta score — useful for practice, not final measurement.
+              </p>
+            </div>
+            <div role="group" aria-labelledby="grade-movement-label">
+              <p id="grade-movement-label" className="label mb-2">
+                Movement
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {ACTIVE_MOVEMENTS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    aria-pressed={movementId === m.id}
+                    onClick={() => setMovementId(m.id as MovementId)}
+                    className={pillClasses(movementId === m.id)}
+                  >
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div role="group" aria-labelledby="grade-camera-label">
+              <p id="grade-camera-label" className="label mb-2">
+                Camera angle
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {CAMERA_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={cameraAngle === opt.id}
+                    onClick={() => setCameraAngle(opt.id)}
+                    className={pillClasses(cameraAngle === opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-6 p-5 sm:p-6">
+            {uploadPhase.phase === "error" ? (
+              <FeedbackBanner tone="error" role="alert">
+                <p className="font-medium">{getUploadFailureMessage(uploadPhase.reason)}</p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setUploadPhase({ phase: "idle" })}
+                >
+                  Dismiss
+                </Button>
+              </FeedbackBanner>
+            ) : null}
+
+            {(uploadPhase.phase === "uploading" || uploadPhase.phase === "grading") ? (
+              <div
+                className="rounded-sm border border-edge/60 bg-depth/40 p-4 shadow-vanta-inset"
+                aria-live="polite"
+                aria-busy="true"
+              >
+                <div className="mb-2 flex items-center justify-between">
+                  <p className="text-sm font-medium text-fg">
+                    {uploadPhase.phase === "grading"
+                      ? "Grading…"
+                      : `Uploading ${uploadPhase.percent}%`}
+                  </p>
+                </div>
+                <div className="h-1.5 overflow-hidden rounded-full bg-edge/80">
+                  <div
+                    className={cn(
+                      "h-full transition-all duration-300",
+                      uploadPhase.phase === "grading"
+                        ? "w-full animate-pulse bg-signal-blue"
+                        : "bg-signal-red"
+                    )}
+                    style={
+                      uploadPhase.phase === "uploading"
+                        ? { width: `${uploadPhase.percent}%` }
+                        : undefined
+                    }
+                  />
+                </div>
+              </div>
+            ) : null}
+
+            <div>
+              <p className="label mb-3">Upload video</p>
+              <input
+                ref={fileInputRef}
+                type="file"
+                aria-label="Choose a video file to upload"
+                accept={ACCEPTED_VIDEO_MIME_TYPES.join(",")}
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (!file) return;
+                  void handleFileSelected(file);
+                }}
+              />
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={busy}
+                onClick={() => {
+                  setUploadPhase({ phase: "idle" });
+                  fileInputRef.current?.click();
+                }}
+              >
+                Upload Clip
+              </Button>
+              <p className="text-caption mt-2 text-center">
+                MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}
+              </p>
+            </div>
+
+            <div className="border-t border-edge/55 pt-6">
+              <p className="label mb-3">Record live</p>
+              <LiveCapturePanel onFile={handleFileSelected} busy={busy} />
+            </div>
+          </div>
+        </Card>
+
+        <Card flush className="overflow-hidden">
+          <div className="p-5 sm:p-6">
+            <p className="label mb-3">What Vanta grades</p>
+            <ul className="flex flex-col gap-2">
+              {GRADE_METRICS.map((m) => (
+                <li key={m} className="flex items-center gap-2 text-sm text-fg-muted">
+                  <span className="h-1 w-1 shrink-0 rounded-full bg-signal-red" />
+                  {m}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+
+        <section>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="label">Recent results</p>
+            <Link
+              href="/app/progress"
+              className={cn(
+                "text-xs text-fg-muted underline-offset-4 transition-colors hover:text-fg hover:underline",
+                focusRingClass
+              )}
+            >
+              See all
+            </Link>
+          </div>
+          <RecentResults refreshKey={resultRefreshKey} />
+        </section>
+
+        {FLAGS.gameMode ? (
+          <Card accent="blue" flush className="overflow-hidden">
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-fg">Use results in Just Lift</p>
+                <p className="mt-1 text-xs text-fg-muted">
+                  Grade a clip, then beat your last attempt.
+                </p>
+              </div>
+              <Link
+                href="/app/trials"
+                className={linkButtonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
+              >
+                Just Lift
+              </Link>
+            </div>
+          </Card>
+        ) : null}
+
+      </main>
+    </>
+  );
+}

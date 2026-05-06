@@ -87,6 +87,10 @@ export function getRepThumbnailsBucket(): string {
   );
 }
 
+export function getMusicTracksBucket(): string {
+  return normalizeBucketEnv(process.env.SUPABASE_MUSIC_TRACKS_BUCKET, "music-tracks");
+}
+
 /**
  * Eagerly validates that required Supabase env vars are present.
  *

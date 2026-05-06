@@ -34,7 +34,13 @@ export type GoalStatus =
   | "completed"
   | "expired"
   | "cancelled";
-export type CameraAngle = "front" | "side" | "rear" | "three_quarter";
+export type CameraAngle =
+  | "front"
+  | "front_45"
+  | "side"
+  | "rear"
+  | "rear_45"
+  | "three_quarter";
 export type MovementCategory = "speed" | "power" | "stability" | "agility";
 
 type WithTimestamps = {
@@ -689,6 +695,141 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["coach_reviews"]["Insert"]>;
+        Relationships: [];
+      };
+      coach_comments: {
+        Row: WithTimestamps & {
+          id: string;
+          rep_capture_id: string | null;
+          athlete_id: string;
+          coach_id: string;
+          body: string;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          rep_capture_id?: string | null;
+          athlete_id: string;
+          coach_id: string;
+          body: string;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["coach_comments"]["Insert"]>;
+        Relationships: [];
+      };
+      challenge_attempts: {
+        Row: WithTimestamps & {
+          id: string;
+          athlete_id: string;
+          rep_analysis_id: string | null;
+          challenge_slug: string;
+          challenge_name: string;
+          exercise_type: string;
+          target_bpm: number;
+          rhythm_score: number | null;
+          tempo_accuracy: number | null;
+          movement_score: number | null;
+          velocity_avg_mps: number | null;
+          fatigue_drop_percent: number | null;
+          source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
+          confidence: number;
+          raw_output: Json;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          rep_analysis_id?: string | null;
+          challenge_slug: string;
+          challenge_name: string;
+          exercise_type: string;
+          target_bpm: number;
+          rhythm_score?: number | null;
+          tempo_accuracy?: number | null;
+          movement_score?: number | null;
+          velocity_avg_mps?: number | null;
+          fatigue_drop_percent?: number | null;
+          source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
+          confidence?: number;
+          raw_output?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["challenge_attempts"]["Insert"]>;
+        Relationships: [];
+      };
+      music_tracks: {
+        Row: WithTimestamps & {
+          id: string;
+          created_by: string | null;
+          provider:
+            | "manual"
+            | "soundcloud"
+            | "spotify"
+            | "uploaded_mp3"
+            | "royalty_free"
+            | "ai_generated"
+            | "app_preset";
+          provider_track_id: string | null;
+          title: string;
+          artist: string | null;
+          bpm: number | null;
+          duration_ms: number | null;
+          artwork_url: string | null;
+          preview_url: string | null;
+          embed_url: string | null;
+          external_url: string | null;
+          storage_path: string | null;
+          playback_type:
+            | "none"
+            | "external"
+            | "embed"
+            | "sdk"
+            | "stream"
+            | "upload";
+          rights_status:
+            | "unknown"
+            | "user_provided"
+            | "licensed"
+            | "royalty_free"
+            | "app_owned"
+            | "restricted";
+          license_label: string | null;
+          license_url: string | null;
+          movement_tags: string[];
+          mood_tags: string[];
+          visibility: "private" | "team" | "app";
+          is_app_preset: boolean;
+          raw_metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          created_by?: string | null;
+          provider?: Database["public"]["Tables"]["music_tracks"]["Row"]["provider"];
+          provider_track_id?: string | null;
+          title: string;
+          artist?: string | null;
+          bpm?: number | null;
+          duration_ms?: number | null;
+          artwork_url?: string | null;
+          preview_url?: string | null;
+          embed_url?: string | null;
+          external_url?: string | null;
+          storage_path?: string | null;
+          playback_type?: Database["public"]["Tables"]["music_tracks"]["Row"]["playback_type"];
+          rights_status?: Database["public"]["Tables"]["music_tracks"]["Row"]["rights_status"];
+          license_label?: string | null;
+          license_url?: string | null;
+          movement_tags?: string[];
+          mood_tags?: string[];
+          visibility?: Database["public"]["Tables"]["music_tracks"]["Row"]["visibility"];
+          is_app_preset?: boolean;
+          raw_metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["music_tracks"]["Insert"]>;
         Relationships: [];
       };
       beta_leads: {

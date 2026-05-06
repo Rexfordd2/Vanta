@@ -7,6 +7,8 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
+import { ensureDefaultCoachTeam } from "@/lib/auth/coach-team-bootstrap";
+import { getSessionRole } from "@/lib/auth/session-role";
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -44,7 +46,7 @@ export async function loginAction(formData: FormData): Promise<void> {
   }
   // Use the auth response directly to avoid role reads depending on a follow-up
   // cookie round-trip in the same server action.
-  const role = (data.user?.app_metadata?.role ?? null) as UserRole | null;
+  const role = getSessionRole(data.user ?? null);
 
   const destination: Route =
     next && next.startsWith("/") && !next.startsWith("//")
@@ -135,6 +137,12 @@ export async function signupAction(formData: FormData): Promise<void> {
       { id: data.user.id },
       { onConflict: "id" }
     );
+    try {
+      await ensureDefaultCoachTeam(admin, data.user.id, `${fullName}'s team`);
+    } catch (e) {
+      console.error("[auth/signup] default team bootstrap failed:", e);
+      redirect("/signup?error=signup-failed");
+    }
   }
 
   // If email confirmation is disabled the session is already active.
@@ -225,10 +233,26 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
 
   const admin = getSupabaseAdminClient();
 
-  // Persist role in app_metadata (admin-controlled) — the invite flow sets
-  // the role to "athlete"; user_metadata alone is not trusted for authorization.
+  const { data: authUserRow, error: authFetchError } = await admin.auth.admin.getUserById(
+    user.id
+  );
+  if (authFetchError || !authUserRow.user) {
+    console.error("[auth/invite] getUserById failed:", authFetchError?.message);
+    redirect("/invite?error=update-failed");
+  }
+
+  const priorAppMeta = authUserRow.user.app_metadata ?? {};
+  const mergedAppMetadata = {
+    ...priorAppMeta,
+    role: "athlete" as const,
+    ...(isUuid(invitedByCoachIdCandidate)
+      ? { invited_by_coach_id: invitedByCoachIdCandidate }
+      : {}),
+  };
+
+  // Persist role in app_metadata (admin-controlled), preserving invite lineage.
   const { error: appMetadataError } = await admin.auth.admin.updateUserById(user.id, {
-    app_metadata: { role: "athlete" },
+    app_metadata: mergedAppMetadata,
   });
   if (appMetadataError) {
     console.error(
@@ -236,6 +260,27 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       appMetadataError.message
     );
     redirect("/invite?error=update-failed");
+  }
+
+  let rosterTeamId: string | null = null;
+  if (isUuid(invitedByCoachIdCandidate)) {
+    const { data: coachTeam } = await admin
+      .from("team_coaches")
+      .select("team_id")
+      .eq("coach_id", invitedByCoachIdCandidate)
+      .eq("is_active", true)
+      .order("assigned_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (!coachTeam?.team_id) {
+      console.error(
+        "[auth/invite] inviting coach has no active team:",
+        invitedByCoachIdCandidate
+      );
+      redirect("/invite?error=no-team-for-coach");
+    }
+    rosterTeamId = coachTeam.team_id;
   }
 
   const nameParts = fullName.split(" ");
@@ -274,36 +319,25 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     redirect("/invite?error=update-failed");
   }
 
-  if (isUuid(invitedByCoachIdCandidate)) {
-    const { data: coachTeam } = await admin
-      .from("team_coaches")
-      .select("team_id")
-      .eq("coach_id", invitedByCoachIdCandidate)
-      .eq("is_active", true)
-      .order("assigned_at", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (coachTeam?.team_id) {
-      const { error: teamAthleteUpsertError } = await admin.from("team_athletes").upsert(
-        {
-          team_id: coachTeam.team_id,
-          athlete_id: user.id,
-          is_active: true,
-          metadata: {
-            source: "invite_accept",
-            invited_by_coach_id: invitedByCoachIdCandidate,
-          },
+  if (rosterTeamId && isUuid(invitedByCoachIdCandidate)) {
+    const { error: teamAthleteUpsertError } = await admin.from("team_athletes").upsert(
+      {
+        team_id: rosterTeamId,
+        athlete_id: user.id,
+        is_active: true,
+        metadata: {
+          source: "invite_accept",
+          invited_by_coach_id: invitedByCoachIdCandidate,
         },
-        { onConflict: "team_id,athlete_id" }
+      },
+      { onConflict: "team_id,athlete_id" }
+    );
+    if (teamAthleteUpsertError) {
+      console.error(
+        "[auth/invite] team_athletes upsert failed:",
+        teamAthleteUpsertError.message
       );
-      if (teamAthleteUpsertError) {
-        console.error(
-          "[auth/invite] team_athletes upsert failed:",
-          teamAthleteUpsertError.message
-        );
-        redirect("/invite?error=update-failed");
-      }
+      redirect("/invite?error=update-failed");
     }
   }
 
@@ -388,7 +422,7 @@ export async function updatePasswordAction(
     redirect("/login/reset-password?error=update-failed");
   }
 
-  const role = (user.app_metadata?.role ?? null) as UserRole | null;
+  const role = getSessionRole(user);
   redirect(roleHome(role));
 }
 

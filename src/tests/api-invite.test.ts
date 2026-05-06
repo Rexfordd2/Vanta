@@ -134,6 +134,51 @@ describe("POST /api/invite", () => {
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 
+  it("returns 403 when coach has no active team (roster gate)", async () => {
+    mockTeamCoachesResult.mockReturnValueOnce({
+      data: [],
+      error: null,
+    });
+
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.invited).toBe(false);
+    expect(String(body.message)).toMatch(/active team/i);
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("allows coach when role is only in user_metadata", async () => {
+    mockAuthGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "coach-a",
+          app_metadata: {},
+          user_metadata: { role: "coach" },
+        },
+      },
+      error: null,
+    });
+
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.invited).toBe(true);
+    expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
+  });
+
   it("returns success when invite is sent", async () => {
     const request = new Request("http://localhost:3000/api/invite", {
       method: "POST",
@@ -148,7 +193,7 @@ describe("POST /api/invite", () => {
     expect(body.invited).toBe(true);
     expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
     expect(mockInviteUserByEmail).toHaveBeenCalledWith("athlete@example.com", {
-      redirectTo: "http://localhost:3000/auth/callback?next=/invite?coach=coach-1",
+      redirectTo: "http://localhost:3000/invite/complete?coach=coach-1",
       data: {
         role: "athlete",
         invited_by_coach_id: "coach-1",
@@ -175,6 +220,23 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(503);
     expect(body.state).toBe("provider_failure");
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("refuses malformed NEXT_PUBLIC_APP_URL with label prefix", async () => {
+    process.env.NEXT_PUBLIC_APP_URL = "Site URL: https://vanta-beta.vercel.app";
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(503);
+    expect(body.state).toBe("provider_failure");
+    expect(String(body.message)).toContain("NEXT_PUBLIC_APP_URL");
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 });

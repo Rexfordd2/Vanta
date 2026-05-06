@@ -22,7 +22,8 @@
 
 import { getSupabaseBrowserClient } from "./client";
 import { uploadRepVideo, uploadRepThumbnail, buildRepVideoPath } from "./storage";
-import { getRepVideosBucket, getSupabaseUrl } from "./env";
+import { getRepVideosBucket, getSupabaseAnonKey, getSupabaseUrl } from "./env";
+import { resolveVideoMimeType } from "@/lib/uploads/upload-validation";
 
 // ─── Typed upload error ───────────────────────────────────────────────────────
 
@@ -42,6 +43,8 @@ export type UploadErrorCode =
   | "not_authenticated"
   | "permission_denied"
   | "file_too_large"
+  | "missing_config"
+  | "bucket_missing"
   | "network_error"
   | "aborted"
   | "server_error";
@@ -62,6 +65,8 @@ export interface UploadRepVideoClientInput {
   sessionId: string;
   repCaptureId: string;
   file: File;
+  /** Override Content-Type when the resolved MIME differs from file.type (e.g. extension-derived). */
+  resolvedMime?: string;
 }
 
 export interface UploadRepVideoClientResult {
@@ -90,13 +95,17 @@ export async function uploadRepVideoFromClient(
   input: UploadRepVideoClientInput
 ): Promise<UploadRepVideoClientResult> {
   const client = getSupabaseBrowserClient();
+  const contentType =
+    input.resolvedMime ??
+    resolveVideoMimeType(input.file) ??
+    (input.file.type || "video/mp4");
   const { bucket, path } = await uploadRepVideo(client, {
     athleteId: input.athleteId,
     sessionId: input.sessionId,
     repId: input.repCaptureId,
     filename: input.file.name,
     body: input.file,
-    contentType: input.file.type || "video/mp4",
+    contentType,
   });
   return { bucket, path };
 }
@@ -137,8 +146,27 @@ export async function uploadRepVideoWithProgress(
     repId: input.repCaptureId,
     filename: input.file.name,
   });
+  const expectedPathPrefix = `${input.athleteId}/${input.sessionId}/${input.repCaptureId}/`;
+  if (!path.startsWith(expectedPathPrefix)) {
+    throw new UploadError(
+      "permission_denied",
+      `Upload path permission mismatch: expected path to start with ` +
+        `"${expectedPathPrefix}" but received "${path}".`
+    );
+  }
 
-  const supabaseUrl = getSupabaseUrl();
+  let supabaseUrl: string;
+  let anonKey: string;
+  try {
+    supabaseUrl = getSupabaseUrl();
+    anonKey = getSupabaseAnonKey();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Missing upload configuration.";
+    throw new UploadError(
+      "missing_config",
+      `${message} Upload requires NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY.`
+    );
+  }
   const uploadUrl = `${supabaseUrl}/storage/v1/object/${bucket}/${path}`;
 
   await new Promise<void>((resolve, reject) => {
@@ -171,7 +199,18 @@ export async function uploadRepVideoWithProgress(
 
       // Map HTTP status codes to typed error codes so callers can surface
       // context-specific messages without re-parsing strings.
-      if (xhr.status === 401) {
+      if (
+        (xhr.status === 400 || xhr.status === 404) &&
+        detail.toLowerCase().includes("bucket")
+      ) {
+        reject(
+          new UploadError(
+            "bucket_missing",
+            `Storage bucket "${bucket}" is not available (${detail}). ` +
+              "Create the bucket or verify SUPABASE_REP_VIDEOS_BUCKET."
+          )
+        );
+      } else if (xhr.status === 401) {
         reject(
           new UploadError(
             "not_authenticated",
@@ -216,9 +255,15 @@ export async function uploadRepVideoWithProgress(
       reject(new UploadError("aborted", "Upload was cancelled."))
     );
 
+    const contentType =
+      input.resolvedMime ??
+      resolveVideoMimeType(input.file) ??
+      (input.file.type || "video/mp4");
+
     xhr.open("POST", uploadUrl);
     xhr.setRequestHeader("Authorization", `Bearer ${session.access_token}`);
-    xhr.setRequestHeader("Content-Type", input.file.type || "video/mp4");
+    xhr.setRequestHeader("apikey", anonKey);
+    xhr.setRequestHeader("Content-Type", contentType);
     // x-upsert: false — never silently overwrite an existing object
     xhr.setRequestHeader("x-upsert", "false");
     xhr.send(input.file);

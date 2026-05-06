@@ -1,5 +1,8 @@
 import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
+import { focusRingClass } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { signupAction } from "../actions";
 
@@ -43,66 +46,44 @@ export default async function SignupPage({ searchParams }: Props) {
 
       <form action={signupAction} className="flex flex-col gap-4">
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="firstName" className="label">
-              First name
-            </label>
-            <input
-              id="firstName"
-              name="firstName"
-              type="text"
-              autoComplete="given-name"
-              required
-              placeholder="First"
-              className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="lastName" className="label">
-              Last name
-            </label>
-            <input
-              id="lastName"
-              name="lastName"
-              type="text"
-              autoComplete="family-name"
-              required
-              placeholder="Last"
-              className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="email" className="label">
-            Email
-          </label>
-          <input
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="email"
+          <FormField
+            id="firstName"
+            name="firstName"
+            label="First name"
+            autoComplete="given-name"
             required
-            placeholder="you@email.com"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
+            placeholder="First"
+          />
+          <FormField
+            id="lastName"
+            name="lastName"
+            label="Last name"
+            autoComplete="family-name"
+            required
+            placeholder="Last"
           />
         </div>
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className="label">
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            placeholder="Min. 8 characters"
-            className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-          />
-        </div>
+        <FormField
+          id="email"
+          name="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          required
+          placeholder="you@email.com"
+        />
+
+        <FormField
+          id="password"
+          name="password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          placeholder="Min. 8 characters"
+        />
 
         {/* Role selector — values come from the DB enum, not hardcoded in UI logic */}
         <div className="flex flex-col gap-1.5">
@@ -149,7 +130,10 @@ export default async function SignupPage({ searchParams }: Props) {
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-vanta-ash hover:text-vanta-white transition-colors"
+            className={cn(
+              focusRingClass,
+              "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+            )}
           >
             Sign in
           </Link>

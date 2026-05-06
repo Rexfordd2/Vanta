@@ -2,15 +2,19 @@ import Link from "next/link";
 import { BRAND } from "@/config/brand";
 import { Badge } from "@/components/ui/badge";
 import { ScoreChip } from "@/components/ui/score-chip";
+import {
+  marketingHeroPrimaryLinkClasses,
+  marketingHeroSecondaryLinkClasses,
+} from "@/components/ui/button";
 import { CheckoutButton } from "@/components/marketing/checkout-button";
 import { BillingCheckoutFootnote } from "@/components/marketing/billing-checkout-footnote";
 import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Coach-first movement feedback",
+  title: "Train smarter. Coach with clarity.",
   description:
-    "Give every athlete clearer movement feedback without slowing training down.",
+    "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
 };
 
 export default function HomePage() {
@@ -23,22 +27,19 @@ export default function HomePage() {
           <Badge variant="info" className="mb-6">
             {MARKETING_COPY.hero.eyebrow}
           </Badge>
-          <h1 className="max-w-4xl text-5xl font-bold leading-[0.95] tracking-tight text-vanta-white sm:text-6xl lg:text-7xl">
+          <h1 className="text-display max-w-4xl">
             {MARKETING_COPY.hero.headline}
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-relaxed text-vanta-ash sm:text-xl">
             {MARKETING_COPY.hero.subheadline}
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
-            <Link
-              href="/beta"
-              className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85"
-            >
+            <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
               {MARKETING_COPY.hero.primaryCta}
             </Link>
             <Link
               href="/sample-breakdown"
-              className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
+              className={marketingHeroSecondaryLinkClasses()}
             >
               {MARKETING_COPY.hero.secondaryCta}
             </Link>
@@ -65,7 +66,7 @@ export default function HomePage() {
       <section className="grid gap-10 border-t border-vanta-steel pt-16 lg:grid-cols-[0.9fr_1.1fr]">
         <div>
           <p className="label mb-4">Problem</p>
-          <h2 className="max-w-xl text-3xl text-vanta-white sm:text-4xl">
+          <h2 className="font-display max-w-xl text-3xl tracking-tight text-vanta-white sm:text-4xl">
             {MARKETING_COPY.problem.title}
           </h2>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-vanta-ash">
@@ -88,9 +89,9 @@ export default function HomePage() {
 
       <section className="grid gap-8 border-t border-vanta-steel pt-16">
         <div className="max-w-2xl">
-          <p className="label mb-4">How it works</p>
-          <h2 className="text-3xl text-vanta-white sm:text-4xl">
-            Certainty for coaches, confidence for athletes.
+          <p className="label mb-4">How Vanta Works</p>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
+            Readiness, form grading, and coaching insight in one loop.
           </h2>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">
@@ -111,7 +112,7 @@ export default function HomePage() {
       <section className="grid gap-6 border-t border-vanta-steel pt-16 lg:grid-cols-2">
         <div className="surface p-6">
           <p className="label mb-4 text-signal-blue">What coaches get</p>
-          <h2 className="text-3xl text-vanta-white">A clearer correction system.</h2>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white">A clearer correction system.</h2>
           <div className="mt-6 flex flex-col gap-4">
             {MARKETING_COPY.coachBenefits.map((item) => (
               <div key={item} className="border border-vanta-steel/80 p-4">
@@ -123,7 +124,7 @@ export default function HomePage() {
 
         <div className="surface p-6">
           <p className="label mb-4 text-signal-green">What athletes get</p>
-          <h2 className="text-3xl text-vanta-white">
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white">
             Feedback they can use on the next rep.
           </h2>
           <div className="mt-6 flex flex-col gap-4">
@@ -139,7 +140,7 @@ export default function HomePage() {
       <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[1fr_1fr]">
         <div>
           <p className="label mb-4">{MARKETING_COPY.trials.title}</p>
-          <h2 className="text-3xl text-vanta-white sm:text-4xl">
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
             Turn correction into a repeatable athlete loop.
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-vanta-ash">
@@ -163,7 +164,7 @@ export default function HomePage() {
       <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[0.9fr_1.1fr]">
         <div>
           <p className="label mb-4">Proof</p>
-          <h2 className="text-3xl text-vanta-white sm:text-4xl">
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
             {MARKETING_COPY.proof.title}
           </h2>
           <div className="mt-8 flex flex-wrap gap-6">
@@ -207,7 +208,7 @@ export default function HomePage() {
       <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <p className="label mb-4">Beta offer</p>
-          <h2 className="text-3xl text-vanta-white sm:text-4xl">
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
             Start with one coach account and scale athlete seats under it.
           </h2>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-vanta-ash">
@@ -224,16 +225,13 @@ export default function HomePage() {
                 <BillingCheckoutFootnote readiness={readiness} />
               </div>
             ) : (
-              <Link
-                href="/beta"
-                className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85"
-              >
+              <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
                 {BRAND.cta.beta}
               </Link>
             )}
             <Link
               href="/sample-breakdown"
-              className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
+              className={marketingHeroSecondaryLinkClasses()}
             >
               {BRAND.cta.seeDemo}
             </Link>

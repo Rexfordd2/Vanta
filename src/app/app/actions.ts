@@ -46,6 +46,55 @@ import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
 import { CUE_LIBRARY } from "@/modules/cues/library";
 import { getSessionRole } from "@/lib/auth/session-role";
+import {
+  normalizeChallengeAttempt,
+  type ChallengeAttemptSource,
+} from "@/lib/game/challenge-attempts";
+import { listChallengeTemplates } from "@/lib/game/challenge-templates";
+import {
+  buildPersonalLeaderboard,
+  getChallengeReplayBreakdown,
+  type ChallengeAttemptSummary,
+} from "@/lib/game/personal-leaderboard";
+import {
+  createChallengeAttempt,
+  listChallengeAttemptsForAthlete,
+} from "@/lib/supabase/repositories/challenge-attempts";
+import {
+  createMusicTrack,
+  deleteMusicTrack,
+  getMusicTrackById,
+  listAppPresetTracks,
+  listMyMusicTracks,
+} from "@/lib/supabase/repositories/music-tracks";
+import {
+  removeUploadedMp3ObjectIfPresent,
+  uploadMp3MusicTrackForAthlete,
+} from "@/lib/supabase/repositories/music-track-uploads";
+import { normalizeManualMusicTrackForm, BPM_MAX, BPM_MIN } from "@/lib/music/music-track-validation";
+import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
+import type { Json } from "@/lib/supabase/database.types";
+import type { MusicTrackRecord } from "@/lib/supabase/types";
+import { getSoundCloudReadiness, type SoundCloudReadiness } from "@/lib/soundcloud/soundcloud-config";
+import {
+  importSoundCloudTrack,
+  resolveSoundCloudPermalink,
+  searchSoundCloudTracks,
+} from "@/lib/soundcloud/soundcloud-client";
+import type {
+  SoundCloudPlaybackMode,
+  SoundCloudTrackSearchResult,
+} from "@/lib/soundcloud/soundcloud-types";
+import { getSpotifyReadiness, type SpotifyReadiness } from "@/lib/spotify/spotify-config";
+import { importSpotifyTrack, searchSpotifyTracks } from "@/lib/spotify/spotify-client";
+import type {
+  SpotifyPlaybackMode,
+  SpotifyTrackSearchResult,
+} from "@/lib/spotify/spotify-types";
+import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
+import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
+import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
+import type { LoadInput } from "@/types/load-input";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -140,6 +189,8 @@ export interface SubmitRepInput {
   cameraAngle: AnalysisCameraAngle;
   retryOfRepId?: string | null;
   clipLabel?: string;
+  exerciseType?: string;
+  loadInput?: LoadInput;
 }
 
 export interface SubmitRepResult {
@@ -168,6 +219,8 @@ export interface CreateRepCaptureInput {
   durationMs?: number | null;
   /** Camera frame rate (fps), stored in upload_metadata. */
   frameRate?: number | null;
+  exerciseType?: ExerciseTypeId;
+  loadInput?: LoadInput;
 }
 
 export interface CreateRepCaptureResult {
@@ -200,6 +253,8 @@ export interface AnalyzeRepInput {
   thumbnailBucket?: string | null;
   /** Video duration in milliseconds. */
   durationMs?: number | null;
+  exerciseType?: ExerciseTypeId;
+  loadInput?: LoadInput;
 }
 
 // ─── Private analysis helper ──────────────────────────────────────────────────
@@ -1427,4 +1482,677 @@ async function grantSessionAchievementsAction(
       });
     }
   }
+}
+
+// ─── Athlete history ──────────────────────────────────────────────────────────
+
+function normalizeLoadInput(input: unknown): LoadInput {
+  if (!input || typeof input !== "object") {
+    return { value: null, unit: null, isBodyweight: false, notes: null };
+  }
+  const row = input as Record<string, unknown>;
+  const maybeValue =
+    typeof row.value === "number" && Number.isFinite(row.value)
+      ? Number(row.value)
+      : null;
+  const maybeUnit = row.unit === "lb" || row.unit === "kg" ? row.unit : null;
+  const isBodyweight = row.isBodyweight === true;
+  const maybeNotes =
+    typeof row.notes === "string" && row.notes.trim().length > 0
+      ? row.notes.trim()
+      : null;
+  return {
+    value: isBodyweight ? null : maybeValue,
+    unit: isBodyweight ? null : maybeUnit,
+    isBodyweight,
+    notes: maybeNotes,
+  };
+}
+
+export interface AthleteHistoryItem {
+  repId: string;
+  sessionId: string;
+  movementId: string;
+  exerciseType: ExerciseTypeId;
+  capturedAt: string;
+  analysisStatus: AnalysisStatus;
+  analysisSource: string;
+  movementScore: number;
+  movementScoreLabel: string;
+  topIssue: string | null;
+  velocityAvgMps: number | null;
+  loadLabel: string | null;
+  coachingSummary: string | null;
+  coachingTopPriority: string | null;
+  coachingNextSessionFocus: string | null;
+}
+
+export async function listAthleteHistoryAction(
+  limit = 120
+): Promise<AthleteHistoryItem[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const maxRows = Number.isFinite(limit) ? Math.min(Math.max(limit, 1), 400) : 120;
+
+  const { data: captures } = await supabase
+    .from("rep_captures")
+    .select("id, session_id, movement_id, captured_at, analysis_status, upload_metadata")
+    .eq("athlete_id", user.id)
+    .order("captured_at", { ascending: false })
+    .limit(maxRows);
+
+  if (!captures || captures.length === 0) {
+    return [];
+  }
+
+  const captureIds = captures.map((capture) => capture.id);
+  const { data: analyses } = await supabase
+    .from("rep_analyses")
+    .select("rep_capture_id, primary_score, analyzed_at, raw_output")
+    .in("rep_capture_id", captureIds);
+
+  const analysisByCapture = new Map(
+    (analyses ?? []).map((analysis) => [analysis.rep_capture_id, analysis])
+  );
+
+  return captures.map((capture) => {
+    const uploadMeta = (capture.upload_metadata ?? {}) as Record<string, unknown>;
+    const analysis = analysisByCapture.get(capture.id);
+    const rawOutput = (analysis?.raw_output ?? {}) as Record<string, unknown>;
+    const movementScoreObject =
+      typeof rawOutput.movementScore === "object" && rawOutput.movementScore !== null
+        ? (rawOutput.movementScore as Record<string, unknown>)
+        : null;
+    const feedbackItems = Array.isArray(rawOutput.feedbackItems)
+      ? (rawOutput.feedbackItems as Array<Record<string, unknown>>)
+      : [];
+    const velocityMetrics = getVelocityMetricsFromRawOutput(rawOutput);
+    const velocityAvgMps = velocityMetrics?.avgConcentricMps ?? null;
+    const loadInput = normalizeLoadInput(uploadMeta.loadInput ?? rawOutput.loadInput);
+    const loadLabel = loadInput.isBodyweight
+      ? "Bodyweight"
+      : loadInput.value != null && loadInput.unit
+        ? `${loadInput.value} ${loadInput.unit}`
+        : null;
+    const exerciseType = normalizeExerciseType(uploadMeta.exerciseType, capture.movement_id);
+    const movementScore =
+      movementScoreObject && typeof movementScoreObject.total === "number"
+        ? Number(movementScoreObject.total)
+        : Number(analysis?.primary_score ?? 0);
+    const movementScoreLabel =
+      movementScoreObject && typeof movementScoreObject.label === "string"
+        ? String(movementScoreObject.label)
+        : "Solid";
+    const topIssue =
+      feedbackItems.length > 0 && typeof feedbackItems[0].issueTitle === "string"
+        ? String(feedbackItems[0].issueTitle)
+        : null;
+    const coachingNote = normalizeCoachingNote({
+      persisted: rawOutput.coachingNote,
+      exerciseType,
+      movementScore,
+      movementScoreLabel,
+      feedbackItems: feedbackItems
+        .filter(
+          (item): item is { issueTitle: string; correctionCue: string; severity: "low" | "medium" | "high" } =>
+            typeof item.issueTitle === "string" &&
+            typeof item.correctionCue === "string" &&
+            (item.severity === "low" || item.severity === "medium" || item.severity === "high")
+        )
+        .map((item) => ({
+          issueTitle: item.issueTitle,
+          correctionCue: item.correctionCue,
+          severity: item.severity,
+        })),
+      topIssue,
+      velocityMetrics,
+      loadInput,
+      previousHistorySummary: null,
+    });
+
+    return {
+      repId: capture.id,
+      sessionId: capture.session_id,
+      movementId: capture.movement_id,
+      exerciseType,
+      capturedAt: analysis?.analyzed_at ?? capture.captured_at,
+      analysisStatus: capture.analysis_status,
+      analysisSource:
+        typeof rawOutput.analysisSource === "string" ? rawOutput.analysisSource : "heuristic",
+      movementScore,
+      movementScoreLabel,
+      topIssue,
+      velocityAvgMps,
+      loadLabel,
+      coachingSummary: coachingNote.summary,
+      coachingTopPriority: coachingNote.topPriority,
+      coachingNextSessionFocus: coachingNote.nextSessionFocus,
+    };
+  });
+}
+
+// ─── Challenge attempts ────────────────────────────────────────────────────────
+
+export interface SubmitChallengeAttemptInput {
+  repAnalysisId?: string | null;
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  targetBpm: number;
+  rhythmScore: number | null;
+  tempoAccuracy: number | null;
+  movementScore?: number | null;
+  velocityAvgMps?: number | null;
+  fatigueDropPercent?: number | null;
+  source: ChallengeAttemptSource;
+  confidence: number;
+  rawOutput?: Record<string, unknown>;
+}
+
+export interface ChallengeAttemptDto {
+  id: string;
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  targetBpm: number;
+  rhythmScore: number | null;
+  tempoAccuracy: number | null;
+  movementScore: number | null;
+  velocityAvgMps: number | null;
+  fatigueDropPercent: number | null;
+  source: ChallengeAttemptSource;
+  confidence: number;
+  rawOutput: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface PersonalLeaderboardEntryDto {
+  challengeSlug: string;
+  challengeName: string;
+  exerciseType: string;
+  bestRhythmScore: number | null;
+  bestTempoAccuracy: number | null;
+  bestMovementScore: number | null;
+  attemptCount: number;
+  lastAttemptedAt: string;
+  bestSource: ChallengeAttemptSource;
+}
+
+export interface MusicTrackDto {
+  id: string;
+  createdBy: string | null;
+  provider: MusicTrackRecord["provider"];
+  providerTrackId: string | null;
+  title: string;
+  artist: string | null;
+  bpm: number | null;
+  durationMs: number | null;
+  artworkUrl: string | null;
+  embedUrl: string | null;
+  externalUrl: string | null;
+  playbackType: MusicTrackRecord["playback_type"];
+  rightsStatus: MusicTrackRecord["rights_status"];
+  movementTags: string[];
+  moodTags: string[];
+  visibility: MusicTrackRecord["visibility"];
+  isAppPreset: boolean;
+}
+
+function mapMusicTrackRecord(row: MusicTrackRecord): MusicTrackDto {
+  return {
+    id: row.id,
+    createdBy: row.created_by,
+    provider: row.provider,
+    providerTrackId: row.provider_track_id,
+    title: row.title,
+    artist: row.artist,
+    bpm: row.bpm,
+    durationMs: row.duration_ms,
+    artworkUrl: row.artwork_url,
+    embedUrl: row.embed_url,
+    externalUrl: row.external_url,
+    playbackType: row.playback_type,
+    rightsStatus: row.rights_status,
+    movementTags: row.movement_tags ?? [],
+    moodTags: row.mood_tags ?? [],
+    visibility: row.visibility,
+    isAppPreset: row.is_app_preset,
+  };
+}
+
+export type CreateManualMusicTrackPayload = {
+  title: string;
+  artist?: string | null;
+  bpm?: number | null;
+  movementTags?: string[];
+  moodTags?: string[];
+};
+
+export async function createManualMusicTrackAction(
+  input: CreateManualMusicTrackPayload
+): Promise<{ ok: true; track: MusicTrackDto } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const normalized = normalizeManualMusicTrackForm({
+      title: input.title,
+      artist: input.artist,
+      bpm: input.bpm ?? null,
+      movementTags: input.movementTags,
+      moodTags: input.moodTags,
+    });
+    if (normalized.provider !== "manual" || normalized.visibility !== "private") {
+      return { ok: false, error: "Only private manual tracks are allowed in this phase." };
+    }
+    const row = await createMusicTrack(supabase, user.id, normalized);
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to create music track.",
+    };
+  }
+}
+
+export async function uploadMp3MusicTrackAction(
+  formData: FormData
+): Promise<{ ok: true; track: MusicTrackDto } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const title = String(formData.get("title") ?? "").trim();
+    const artistRaw = formData.get("artist");
+    const artist =
+      artistRaw == null || String(artistRaw).trim() === ""
+        ? null
+        : String(artistRaw).trim().slice(0, 500);
+    const bpmRaw = String(formData.get("bpm") ?? "").trim();
+    let bpm: number | null = null;
+    if (bpmRaw !== "") {
+      const parsed = Number.parseFloat(bpmRaw);
+      if (!Number.isFinite(parsed)) {
+        return { ok: false, error: "Invalid BPM." };
+      }
+      bpm = parsed;
+    }
+    const rights = formData.get("rightsAcknowledged");
+    const rightsOk =
+      rights === "true" || rights === "on" || rights === "1";
+    if (!rightsOk) {
+      return {
+        ok: false,
+        error: "Confirm that you have the right to use this audio for your training.",
+      };
+    }
+    const file = formData.get("file");
+    if (!(file instanceof File)) {
+      return { ok: false, error: "Choose an MP3 file to upload." };
+    }
+    const row = await uploadMp3MusicTrackForAthlete(supabase, user.id, {
+      file,
+      title,
+      artist,
+      bpm,
+    });
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to upload music track.",
+    };
+  }
+}
+
+const SIGNED_PLAYBACK_TTL_SECONDS = 60;
+
+export async function getMusicTrackSignedPlaybackUrlAction(
+  trackId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number }
+  | { ok: false; error: string }
+> {
+  try {
+    const { supabase } = await getAuthenticatedUser();
+    const row = await getMusicTrackById(supabase, trackId);
+    if (!row) {
+      return { ok: false, error: "Track not found." };
+    }
+    if (row.provider !== "uploaded_mp3" || !row.storage_path) {
+      return { ok: false, error: "Playback is not available for this track." };
+    }
+    const signedUrl = await createMusicTrackMp3SignedUrl(
+      supabase,
+      row.storage_path,
+      SIGNED_PLAYBACK_TTL_SECONDS
+    );
+    return { ok: true, signedUrl, expiresInSeconds: SIGNED_PLAYBACK_TTL_SECONDS };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to create playback link.",
+    };
+  }
+}
+
+export async function listMyMusicTracksAction(): Promise<MusicTrackDto[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const rows = await listMyMusicTracks(supabase, user.id);
+  return rows.map(mapMusicTrackRecord);
+}
+
+export async function listAppPresetMusicTracksAction(): Promise<MusicTrackDto[]> {
+  const { supabase } = await getAuthenticatedUser();
+  const rows = await listAppPresetTracks(supabase);
+  return rows.map(mapMusicTrackRecord);
+}
+
+export async function deleteMyMusicTrackAction(
+  trackId: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const row = await getMusicTrackById(supabase, trackId);
+    if (!row) {
+      return { ok: false, error: "Track not found." };
+    }
+    if (row.is_app_preset) {
+      return { ok: false, error: "Cannot delete app preset tracks." };
+    }
+    if (row.created_by !== user.id) {
+      return { ok: false, error: "You can only delete your own tracks." };
+    }
+    await removeUploadedMp3ObjectIfPresent(supabase, row);
+    await deleteMusicTrack(supabase, trackId);
+    return { ok: true };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to delete track.",
+    };
+  }
+}
+
+export async function getSoundCloudMusicBankStatusAction(): Promise<SoundCloudReadiness> {
+  return getSoundCloudReadiness();
+}
+
+export type SearchSoundCloudTracksActionResult =
+  | { ok: true; tracks: SoundCloudTrackSearchResult[] }
+  | { ok: false; error: string; code?: string };
+
+export async function searchSoundCloudTracksAction(
+  query: string
+): Promise<SearchSoundCloudTracksActionResult> {
+  try {
+    await getAuthenticatedUser();
+    const out = await searchSoundCloudTracks(query);
+    if (!out.ok) {
+      return { ok: false, error: out.message, code: out.code };
+    }
+    return { ok: true, tracks: out.tracks };
+  } catch {
+    return { ok: false, error: "Unable to search SoundCloud." };
+  }
+}
+
+export type ImportSoundCloudTrackActionInput =
+  | {
+      source: "search";
+      result: SoundCloudTrackSearchResult;
+      bpm: number | null;
+      playbackMode: SoundCloudPlaybackMode;
+    }
+  | {
+      source: "url";
+      trackUrl: string;
+      bpm: number | null;
+      playbackMode: SoundCloudPlaybackMode;
+    };
+
+function parseOptionalMusicBankBpm(bpm: number | null): number | null {
+  if (bpm == null) return null;
+  if (!Number.isFinite(bpm)) {
+    throw new Error("Invalid BPM.");
+  }
+  if (bpm < BPM_MIN || bpm > BPM_MAX) {
+    throw new Error(`BPM must be between ${BPM_MIN} and ${BPM_MAX}.`);
+  }
+  return Math.round(bpm * 10) / 10;
+}
+
+export async function importSoundCloudTrackAction(
+  input: ImportSoundCloudTrackActionInput
+): Promise<
+  { ok: true; track: MusicTrackDto } | { ok: false; error: string; code?: string }
+> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const bpm = parseOptionalMusicBankBpm(input.bpm);
+
+    let resolved: SoundCloudTrackSearchResult;
+    if (input.source === "url") {
+      const r = await resolveSoundCloudPermalink(input.trackUrl);
+      if (!r.ok) {
+        return { ok: false, error: r.message, code: r.code };
+      }
+      resolved = r.tracks[0]!;
+    } else {
+      resolved = input.result;
+    }
+
+    const normalized = importSoundCloudTrack({
+      providerTrackId: resolved.providerTrackId,
+      title: resolved.title,
+      artist: resolved.artist,
+      permalinkUrl: resolved.permalinkUrl,
+      artworkUrl: resolved.artworkUrl,
+      durationMs: resolved.durationMs,
+      bpm,
+      playbackMode: input.playbackMode,
+    });
+
+    if (normalized.provider !== "soundcloud") {
+      return { ok: false, error: "Invalid import payload." };
+    }
+    if (normalized.previewUrl != null) {
+      return { ok: false, error: "Invalid track payload." };
+    }
+
+    const row = await createMusicTrack(supabase, user.id, normalized);
+
+    if (row.preview_url) {
+      return { ok: false, error: "Import blocked: unexpected preview URL." };
+    }
+
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to import SoundCloud track.",
+    };
+  }
+}
+
+export async function getSpotifyMusicBankStatusAction(): Promise<SpotifyReadiness> {
+  return getSpotifyReadiness();
+}
+
+export type SearchSpotifyTracksActionResult =
+  | { ok: true; tracks: SpotifyTrackSearchResult[] }
+  | { ok: false; error: string; code?: string };
+
+export async function searchSpotifyTracksAction(
+  query: string
+): Promise<SearchSpotifyTracksActionResult> {
+  try {
+    await getAuthenticatedUser();
+    const out = await searchSpotifyTracks(query);
+    if (!out.ok) {
+      return { ok: false, error: out.message, code: out.code };
+    }
+    return { ok: true, tracks: out.tracks };
+  } catch {
+    return { ok: false, error: "Unable to search Spotify." };
+  }
+}
+
+export type ImportSpotifyTrackActionInput = {
+  result: SpotifyTrackSearchResult;
+  bpm: number | null;
+  playbackMode: SpotifyPlaybackMode;
+};
+
+export async function importSpotifyTrackAction(
+  input: ImportSpotifyTrackActionInput
+): Promise<
+  { ok: true; track: MusicTrackDto } | { ok: false; error: string; code?: string }
+> {
+  try {
+    const { user, supabase } = await getAuthenticatedUser();
+    const bpm = parseOptionalMusicBankBpm(input.bpm);
+
+    const normalized = importSpotifyTrack({
+      providerTrackId: input.result.providerTrackId,
+      title: input.result.title,
+      artist: input.result.artist,
+      externalUrl: input.result.externalUrl,
+      artworkUrl: input.result.artworkUrl,
+      durationMs: input.result.durationMs,
+      bpm,
+      playbackMode: input.playbackMode,
+      explicit: input.result.explicit,
+      popularity: input.result.popularity,
+      albumName: input.result.albumName ?? null,
+    });
+
+    if (normalized.provider !== "spotify") {
+      return { ok: false, error: "Invalid import payload." };
+    }
+    if (normalized.previewUrl != null) {
+      return { ok: false, error: "Invalid track payload." };
+    }
+
+    const row = await createMusicTrack(supabase, user.id, normalized);
+
+    if (row.preview_url) {
+      return { ok: false, error: "Import blocked: unexpected preview URL." };
+    }
+
+    return { ok: true, track: mapMusicTrackRecord(row) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to import Spotify track.",
+    };
+  }
+}
+
+function mapChallengeAttemptRecord(
+  row: Awaited<ReturnType<typeof listChallengeAttemptsForAthlete>>[number]
+): ChallengeAttemptDto {
+  return {
+    id: row.id,
+    challengeSlug: row.challenge_slug,
+    challengeName: row.challenge_name,
+    exerciseType: row.exercise_type,
+    targetBpm: row.target_bpm,
+    rhythmScore: row.rhythm_score,
+    tempoAccuracy: row.tempo_accuracy,
+    movementScore: row.movement_score,
+    velocityAvgMps: row.velocity_avg_mps,
+    fatigueDropPercent: row.fatigue_drop_percent,
+    source: row.source,
+    confidence: row.confidence,
+    rawOutput:
+      row.raw_output && typeof row.raw_output === "object"
+        ? (row.raw_output as Record<string, unknown>)
+        : {},
+    createdAt: row.created_at,
+  };
+}
+
+function toAttemptSummary(input: ChallengeAttemptDto): ChallengeAttemptSummary {
+  return {
+    challengeSlug: input.challengeSlug,
+    challengeName: input.challengeName,
+    exerciseType: input.exerciseType,
+    rhythmScore: input.rhythmScore,
+    tempoAccuracy: input.tempoAccuracy,
+    movementScore: input.movementScore,
+    source: input.source,
+    confidence: input.confidence,
+    createdAt: input.createdAt,
+  };
+}
+
+export async function submitChallengeAttemptAction(
+  input: SubmitChallengeAttemptInput
+): Promise<{ ok: true; attempt: ChallengeAttemptDto } | { ok: false; error: string }> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const normalized = normalizeChallengeAttempt({
+    athleteId: user.id,
+    repAnalysisId: input.repAnalysisId ?? null,
+    challengeSlug: input.challengeSlug,
+    challengeName: input.challengeName,
+    exerciseType: input.exerciseType,
+    targetBpm: input.targetBpm,
+    rhythmScore: input.rhythmScore,
+    tempoAccuracy: input.tempoAccuracy,
+    movementScore: input.movementScore ?? null,
+    velocityAvgMps: input.velocityAvgMps ?? null,
+    fatigueDropPercent: input.fatigueDropPercent ?? null,
+    source: input.source,
+    confidence: input.confidence,
+    rawOutput: input.rawOutput ?? {},
+  });
+
+  const template = listChallengeTemplates(true).find(
+    (row) => row.slug === normalized.challengeSlug && row.isActive
+  );
+  if (!template) {
+    return { ok: false, error: "Challenge template is unavailable." };
+  }
+
+  try {
+    const created = await createChallengeAttempt(supabase, {
+      athlete_id: normalized.athleteId,
+      rep_analysis_id: normalized.repAnalysisId,
+      challenge_slug: normalized.challengeSlug,
+      challenge_name: normalized.challengeName,
+      exercise_type: normalized.exerciseType,
+      target_bpm: normalized.targetBpm,
+      rhythm_score: normalized.rhythmScore,
+      tempo_accuracy: normalized.tempoAccuracy,
+      movement_score: normalized.movementScore,
+      velocity_avg_mps: normalized.velocityAvgMps,
+      fatigue_drop_percent: normalized.fatigueDropPercent,
+      source: normalized.source,
+      confidence: normalized.confidence,
+      raw_output: normalized.rawOutput as Json,
+    });
+    return { ok: true, attempt: mapChallengeAttemptRecord(created) };
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : "Unable to save challenge attempt.",
+    };
+  }
+}
+
+export async function listPersonalChallengeAttemptsAction(
+  limit = 100
+): Promise<ChallengeAttemptDto[]> {
+  const { user, supabase } = await getAuthenticatedUser();
+  const rows = await listChallengeAttemptsForAthlete(supabase, user.id, limit);
+  return rows.map(mapChallengeAttemptRecord);
+}
+
+export async function listPersonalChallengeLeaderboardAction(): Promise<
+  PersonalLeaderboardEntryDto[]
+> {
+  const attempts = await listPersonalChallengeAttemptsAction(200);
+  return buildPersonalLeaderboard(attempts.map(toAttemptSummary));
+}
+
+export async function getChallengeReplayBreakdownAction(challengeSlug: string) {
+  const attempts = await listPersonalChallengeAttemptsAction(200);
+  return getChallengeReplayBreakdown(attempts.map(toAttemptSummary), challengeSlug);
 }

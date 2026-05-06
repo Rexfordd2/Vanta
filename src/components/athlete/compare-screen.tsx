@@ -25,6 +25,13 @@ import {
   getRepComparisonForAthleteAction,
   type RepComparisonData,
 } from "@/app/app/actions";
+import { BRAND } from "@/config/brand";
+import { cn } from "@/lib/utils";
+import {
+  athleteMainCentered,
+  athleteMainDenseFlow,
+  athleteMainSpaced,
+} from "@/components/shell/athlete-main-classes";
 
 // ─── State shape ──────────────────────────────────────────────────────────────
 
@@ -65,8 +72,11 @@ export function RealCompareScreen() {
   if (screen.phase === "loading") {
     return (
       <>
-        <AthleteHeader title="Compare" />
-        <main className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4">
+        <AthleteHeader
+          title="Compare"
+          back={{ href: "/app/progress" as Route, label: BRAND.nav.athlete.progress }}
+        />
+        <main className={cn(athleteMainCentered(), "py-12 sm:py-14")}>
           <div className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse" />
           <p className="text-vanta-smoke text-sm">Building before vs after…</p>
         </main>
@@ -79,12 +89,15 @@ export function RealCompareScreen() {
   if (screen.phase === "not_found") {
     return (
       <>
-        <AthleteHeader title="Compare" back={{ href: "/app" as Route }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader
+          title="Compare"
+          back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }}
+        />
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="No before rep yet."
             description="Take one more rep with the cue and this screen will light up."
-            action={{ label: "Back to capture", href: "/app/capture" }}
+            action={{ label: "Back to capture", href: "/app/grade" }}
           />
         </main>
       </>
@@ -100,13 +113,13 @@ export function RealCompareScreen() {
           title="Compare"
           back={{ href: `/app/result/${screen.repId}` as Route }}
         />
-        <main className="flex-1 px-4 py-8">
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="No before rep yet."
             description="Take one more rep with the cue and this screen will light up."
             action={{
               label: "Retry this movement",
-              href: `/app/capture?movement=${screen.movementId}&retryOf=${screen.repId}` as Route,
+              href: `/app/grade?movement=${screen.movementId}&retryOf=${screen.repId}` as Route,
             }}
           />
         </main>
@@ -126,7 +139,7 @@ export function RealCompareScreen() {
         title="Compare"
         back={{ href: `/app/result/${current.repId}` as Route, label: "Result" }}
       />
-      <main className="flex-1 px-4 py-5 flex flex-col gap-4">
+      <main className={athleteMainDenseFlow()}>
         <Card accent={improved ? "green" : "amber"} flush>
           <div className="p-4 flex items-center justify-between gap-4">
             <div>
@@ -208,7 +221,7 @@ export function RealCompareScreen() {
             size="lg"
             onClick={() =>
               router.push(
-                `/app/capture?movement=${current.movementId}&retryOf=${current.repId}`
+                `/app/grade?movement=${current.movementId}&retryOf=${current.repId}`
               )
             }
           >
@@ -220,6 +233,9 @@ export function RealCompareScreen() {
             onClick={() => router.push(`/app/session/${current.sessionId}`)}
           >
             Finish session
+          </Button>
+          <Button variant="ghost" fullWidth onClick={() => router.push("/app/progress")}>
+            View progress
           </Button>
         </div>
       </main>

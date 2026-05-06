@@ -19,11 +19,16 @@ import {
   updateMission,
   listAthleteMissions,
 } from "@/lib/supabase/repositories/missions";
+import {
+  createCoachComment,
+  listRepCoachComments,
+} from "@/lib/supabase/repositories/coach-comments";
 import { readCoachStateFromDb } from "@/lib/supabase/repositories/coach-state-reader";
 import { reconstructScoringResultFromBundle } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
 import { createRepVideoSignedUrl } from "@/lib/supabase/storage";
 import type { CoachWorkspaceState } from "@/lib/coach-workspace";
 import type { MovementId } from "@/types/movements";
+import type { CoachCommentRecord } from "@/lib/supabase/types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -45,7 +50,7 @@ async function getAuthenticatedCoach() {
 
 /**
  * Loads the full coach workspace state from Supabase.
- * Returns null if the coach has no team roster yet.
+ * Returns null only if the coach has no active team assignment.
  */
 export async function loadCoachStateAction(): Promise<CoachWorkspaceState | null> {
   const { user, supabase } = await getAuthenticatedCoach();
@@ -84,13 +89,21 @@ async function verifyCoachCanReviewRep(
     return { ok: false, error: "Rep not found or does not match this athlete." };
   }
 
+  return verifyCoachCanAccessAthlete(supabase, coachId, athleteId);
+}
+
+async function verifyCoachCanAccessAthlete(
+  supabase: Awaited<ReturnType<typeof getAuthenticatedCoach>>["supabase"],
+  coachId: string,
+  athleteId: string
+): Promise<SubmitCoachReviewResult> {
   const { data: coachTeams } = await supabase
     .from("team_coaches")
     .select("team_id")
     .eq("coach_id", coachId)
     .eq("is_active", true);
 
-  const teamIds = (coachTeams ?? []).map((t) => t.team_id);
+  const teamIds = (coachTeams ?? []).map((team) => team.team_id);
   if (teamIds.length === 0) {
     return { ok: false, error: "You are not assigned to any active team." };
   }
@@ -441,4 +454,103 @@ export async function saveAthleteNoteAction(
       },
     })
     .eq("id", athleteId);
+}
+
+// ─── Rep comments ─────────────────────────────────────────────────────────────
+
+export interface CoachCommentDto {
+  id: string;
+  repCaptureId: string | null;
+  athleteId: string;
+  coachId: string;
+  body: string;
+  createdAt: string;
+}
+
+function mapCoachComment(comment: CoachCommentRecord): CoachCommentDto {
+  return {
+    id: comment.id,
+    repCaptureId: comment.rep_capture_id,
+    athleteId: comment.athlete_id,
+    coachId: comment.coach_id,
+    body: comment.body,
+    createdAt: comment.created_at,
+  };
+}
+
+export async function listRepCoachCommentsAction(
+  repCaptureId: string,
+  athleteId: string
+): Promise<CoachCommentDto[]> {
+  const { user, supabase } = await getAuthenticatedCoach();
+  const access = await verifyCoachCanReviewRep(supabase, user.id, athleteId, repCaptureId);
+  if (!access.ok) {
+    return [];
+  }
+
+  const comments = await listRepCoachComments(supabase, repCaptureId);
+  return comments.map(mapCoachComment);
+}
+
+export async function listAthleteCoachCommentsAction(
+  athleteId: string
+): Promise<CoachCommentDto[]> {
+  const { user, supabase } = await getAuthenticatedCoach();
+  const access = await verifyCoachCanAccessAthlete(supabase, user.id, athleteId);
+  if (!access.ok) {
+    return [];
+  }
+
+  const { data, error } = await supabase
+    .from("coach_comments")
+    .select("*")
+    .eq("athlete_id", athleteId)
+    .order("created_at", { ascending: false })
+    .limit(25);
+
+  if (error || !data) {
+    return [];
+  }
+
+  return data.map(mapCoachComment);
+}
+
+export async function createRepCoachCommentAction(input: {
+  repCaptureId: string;
+  athleteId: string;
+  body: string;
+}): Promise<{ ok: true; comment: CoachCommentDto } | { ok: false; error: string }> {
+  const { user, supabase } = await getAuthenticatedCoach();
+  const access = await verifyCoachCanReviewRep(
+    supabase,
+    user.id,
+    input.athleteId,
+    input.repCaptureId
+  );
+  if (!access.ok) {
+    return access;
+  }
+
+  const body = input.body.trim();
+  if (!body) {
+    return { ok: false, error: "Comment body is required." };
+  }
+  if (body.length > 2000) {
+    return { ok: false, error: "Comment must be 2000 characters or less." };
+  }
+
+  try {
+    const comment = await createCoachComment(supabase, {
+      rep_capture_id: input.repCaptureId,
+      athlete_id: input.athleteId,
+      coach_id: user.id,
+      body,
+    });
+    return { ok: true, comment: mapCoachComment(comment) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Unable to save comment.",
+    };
+  }
 }

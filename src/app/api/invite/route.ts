@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getSessionRole } from "@/lib/auth/session-role";
 import {
   validateInviteEmail,
   type InviteApiResponse,
@@ -45,8 +46,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 401 });
     }
 
-    const role = user.app_metadata?.role as string | undefined;
-    if (role !== "coach") {
+    if (getSessionRole(user) !== "coach") {
       const response: InviteApiResponse = {
         state: "auth_failure",
         invited: false,

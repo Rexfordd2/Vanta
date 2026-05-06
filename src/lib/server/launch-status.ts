@@ -7,6 +7,7 @@
  * and LAUNCH_BASE_URL.
  */
 
+import { resolveDeploymentAppVersion } from "@/lib/server/deployment-version";
 import { getBillingReadiness } from "@/modules/billing/plans";
 
 function isAnalyticsFlushConfigured(): boolean {
@@ -61,9 +62,11 @@ export interface LaunchStatusPayload {
     /** True when anon key is non-empty (never the key itself). */
     supabaseAnonKeyConfigured: boolean;
     configuredAppOrigin: string | null;
+    /** Resolved build/deploy identity — see `resolveDeploymentAppVersion`. */
+    appVersion: string;
   };
   billing: {
-    status: "staged" | "ready";
+    status: "disabled" | "staged" | "ready";
     provider: "placeholder" | "stripe";
     checkoutSessionConfigured: boolean;
     webhookConfigured: boolean;
@@ -86,6 +89,7 @@ export function getLaunchStatusPayload(): LaunchStatusPayload {
         process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim()
       ),
       configuredAppOrigin: configuredAppOriginFromEnv(),
+      appVersion: resolveDeploymentAppVersion(),
     },
     billing: {
       status: b.status,

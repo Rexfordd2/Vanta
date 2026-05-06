@@ -14,7 +14,7 @@ export default function TermsPage() {
       intro={MARKETING_COPY.legal.termsIntro}
       sections={[
         {
-          title: "Commercial model",
+          title: "Pricing and subscriptions",
           body: [
             "The first paid offer is a coach subscription. Athlete seats are attached to the coach account or program account that purchases access.",
             "Beta pricing, included athlete seats, and future overages may change as Vanta moves from staged billing to live checkout.",

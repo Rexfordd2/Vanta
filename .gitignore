@@ -24,10 +24,21 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# local env files
+# local and secure environment files
 .env
 .env.local
 .env.*.local
+.env.staging
+.env.production
+.env.preview
+.env*.secure
+.env.*.secure
+*.secure
+
+# keep env templates trackable
+!.env.example
+!.env.local.example
+!.env.staging.example
 
 # vercel
 .vercel

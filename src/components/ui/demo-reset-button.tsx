@@ -51,7 +51,7 @@ export function DemoResetButton({ onReset, className }: DemoResetButtonProps) {
       onClick={handleReset}
       disabled={status !== "idle"}
       aria-label="Reset demo data to seeded state"
-      className={`rounded-sm border border-vanta-steel px-3 py-1.5 font-mono text-xs uppercase tracking-widest transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black ${
+      className={`rounded-sm border border-vanta-steel px-3 py-1.5 font-mono text-xs uppercase tracking-widest transition-colors disabled:opacity-[0.52] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black ${
         status === "done"
           ? "border-signal-green/40 text-signal-green"
           : "text-vanta-smoke hover:border-vanta-ash hover:text-vanta-ash"
@@ -76,7 +76,7 @@ export function DemoModeBanner({ onReset }: { onReset?: () => void }) {
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-signal-amber animate-pulse flex-shrink-0" />
         <p className="font-mono text-xs uppercase tracking-widest text-signal-amber">
-          Demo Mode · Seeded data · No real CV
+          Demo Mode · Seeded data · Not live analysis
         </p>
       </div>
       <DemoResetButton onReset={onReset} />

@@ -13,7 +13,7 @@
  *   completed / published / needs_review → redirects to /app/result/[repId]
  *   failed (terminal after retry) → shows error + in-page retry + support path
  *   timed_out → shows after POLL_TIMEOUT_MS of no terminal status; provides
- *               a manual re-trigger + escape to /app/capture
+ *               a manual re-trigger + escape to /app/grade
  *
  * Demo mode is handled separately in demo-screens.tsx and is never rendered here.
  *
@@ -33,8 +33,16 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Route } from "next";
 import { useParams, useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
+import { BRAND } from "@/config/brand";
+import { cn } from "@/lib/utils";
+import {
+  athleteMainCentered,
+  athleteMainSpaced,
+  athleteMainStack,
+} from "@/components/shell/athlete-main-classes";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -339,7 +347,7 @@ export function RealProcessingScreen() {
       <>
         <AthleteHeader title="Processing" />
         <main
-          className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4"
+          className={cn(athleteMainCentered(), "py-14 sm:py-16")}
           role="status"
           aria-live="polite"
           aria-busy="true"
@@ -357,12 +365,15 @@ export function RealProcessingScreen() {
   if (screen.phase === "not_found") {
     return (
       <>
-        <AthleteHeader title="Processing" back={{ href: "/app/capture" }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader
+          title="Processing"
+          back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+        />
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="Rep not found."
             description="That clip isn't linked to your account. Start a new rep from Capture."
-            action={{ label: "Back to capture", href: "/app/capture" }}
+            action={{ label: "Back to capture", href: "/app/grade" }}
           />
         </main>
       </>
@@ -374,7 +385,7 @@ export function RealProcessingScreen() {
       <>
         <AthleteHeader title="Processing" />
         <main
-          className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4"
+          className={cn(athleteMainCentered(), "py-14 sm:py-16")}
           role="status"
           aria-live="polite"
           aria-busy="true"
@@ -396,8 +407,11 @@ export function RealProcessingScreen() {
 
     return (
       <>
-        <AthleteHeader title="Processing" back={{ href: "/app/capture" }} />
-        <main className="flex-1 px-4 py-8 flex flex-col gap-5">
+        <AthleteHeader
+          title="Processing"
+          back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+        />
+        <main className={athleteMainStack()}>
           <Card flush>
             <div
               className="p-4 flex flex-col gap-2"
@@ -439,7 +453,7 @@ export function RealProcessingScreen() {
               type="button"
               variant="ghost"
               fullWidth
-              onClick={() => router.push("/app/capture")}
+              onClick={() => router.push("/app/grade")}
             >
               Start a new rep
             </Button>
@@ -461,8 +475,11 @@ export function RealProcessingScreen() {
 
     return (
       <>
-        <AthleteHeader title="Processing" back={{ href: "/app/capture" }} />
-        <main className="flex-1 px-4 py-8 flex flex-col gap-5">
+        <AthleteHeader
+          title="Processing"
+          back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+        />
+        <main className={athleteMainStack()}>
           <Card flush>
             <div className="p-4 flex flex-col gap-2">
               <p className="text-vanta-white font-semibold">Analysis is taking longer than expected</p>
@@ -501,7 +518,7 @@ export function RealProcessingScreen() {
               type="button"
               variant="ghost"
               fullWidth
-              onClick={() => router.push("/app/capture")}
+              onClick={() => router.push("/app/grade")}
             >
               Start a new rep
             </Button>
@@ -523,9 +540,12 @@ export function RealProcessingScreen() {
 
   return (
     <>
-      <AthleteHeader title="Processing" back={{ href: "/app/capture" }} />
+      <AthleteHeader
+        title="Processing"
+        back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+      />
       <main
-        className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-5 text-center"
+        className={cn(athleteMainCentered(), "gap-6 py-14 sm:py-16")}
         aria-busy="true"
       >
         <div

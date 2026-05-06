@@ -1,4 +1,5 @@
 import type { Route } from "next";
+import { useId } from "react";
 import { cn } from "@/lib/utils";
 import { Button, linkButtonClasses } from "./button";
 import Link from "next/link";
@@ -33,36 +34,43 @@ export function EmptyState({
   compact = false,
   className,
 }: EmptyStateProps) {
+  const titleId = useId();
+  const descriptionId = useId();
+
   return (
     <div
+      role="status"
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       className={cn(
-        "flex flex-col items-center justify-center text-center",
-        compact ? "py-8 px-4" : "py-16 px-6",
-        "border border-dashed border-vanta-steel rounded-sm",
+        "flex flex-col items-center justify-center rounded-sm border border-dashed border-edge-strong/65 border-l-[3px] border-l-solid border-l-signal-red/48 bg-depth/55 text-center shadow-vanta-inset animate-vanta-reveal",
+        compact ? "py-12 px-5" : "py-14 px-6 sm:px-8 sm:py-16",
         className
       )}
     >
-      {icon && (
-        <div className="text-vanta-iron mb-4 opacity-60">{icon}</div>
-      )}
-      <p
+      {icon ? (
+        <div className="mb-5 text-fg-muted opacity-80">{icon}</div>
+      ) : null}
+      <h2
+        id={titleId}
         className={cn(
-          "text-vanta-ash font-medium",
+          "font-semibold text-fg",
           compact ? "text-sm" : "text-base"
         )}
       >
         {title}
-      </p>
-      {description && (
+      </h2>
+      {description ? (
         <p
+          id={descriptionId}
           className={cn(
-            "text-vanta-smoke mt-1.5 max-w-xs",
+            "mt-2 max-w-sm leading-relaxed text-fg-muted",
             compact ? "text-xs" : "text-sm"
           )}
         >
           {description}
         </p>
-      )}
+      ) : null}
       {action && (
         <div className="mt-5">
           {action.href ? (

@@ -83,7 +83,9 @@ export function normalizeCoachMovementId(value: unknown): MovementId {
 /**
  * Reads the coach workspace state from Supabase.
  *
- * Returns null if the coach has no active team roster.
+ * Returns null if the coach has no active `team_coaches` assignment.
+ * When the coach has teams but no athletes yet, returns a workspace with empty
+ * `athletes`, `reps`, etc., preserving coach and team labels.
  */
 export async function readCoachStateFromDb(
   client: SupabaseTypedClient,
@@ -147,7 +149,20 @@ export async function readCoachStateFromDb(
   const athleteIds = [...new Set(teamAthleteRows.map((r) => r.athlete_id))];
 
   if (athleteIds.length === 0) {
-    return null;
+    const teamName = teamRows[0]?.name ?? "Team";
+    const coachNm = coachProfile?.full_name ?? "Coach";
+    const org = coachProfileExtra?.organization_name;
+    return {
+      version: 1,
+      coachName: org ? `${coachNm} — ${org}` : coachNm,
+      teamName,
+      athletes: [],
+      reps: [],
+      challengeAttempts: [],
+      missions: [],
+      reviews: {},
+      athleteNotes: {},
+    };
   }
 
   const challengeAttemptRows = await listChallengeAttemptsForAthletes(

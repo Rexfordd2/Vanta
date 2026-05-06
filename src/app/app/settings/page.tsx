@@ -1,5 +1,9 @@
-import { FLAGS } from "@/config/feature-flags";
+import type { Route } from "next";
+import { AthleteHeader } from "@/components/nav/athlete-nav";
+import { EmptyState } from "@/components/ui/empty-state";
 import { RealSettingsScreen } from "@/components/athlete/settings-screen";
+import { BRAND } from "@/config/brand";
+import { FLAGS } from "@/config/feature-flags";
 
 export const metadata = { title: "Settings" };
 
@@ -12,11 +16,19 @@ export const metadata = { title: "Settings" };
 export default function SettingsPage() {
   if (FLAGS.demoMode) {
     return (
-      <main className="flex-1 px-4 py-8 flex flex-col items-center justify-center">
-        <p className="text-vanta-smoke text-sm text-center">
-          Settings are not available in demo mode.
-        </p>
-      </main>
+      <>
+        <AthleteHeader
+          title="Settings"
+          back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }}
+        />
+        <main className="app-athlete-track flex flex-1 flex-col px-4 py-8">
+          <EmptyState
+            title="Settings stay in your account session."
+            description="Demo explores capture locally. Sign in to edit profile or password securely."
+            action={{ label: "Back to workspace", href: "/app" }}
+          />
+        </main>
+      </>
     );
   }
 

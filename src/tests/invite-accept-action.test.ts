@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const {
   mockGetUser,
   mockUpdateUser,
+  mockAdminGetUserById,
   mockAdminUpdateUserById,
   mockProfilesUpsert,
   mockAthleteProfilesUpsert,
@@ -11,6 +12,7 @@ const {
 } = vi.hoisted(() => ({
   mockGetUser: vi.fn(),
   mockUpdateUser: vi.fn(),
+  mockAdminGetUserById: vi.fn(),
   mockAdminUpdateUserById: vi.fn(),
   mockProfilesUpsert: vi.fn(),
   mockAthleteProfilesUpsert: vi.fn(),
@@ -41,6 +43,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdminClient: vi.fn(() => ({
     auth: {
       admin: {
+        getUserById: mockAdminGetUserById,
         updateUserById: mockAdminUpdateUserById,
       },
     },
@@ -108,6 +111,19 @@ describe("acceptInviteAction", () => {
       error: null,
     });
     mockUpdateUser.mockResolvedValue({ error: null });
+    mockAdminGetUserById.mockResolvedValue({
+      data: {
+        user: {
+          id: "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
+          app_metadata: {
+            role: "athlete",
+            invited_by_coach_id: "c7e0f1fb-2362-4898-8e77-53e6b5ef33f3",
+            preserved_key: "keep-me",
+          },
+        },
+      },
+      error: null,
+    });
     mockAdminUpdateUserById.mockResolvedValue({ error: null });
     mockProfilesUpsert.mockResolvedValue({ error: null });
     mockAthleteProfilesUpsert.mockResolvedValue({ error: null });
@@ -125,6 +141,16 @@ describe("acceptInviteAction", () => {
 
     expect(mockProfilesUpsert).toHaveBeenCalledOnce();
     expect(mockAthleteProfilesUpsert).toHaveBeenCalledOnce();
+    expect(mockAdminUpdateUserById).toHaveBeenCalledWith(
+      "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
+      expect.objectContaining({
+        app_metadata: expect.objectContaining({
+          role: "athlete",
+          invited_by_coach_id: "c7e0f1fb-2362-4898-8e77-53e6b5ef33f3",
+          preserved_key: "keep-me",
+        }),
+      })
+    );
     expect(mockTeamAthletesUpsert).toHaveBeenCalledWith(
       expect.objectContaining({
         team_id: "7c4253b1-d2ec-4348-b6a8-422fe74cd741",
@@ -196,6 +222,35 @@ describe("acceptInviteAction", () => {
       "/invite?error=session-expired"
     );
     expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockProfilesUpsert).not.toHaveBeenCalled();
+  });
+
+  it("redirects to no-team-for-coach when the inviting coach has no active team", async () => {
+    mockTeamCoachesMaybeSingle.mockResolvedValueOnce({
+      data: null,
+      error: null,
+    });
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "No Coach Team" })),
+      "/invite?error=no-team-for-coach"
+    );
+    expect(mockProfilesUpsert).not.toHaveBeenCalled();
+    expect(mockTeamAthletesUpsert).not.toHaveBeenCalled();
+  });
+
+  it("redirects to update-failed when getUserById fails", async () => {
+    mockAdminGetUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "auth fetch failed" },
+    });
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ fullName: "Get User Fail" })),
+      "/invite?error=update-failed"
+    );
     expect(mockProfilesUpsert).not.toHaveBeenCalled();
   });
 

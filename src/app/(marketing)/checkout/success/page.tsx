@@ -1,9 +1,14 @@
 import Link from "next/link";
 import { BRAND } from "@/config/brand";
+import {
+  marketingHeroPrimaryLinkClasses,
+  marketingHeroSecondaryLinkClasses,
+} from "@/components/ui/button";
 
 export const metadata = {
   title: "Subscription confirmed — Vanta",
-  description: "Your Founding Coach Beta subscription is confirmed.",
+  description:
+    "Your founding coach subscription is active. Onboarding and athlete seats follow shortly.",
   robots: { index: false },
 };
 
@@ -19,11 +24,12 @@ export default function CheckoutSuccessPage() {
           Confirmed
         </p>
         <h1 className="mt-3 text-4xl font-bold text-vanta-white">
-          You&rsquo;re in the founding cohort.
+          You&rsquo;re in — Coach OS is next.
         </h1>
         <p className="mt-4 text-base leading-relaxed text-vanta-ash">
-          Your {BRAND.name} Founding Coach Beta subscription is active. We&rsquo;ll reach out
-          within one business day to onboard your program and set up athlete seats.
+          Your {BRAND.name} founding coach subscription is active. We&rsquo;ll reach out within
+          one business day to onboard your program, configure roster seats, and get athletes
+          capturing reps.
         </p>
       </div>
 
@@ -31,10 +37,10 @@ export default function CheckoutSuccessPage() {
         <p className="label mb-4">What happens next</p>
         <ol className="flex flex-col gap-3">
           {[
-            "Check your inbox — a receipt and onboarding email are on their way.",
-            "We'll schedule a 20-minute setup call to configure your coach workspace.",
-            "You'll invite your first athletes directly from the coach dashboard.",
-            "Your 25 athlete seats are ready — add them at your own pace.",
+            "Check your inbox — receipt and onboarding details are on their way.",
+            "We'll schedule a short setup call to tune Coach OS for your staff.",
+            "Invite athletes from Roster so uploads flow into your review queue.",
+            "Your included athlete seats are ready — add them at your own pace.",
           ].map((step, i) => (
             <li key={step} className="flex gap-3 text-sm text-vanta-ash">
               <span className="font-mono text-xs text-vanta-smoke mt-0.5 w-4 shrink-0">
@@ -47,16 +53,10 @@ export default function CheckoutSuccessPage() {
       </div>
 
       <div className="flex flex-wrap justify-center gap-4">
-        <Link
-          href="/coach"
-          className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
-          Open Coach Dashboard
+        <Link href="/coach" className={marketingHeroPrimaryLinkClasses()}>
+          Open Coach OS
         </Link>
-        <Link
-          href="/"
-          className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        >
+        <Link href="/" className={marketingHeroSecondaryLinkClasses()}>
           Back to Home
         </Link>
       </div>

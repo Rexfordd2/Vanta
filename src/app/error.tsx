@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { primaryCtaButtonClasses, secondaryCtaButtonClasses } from "@/components/ui/button";
 
 /**
  * Global error boundary for Next.js App Router.
@@ -51,15 +52,13 @@ export default function GlobalError({
 
       <div className="flex flex-wrap gap-3 justify-center">
         <button
+          type="button"
           onClick={reset}
-          className="rounded-sm bg-signal-red px-6 py-3 font-mono text-xs font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85"
+          className={primaryCtaButtonClasses({ size: "compact" })}
         >
           Try again
         </button>
-        <Link
-          href="/"
-          className="rounded-sm border border-vanta-steel px-6 py-3 font-mono text-xs uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
-        >
+        <Link href="/" className={secondaryCtaButtonClasses({ size: "compact" })}>
           ← Home
         </Link>
       </div>

@@ -19,6 +19,8 @@ import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Skeleton, SkeletonText } from "@/components/ui/skeleton";
+import { FormField, formReadOnlyValueClasses } from "@/components/ui/form-field";
 import {
   getProfileAction,
   updateProfileAction,
@@ -27,6 +29,12 @@ import {
   type SettingsActionResult,
 } from "@/app/app/settings/actions";
 import { logoutAction } from "@/app/(auth)/actions";
+import { BRAND } from "@/config/brand";
+import { cn } from "@/lib/utils";
+import {
+  athleteMainComfortable,
+  athleteMainSpaced,
+} from "@/components/shell/athlete-main-classes";
 
 // ─── Inline feedback ──────────────────────────────────────────────────────────
 
@@ -49,47 +57,6 @@ function InlineFeedback({ result }: { result: SettingsActionResult | null }) {
   );
 }
 
-// ─── Input ────────────────────────────────────────────────────────────────────
-
-function Field({
-  id,
-  label,
-  name,
-  type = "text",
-  defaultValue,
-  autoComplete,
-  placeholder,
-  required,
-}: {
-  id: string;
-  label: string;
-  name: string;
-  type?: string;
-  defaultValue?: string;
-  autoComplete?: string;
-  placeholder?: string;
-  required?: boolean;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="label">
-        {label}
-        {required && <span className="text-signal-red ml-0.5">*</span>}
-      </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        defaultValue={defaultValue}
-        autoComplete={autoComplete}
-        placeholder={placeholder}
-        className="w-full px-4 py-3 bg-vanta-obsidian border border-vanta-steel rounded-sm text-vanta-white placeholder:text-vanta-smoke text-sm focus:border-vanta-ash focus:outline-none transition-colors"
-      />
-    </div>
-  );
-}
-
-// ─── Profile form ─────────────────────────────────────────────────────────────
 
 function ProfileForm({ profile }: { profile: ProfileData }) {
   const [result, setResult] = useState<SettingsActionResult | null>(null);
@@ -111,14 +78,14 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
     <Card flush>
       <div className="p-4 flex flex-col gap-4">
         <div>
-          <p className="label">Profile</p>
+          <h2 className="label">Profile</h2>
           <p className="text-vanta-smoke text-xs mt-0.5">
             Name shown in the app and to your coach.
           </p>
         </div>
 
         <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <Field
+          <FormField
             id="displayName"
             label="Display name"
             name="displayName"
@@ -126,9 +93,10 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
             placeholder="e.g. D. Williams"
             autoComplete="nickname"
             required
+            labelRequiredIndicator
           />
 
-          <Field
+          <FormField
             id="fullName"
             label="Full name"
             name="fullName"
@@ -136,10 +104,11 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
             placeholder="e.g. Derrick Williams"
             autoComplete="name"
             required
+            labelRequiredIndicator
           />
 
           <div className="grid grid-cols-2 gap-3">
-            <Field
+            <FormField
               id="firstName"
               label="First name"
               name="firstName"
@@ -147,7 +116,7 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
               placeholder="First"
               autoComplete="given-name"
             />
-            <Field
+            <FormField
               id="lastName"
               label="Last name"
               name="lastName"
@@ -161,7 +130,7 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
             <p id="settings-email-label" className="label">
               Email
             </p>
-            <p className="mt-1 px-4 py-3 bg-vanta-obsidian/50 border border-vanta-steel/40 rounded-sm text-vanta-smoke text-sm select-all">
+            <p className={formReadOnlyValueClasses()}>
               {profile.email}
             </p>
             <p className="text-vanta-smoke text-xs mt-1">
@@ -218,14 +187,14 @@ function PasswordForm() {
     <Card flush>
       <div className="p-4 flex flex-col gap-4">
         <div>
-          <p className="label">Change password</p>
+          <h2 className="label">Change password</h2>
           <p className="text-vanta-smoke text-xs mt-0.5">
             Minimum 8 characters. You must confirm your current password.
           </p>
         </div>
 
         <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <Field
+          <FormField
             id="currentPassword"
             label="Current password"
             name="currentPassword"
@@ -233,9 +202,10 @@ function PasswordForm() {
             autoComplete="current-password"
             placeholder="Your existing password"
             required
+            labelRequiredIndicator
           />
 
-          <Field
+          <FormField
             id="newPassword"
             label="New password"
             name="newPassword"
@@ -243,9 +213,10 @@ function PasswordForm() {
             autoComplete="new-password"
             placeholder="Min. 8 characters"
             required
+            labelRequiredIndicator
           />
 
-          <Field
+          <FormField
             id="confirmPassword"
             label="Confirm new password"
             name="confirmPassword"
@@ -253,6 +224,7 @@ function PasswordForm() {
             autoComplete="new-password"
             placeholder="Repeat new password"
             required
+            labelRequiredIndicator
           />
 
           <InlineFeedback result={result} />
@@ -296,18 +268,28 @@ export function RealSettingsScreen() {
   if (profile === "loading") {
     return (
       <>
-        <AthleteHeader title="Settings" back={{ href: "/app", label: "Home" }} />
+        <AthleteHeader title="Settings" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
         <main
-          className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4"
+          className={cn(athleteMainComfortable())}
           role="status"
           aria-live="polite"
           aria-busy="true"
+          aria-label="Loading settings"
         >
-          <div
-            className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse"
-            aria-hidden="true"
-          />
-          <p className="text-vanta-smoke text-sm">Loading settings…</p>
+          <Card flush className="border-edge bg-depth">
+            <div className="flex flex-col gap-4 p-5">
+              <Skeleton className="h-4 w-28" aria-hidden />
+              <SkeletonText lines={3} />
+              <Skeleton className="h-10 w-full rounded-sm" aria-hidden />
+            </div>
+          </Card>
+          <Card flush className="border-edge bg-depth">
+            <div className="flex flex-col gap-4 p-5">
+              <Skeleton className="h-4 w-36" aria-hidden />
+              <SkeletonText lines={2} />
+              <Skeleton className="h-10 w-full rounded-sm" aria-hidden />
+            </div>
+          </Card>
         </main>
       </>
     );
@@ -316,8 +298,8 @@ export function RealSettingsScreen() {
   if (!profile) {
     return (
       <>
-        <AthleteHeader title="Settings" back={{ href: "/app", label: "Home" }} />
-        <main className="flex-1 px-4 py-8">
+        <AthleteHeader title="Settings" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+        <main className={athleteMainSpaced()}>
           <EmptyState
             title="Profile not found."
             description="Your account data couldn't be loaded. Sign out and back in, or contact support."
@@ -330,8 +312,8 @@ export function RealSettingsScreen() {
 
   return (
     <>
-      <AthleteHeader title="Settings" back={{ href: "/app", label: "Home" }} />
-      <main className="flex-1 px-4 py-6 flex flex-col gap-5">
+      <AthleteHeader title="Settings" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+      <main className={athleteMainComfortable()}>
         <ProfileForm profile={profile} />
         <PasswordForm />
 

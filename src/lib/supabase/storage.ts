@@ -1,5 +1,5 @@
 import type { SupabaseTypedClient } from "./types";
-import { getRepThumbnailsBucket, getRepVideosBucket } from "./env";
+import { getMusicTracksBucket, getRepThumbnailsBucket, getRepVideosBucket } from "./env";
 
 export interface RepMediaPathInput {
   athleteId: string;
@@ -105,6 +105,61 @@ export async function createRepThumbnailSignedUrl(
   const { data, error } = await client.storage
     .from(getRepThumbnailsBucket())
     .createSignedUrl(path, expiresInSeconds);
+
+  if (error) {
+    throw error;
+  }
+
+  return data.signedUrl;
+}
+
+export function buildMusicTrackMp3Path(params: {
+  athleteId: string;
+  trackId: string;
+  filename: string;
+}): string {
+  const stem = params.filename.replace(/\.[^.]+$/, "") || "track";
+  const safeStem = sanitizeFilename(stem);
+  const name = `${safeStem}.mp3`;
+  return [params.athleteId, params.trackId, name].join("/");
+}
+
+export async function uploadMusicTrackMp3Object(
+  client: SupabaseTypedClient,
+  storagePath: string,
+  body: File | Blob | ArrayBuffer | ArrayBufferView,
+  contentType: string
+) {
+  const bucket = getMusicTracksBucket();
+  const { data, error } = await client.storage.from(bucket).upload(storagePath, body, {
+    contentType,
+    upsert: false,
+  });
+  if (error) {
+    throw error;
+  }
+  return { bucket, path: storagePath, object: data };
+}
+
+export async function removeMusicTrackMp3Object(
+  client: SupabaseTypedClient,
+  storagePath: string
+): Promise<void> {
+  const bucket = getMusicTracksBucket();
+  const { error } = await client.storage.from(bucket).remove([storagePath]);
+  if (error) {
+    throw error;
+  }
+}
+
+export async function createMusicTrackMp3SignedUrl(
+  client: SupabaseTypedClient,
+  storagePath: string,
+  expiresInSeconds = 60
+) {
+  const { data, error } = await client.storage
+    .from(getMusicTracksBucket())
+    .createSignedUrl(storagePath, expiresInSeconds);
 
   if (error) {
     throw error;

@@ -11,15 +11,14 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // Vanta brand palette — source of truth in src/config/brand.ts
-        // These mirror BRAND_COLORS for Tailwind usage
+        // Literal Vanta ramps — parity with BRAND_COLORS / design-tokens literals
         vanta: {
           black: "#0A0A0A",
           obsidian: "#111111",
           charcoal: "#1C1C1C",
           steel: "#2A2A2A",
           iron: "#3D3D3D",
-          smoke: "#6B6B6B",
+          smoke: "#8A8A8A",
           ash: "#A3A3A3",
           ghost: "#E5E5E5",
           white: "#F5F5F5",
@@ -30,15 +29,71 @@ const config: Config = {
           green: "#2A9D8F",
           blue: "#457B9D",
         },
+        // Semantic facade — aligns with CSS variables in design-tokens.css
+        fg: {
+          DEFAULT: "var(--vanta-fg)",
+          muted: "var(--vanta-fg-muted)",
+          subtle: "var(--vanta-fg-subtle)",
+        },
+        canvas: "var(--vanta-canvas)",
+        raised: "var(--vanta-raised)",
+        depth: "var(--vanta-depth)",
+        edge: {
+          DEFAULT: "var(--vanta-edge)",
+          strong: "var(--vanta-edge-strong)",
+        },
       },
       fontFamily: {
         sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        /** Condensed display — page titles, marketing headlines */
+        display: [
+          "var(--font-display)",
+          "var(--font-sans)",
+          "system-ui",
+          "sans-serif",
+        ],
         mono: ["var(--font-mono)", "monospace"],
       },
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        xs: "var(--radius-xs)",
+        sm: "var(--radius-sm)",
+        DEFAULT: "var(--radius-sm)",
+        md: "var(--radius-md)",
+        lg: "var(--radius-lg)",
+      },
+      boxShadow: {
+        "vanta-sm": "var(--shadow-depth-sm)",
+        "vanta-md": "var(--shadow-depth-md)",
+        "vanta-inset": "var(--shadow-inset-subtle)",
+      },
+      spacing: {
+        section: "var(--space-section)",
+        "section-sm": "var(--space-section-sm)",
+        "section-lg": "var(--space-section-lg)",
+      },
+      maxWidth: {
+        content: "var(--content-max)",
+      },
+      transitionDuration: {
+        vanta: "220ms",
+        "vanta-fast": "150ms",
+      },
+      transitionTimingFunction: {
+        vanta: "cubic-bezier(0.25, 0.46, 0.45, 0.94)",
+      },
+      keyframes: {
+        "vanta-reveal": {
+          "0%": { opacity: "0", transform: "translateY(4px)" },
+          "100%": { opacity: "1", transform: "translateY(0)" },
+        },
+        "vanta-progress": {
+          "0%": { transform: "translateX(-100%)" },
+          "100%": { transform: "translateX(0)" },
+        },
+      },
+      animation: {
+        "vanta-reveal": "vanta-reveal 320ms cubic-bezier(0.25, 0.46, 0.45, 1) forwards",
+        "vanta-progress": "vanta-progress 720ms cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite",
       },
     },
   },

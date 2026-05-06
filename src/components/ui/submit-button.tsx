@@ -5,7 +5,7 @@ import { Button } from "./button";
 import type { ButtonHTMLAttributes } from "react";
 import { cn } from "@/lib/utils";
 
-type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "coach";
+type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "destructive" | "coach";
 type ButtonSize = "sm" | "md" | "lg";
 
 interface SubmitButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

@@ -2,19 +2,21 @@ import type { User } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 
 /**
- * Vanta role from the Supabase session JWT (`user_metadata.role`).
+ * Vanta role from the Supabase session JWT.
  *
- * Single source of truth for route middleware and internal server actions:
- * we intentionally do **not** read `profiles.role` here — no DB round-trip,
- * and the same claim the edge sees is what server actions enforce.
+ * Prefer **`app_metadata.role`** (service-role–managed, not user-editable) when
+ * present, then fall back to **`user_metadata.role`** so route guards, login
+ * redirects, and `/api/invite` stay aligned after sign-up.
  *
- * Operational note: grant admin by setting `user_metadata.role` to `"admin"`
+ * Operational note: grant admin by setting either metadata's `role` to `"admin"`
  * (Supabase Dashboard → Authentication → Users, or Admin API). Keeping
  * `profiles.role` in sync is optional for UX/queries but does **not** gate `/internal/*`.
  */
 export function getSessionRole(user: User | null): UserRole | null {
-  const r = user?.user_metadata?.role;
-  if (r === "athlete" || r === "coach" || r === "admin") return r;
+  const app = user?.app_metadata?.role;
+  if (app === "athlete" || app === "coach" || app === "admin") return app;
+  const um = user?.user_metadata?.role;
+  if (um === "athlete" || um === "coach" || um === "admin") return um;
   return null;
 }
 

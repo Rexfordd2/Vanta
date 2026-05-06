@@ -3,10 +3,23 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { track } from "@/lib/analytics";
+import { SkipToContent } from "@/components/shell/skip-to-content";
+import { cn } from "@/lib/utils";
+import {
+  focusRingClass,
+  marketingHeroPrimaryLinkClasses,
+  marketingHeroSecondaryLinkClasses,
+} from "@/components/ui/button";
+
+/** Keyboard focus ring aligned with marketing/auth on `vanta-black` backgrounds. */
+const demoFocusRing = cn(
+  focusRingClass,
+  "rounded-sm focus-visible:ring-offset-vanta-black"
+);
 
 // ─── Seeded Demo Narrative ────────────────────────────────────────────────────
 // All data below is intentionally hardcoded and clearly marked.
-// Do not replace with live data — this page must work without auth or real CV.
+// Do not replace with live data — this page must work without auth or a live analysis pipeline.
 
 const DEMO_ATHLETE = {
   name: "Elijah Carter",
@@ -125,15 +138,18 @@ function DemoBanner() {
       <div className="flex items-center gap-3">
         <span className="h-2 w-2 rounded-full bg-signal-amber animate-pulse" />
         <p className="font-mono text-xs uppercase tracking-widest text-signal-amber">
-          Investor Demo · Seeded Data · Not Live CV
+          Product demo · Seeded data · Not live analysis
         </p>
       </div>
       <div className="flex items-center gap-4">
         <Link
           href="/beta"
-          className="font-mono text-xs uppercase tracking-widest text-vanta-ash hover:text-vanta-white transition-colors"
+          className={cn(
+            demoFocusRing,
+            "font-mono text-xs uppercase tracking-widest text-vanta-ash transition-colors hover:text-vanta-white"
+          )}
         >
-          Request Coach Beta →
+          Join the Beta →
         </Link>
       </div>
     </div>
@@ -344,7 +360,7 @@ function AthleteSessions() {
 function CoachReviewSection() {
   return (
     <section className="border-b border-vanta-steel pb-16">
-      <SectionLabel label="Coach View — Coach Rivera" />
+      <SectionLabel label="Coach OS — Coach Rivera" />
       <h2 className="text-2xl font-semibold text-vanta-white mb-2">
         {DEMO_COACH.name} · {DEMO_COACH.team}
       </h2>
@@ -442,7 +458,7 @@ function LoopClosedSection() {
         Every session closes the same loop.
       </h2>
 
-      <div className="grid gap-3 sm:grid-cols-5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {[
           {
             step: "1",
@@ -570,32 +586,23 @@ function CtaSection() {
         Ready to see it live?
       </h2>
       <p className="text-sm text-vanta-ash mb-8 max-w-xl">
-        Request a founding coach beta or explore the app directly. Demo data
-        is pre-loaded — no account required.
+        Join the Vanta beta or open the seeded athlete or Coach OS demo — no
+        account required.
       </p>
       <div className="flex flex-wrap gap-4">
-        <Link
-          href="/beta"
-          className="rounded-sm bg-signal-red px-8 py-4 font-mono text-sm font-bold uppercase tracking-widest text-vanta-white transition-colors hover:bg-signal-red/85"
-        >
-          Request Coach Beta
+        <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
+          Join the Beta
         </Link>
-        <Link
-          href="/coach"
-          className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
-        >
-          Open Coach View →
+        <Link href="/coach" className={marketingHeroSecondaryLinkClasses()}>
+          View Coach OS →
         </Link>
-        <Link
-          href="/app"
-          className="rounded-sm border border-vanta-steel px-8 py-4 font-mono text-sm uppercase tracking-widest text-vanta-ash transition-colors hover:border-vanta-ash hover:text-vanta-white"
-        >
-          Open Athlete View →
+        <Link href="/app" className={marketingHeroSecondaryLinkClasses()}>
+          Open Athlete App →
         </Link>
       </div>
       <p className="mt-6 font-mono text-xs text-vanta-smoke">
         Demo data is pre-seeded in localStorage. Use the reset button in the
-        app or coach view to start fresh.
+        app or Coach OS to start fresh.
       </p>
     </section>
   );
@@ -610,33 +617,51 @@ export function DemoShowcase() {
 
   return (
     <div className="min-h-screen bg-vanta-black">
+      <SkipToContent
+        targetId="demo-main"
+        ringOffset="canvas"
+        className="focus:bg-vanta-charcoal focus:text-vanta-white focus:ring-offset-vanta-black"
+      />
       <DemoBanner />
 
       {/* Header */}
       <div className="border-b border-vanta-steel bg-vanta-black/95 px-6 py-4 flex items-center justify-between">
         <Link
           href="/"
-          className="font-mono font-bold text-sm uppercase tracking-widest text-vanta-white"
+          className={cn(
+            demoFocusRing,
+            "font-mono font-bold text-sm uppercase tracking-widest text-vanta-white"
+          )}
         >
           Vanta
         </Link>
         <div className="flex items-center gap-4">
           <Link
             href="/coach"
-            className="font-mono text-xs uppercase tracking-widest text-vanta-smoke hover:text-vanta-white transition-colors"
+            className={cn(
+              demoFocusRing,
+              "font-mono text-xs uppercase tracking-widest text-vanta-smoke transition-colors hover:text-vanta-white"
+            )}
           >
-            Coach View
+            Coach OS
           </Link>
           <Link
             href="/app"
-            className="font-mono text-xs uppercase tracking-widest text-vanta-smoke hover:text-vanta-white transition-colors"
+            className={cn(
+              demoFocusRing,
+              "font-mono text-xs uppercase tracking-widest text-vanta-smoke transition-colors hover:text-vanta-white"
+            )}
           >
-            Athlete View
+            Athlete app
           </Link>
         </div>
       </div>
 
-      <main className="mx-auto max-w-6xl px-6 py-16 flex flex-col gap-16">
+      <main
+        id="demo-main"
+        tabIndex={-1}
+        className="mx-auto max-w-6xl px-6 py-16 flex flex-col gap-16 outline-none focus-visible:outline-none"
+      >
         <HeroSection />
         <AthleteSessions />
         <CoachReviewSection />
@@ -646,8 +671,8 @@ export function DemoShowcase() {
       </main>
 
       <footer className="border-t border-vanta-steel px-6 py-6 text-center">
-        <p className="font-mono text-xs uppercase tracking-widest text-vanta-iron">
-          Vanta · Investor Demo · All data seeded · Not live CV
+        <p className="font-mono text-xs uppercase tracking-widest text-vanta-smoke">
+          Vanta · Product demo · All data seeded · Not live analysis
         </p>
       </footer>
     </div>

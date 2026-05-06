@@ -33,8 +33,11 @@
 | `SUPABASE_SERVICE_ROLE_KEY` | **REQUIRED-PROD · REQUIRED-CB** | Server-only | `src/lib/supabase/env.ts` · `src/app/api/events/route.ts` · `src/app/api/webhooks/stripe/route.ts` · `src/app/api/invite/route.ts` · `scripts/verify-storage.mjs` | `POST /api/events` → 503; webhook Supabase writes fail; invite admin calls fail; `verify-storage.mjs` skipped → preflight FAIL at "HTTP probes ran but storage not verified" |
 | `SUPABASE_REP_VIDEOS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"rep-videos"` — override only if migration used a different bucket name |
 | `SUPABASE_REP_THUMBNAILS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"rep-thumbnails"` |
+| `SUPABASE_MUSIC_TRACKS_BUCKET` | DEFAULT | Server-only | `src/lib/supabase/env.ts` | Falls back to `"music-tracks"` — private athlete MP3 uploads (Phase 6D) |
 
-**Safe defaults for bucket vars:** `"rep-videos"` and `"rep-thumbnails"` — these match the names created by `supabase/migrations/20260406120000_vanta_initial_schema.sql`.
+**Safe defaults for bucket vars:** `"rep-videos"`, `"rep-thumbnails"`, and `"music-tracks"` — `rep-*` names match `supabase/migrations/20260406120000_vanta_initial_schema.sql`; `music-tracks` is created by `supabase/migrations/20260504000000_music_tracks_storage_bucket.sql`.
+
+**Ops note:** The `music-tracks` bucket appears in Supabase only **after** `20260504000000_music_tracks_storage_bucket.sql` is applied (`supabase db push` or CI). Until then, uploads fail with bucket-not-found-style errors (`npm run music-upload:smoke` catches this). **Phase 6D.3:** migration applied on the linked **Vanta** staging project; automated upload smoke **PASS** — see `docs/STAGING_SMOKE_RESULTS.md`.
 
 ---
 
@@ -117,6 +120,45 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 **Readiness check ID:** `analytics_endpoint` — WARN level in preflight (not FAIL).  
 **Critical check ID:** `analytics_table` — **FAIL** level. Presence of the table (from migration `20260407130000_analytics_events.sql`) is required for the automated closed-beta gate.
+
+---
+
+### 1.5b SoundCloud (Music Bank — Phase 6F)
+
+| Variable | Tier | Runtime | Code locations | Missing impact |
+|----------|------|---------|---------------|----------------|
+| `SOUNDCLOUD_CLIENT_ID` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` · `src/lib/soundcloud/soundcloud-client.ts` | Music Bank shows **“SoundCloud import is not connected yet.”**; search/URL import actions return not-configured; **build is not blocked** |
+| `SOUNDCLOUD_CLIENT_SECRET` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` · `src/lib/soundcloud/soundcloud-client.ts` | Same as above — **never** use `NEXT_PUBLIC_*`; never log |
+| `SOUNDCLOUD_REDIRECT_URI` | OPTIONAL-CB | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Optional for MVP **client credentials** search/import; required when implementing SoundCloud **authorization code** OAuth (e.g. `https://vanta-beta.vercel.app/api/soundcloud/callback`) |
+| `SOUNDCLOUD_API_BASE_URL` | DEFAULT | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://api.soundcloud.com` |
+| `SOUNDCLOUD_AUTH_BASE_URL` | DEFAULT | Server-only | `src/lib/soundcloud/soundcloud-config.ts` | Defaults to `https://secure.soundcloud.com` (OAuth token) |
+
+**Product note:** Imports store **metadata + permalink + optional official embed URL** only; **`preview_url` / stream URLs are not persisted** for SoundCloud. Manual BPM drives Metronome / Just Lift. **Do not** label SoundCloud catalog as copyright-free. **Stripe** remains unrelated.
+
+**Smoke helper:** `npm run soundcloud:smoke` (`scripts/soundcloud-smoke.mjs`) — optional token + search check against merged `.env*` / process env; **never prints secrets or tokens**; exits **0** with **SKIP** when **`SOUNDCLOUD_*`** absent (**safe default**); use **`--require`** when CI expects secrets present.
+
+---
+
+### 1.5c Spotify (Music Bank — Phase 6F.3, active priority)
+
+| Variable | Tier | Runtime | Code locations | Missing impact |
+|----------|------|---------|---------------|----------------|
+| `SPOTIFY_CLIENT_ID` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` · `src/lib/spotify/spotify-client.ts` | Music Bank shows **“Spotify import is not connected yet.”**; search/import return not-configured; **build is not blocked** |
+| `SPOTIFY_CLIENT_SECRET` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` · `src/lib/spotify/spotify-client.ts` | Same as above — **never** use `NEXT_PUBLIC_*`; never log |
+| `SPOTIFY_REDIRECT_URI` | OPTIONAL-CB | Server-only | `src/lib/spotify/spotify-config.ts` | Reserved for future **authorization code** OAuth (e.g. `https://vanta-beta.vercel.app/api/spotify/callback` — route not implemented in Client Credentials MVP) |
+| `SPOTIFY_API_BASE_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://api.spotify.com` |
+| `SPOTIFY_TOKEN_URL` | DEFAULT | Server-only | `src/lib/spotify/spotify-config.ts` | Defaults to `https://accounts.spotify.com/api/token` |
+| `SPOTIFY_MARKET` | OPTIONAL | Server-only | `src/lib/spotify/spotify-config.ts` | When set, must be a **valid ISO 3166-1 alpha-2** territory code (e.g. `US`, `GB`). Invalid values (including **`UK`** — use **`GB`**) or **`from_token`** (requires a **user** access token for market inference; **not** valid with **client-credentials** alone) are **ignored** so search omits `market` instead of sending a parameter that yields **HTTP 400**. |
+
+**Search request shape:** Spotify **`GET /v1/search`** documents **`limit`** in range **`0`–`10`** per returned item type. The server caps catalog search at **`10`** in **`src/lib/spotify/spotify-client.ts`** (`SPOTIFY_SEARCH_LIMIT`). Sending a higher limit yields **HTTP 400** with **`Invalid limit`** (independent of **`SPOTIFY_MARKET`** normalization).
+
+**Product note:** Imports store **metadata + open.spotify.com external URL + optional official embed URL** only; **`preview_url` / Spotify streaming URLs are not persisted**. Manual BPM drives Metronome / Just Lift. **Do not** claim Spotify catalog as copyright-free. **Do not** stream Spotify inside Vanta or sync rep timing to Spotify audio in MVP. **Stripe** remains unrelated.
+
+**Smoke helper:** `npm run spotify:smoke` (`scripts/spotify-smoke.mjs`) — same safety rules as SoundCloud smoke; for CI gates use **`npm run spotify:smoke:ci`** (runs with `--require`). If `npm run spotify:smoke -- --require` does not seem to apply `--require` (observed on some Windows/npm setups), use **`spotify:smoke:ci`** or run **`node scripts/spotify-smoke.mjs --require`** directly.
+
+**Ops probe (staging):** **`GET /api/internal/spotify-probe`** — same **`INTERNAL_READINESS_SECRET`** Bearer gate as **`GET /api/internal/readiness`**; returns **configured** / **tokenStatus** / **searchStatus** / HTTP status fields / **normalizedResultCount** only (**no** tokens, secrets, or raw Spotify payloads). **Triage:** when Music Bank shows Spotify **connected** but UI search returns **temporarily unavailable**, use this probe (or **`vanta.spotify`** function logs) to see whether **client-credentials token** or **`/v1/search`** failed — before rotating **`SPOTIFY_*`** on a guess.
+
+**Local secrets note:** `vercel env pull` can materialize **encrypted** project variables as empty quoted strings (`KEY=""`) for Spotify credentials; **`spotify-smoke` then behaves as “env missing.”** Use a secure local `.env.local` / CI secret store with real values when exercising the smoke, without printing them.
 
 ---
 
@@ -321,6 +363,7 @@ NEXT_PUBLIC_DEMO_MODE=true
 | `SUPABASE_SERVICE_ROLE_KEY` | `src/lib/supabase/env.ts` |
 | `SUPABASE_REP_VIDEOS_BUCKET` | `src/lib/supabase/env.ts` |
 | `SUPABASE_REP_THUMBNAILS_BUCKET` | `src/lib/supabase/env.ts` |
+| `SUPABASE_MUSIC_TRACKS_BUCKET` | `src/lib/supabase/env.ts` |
 | `NEXT_PUBLIC_APP_URL` | `src/lib/server/launch-status.ts` |
 | `NEXT_PUBLIC_DEMO_MODE` | `src/config/feature-flags.ts` |
 | `NEXT_PUBLIC_BILLING_ENABLED` | `src/config/feature-flags.ts` |

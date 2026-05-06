@@ -6,9 +6,9 @@ import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Founding Coach Beta — Vanta",
+  title: "Join the Vanta Beta — Vanta",
   description:
-    "Join the Founding Coach Beta. $149/mo, 25 athlete seats, priority onboarding.",
+    "Request early access for your team. Founding coach offer: $149/mo, 25 athlete seats, priority onboarding.",
 };
 
 export default function BetaPage() {
@@ -21,12 +21,12 @@ export default function BetaPage() {
           {MARKETING_COPY.betaOffer.name}
         </Badge>
         <h1 className="text-4xl font-bold text-vanta-white sm:text-5xl">
-          Coach-first onboarding for programs that want correction clarity at scale.
+          Join the Vanta beta — coaching intelligence for your whole roster.
         </h1>
         <p className="mt-5 text-base leading-relaxed text-vanta-ash">
-          Monthly coach subscription. 25 athlete seats included. Built for the
-          coach buyer who wants faster feedback loops without slowing training
-          down.
+          Monthly coach subscription. 25 athlete seats included. Request early
+          access for your team: faster feedback, clearer readiness signals, and
+          a shared view of training quality.
         </p>
 
         <div className="mt-8 grid gap-4">
@@ -73,11 +73,11 @@ export default function BetaPage() {
       </div>
 
       <div className="surface p-6 sm:p-8">
-        <p className="label mb-4">Request coach beta</p>
+        <p className="label mb-4">Request Coach Access</p>
         <h2 className="text-3xl text-vanta-white">Tell us about your program.</h2>
         <p className="mt-4 text-sm leading-relaxed text-vanta-ash">
-          Requests are stored so we can triage by sport, athlete volume, and
-          coaching need. No spam. No generic waitlist blast.
+          Start with the athlete app or request Coach OS access for your staff. We
+          triage by sport, roster size, and coaching need — no generic blast.
         </p>
 
         <div className="mt-8">

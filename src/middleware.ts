@@ -10,19 +10,19 @@ import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
  * Two mutually exclusive paths:
  *
  * DEMO MODE  (NEXT_PUBLIC_DEMO_MODE=true)
- *   All routes pass through without any auth check. Used for investor demos
+ *   All routes pass through without any auth check. Used for product demos
  *   and sales calls. The /demo showcase is also only reachable in this mode.
  *   This path must never call Supabase to avoid leaking empty-key errors.
  *
  * PRODUCTION MODE  (NEXT_PUBLIC_DEMO_MODE=false, the default)
  *   Every protected route is validated against a real Supabase session.
- *   Role is read from user_metadata.role (written at sign-up / invite accept)
+ *   Role is read via getSessionRole (`app_metadata.role` then `user_metadata.role`),
  *   so no extra DB round-trip is needed inside the middleware hot path.
  *
  * Protected route rules:
  *   /app/*       → authenticated + role === "athlete"
  *   /coach/*     → authenticated + role === "coach"
- *   /internal/*  → authenticated + sessionHasAdminRole (JWT user_metadata.role === "admin" only)
+ *   /internal/*  → authenticated + sessionHasAdminRole (JWT metadata `role === "admin"`)
  *   /demo        → demo mode only; redirects to / in production
  *
  * Unauthenticated users are redirected to /login?next=<intended-path> so the
@@ -33,6 +33,13 @@ import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
  */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (pathname.startsWith("/supabase-todos")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
 
   // ─── Demo mode: fully isolated bypass ───────────────────────────────────
   const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
@@ -49,7 +56,6 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  // ─── Create a mutable response so session cookies can be refreshed ───────
   const response = NextResponse.next({
     request: { headers: request.headers },
   });

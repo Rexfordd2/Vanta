@@ -90,6 +90,21 @@ export const CHALLENGE_TEMPLATES: ChallengeTemplate[] = [
     scoringMode: "rhythm",
     isActive: true,
   },
+  {
+    id: "metronome-free",
+    slug: "metronome-free",
+    name: "Metronome Free Lift",
+    exerciseType: "custom_other",
+    targetBpm: 60,
+    movementPattern: "custom",
+    description: "Set your own BPM and match clean reps to the beat.",
+    difficulty: "beginner",
+    goal: "Build timing control across any movement.",
+    primaryCue: "Stay clean before chasing speed.",
+    durationHint: "30-60 seconds",
+    scoringMode: "rhythm",
+    isActive: true,
+  },
 ];
 
 export function listChallengeTemplates(includeInactive = false): ChallengeTemplate[] {

@@ -22,11 +22,11 @@ function getScoreColor(score: number): string {
 }
 
 function getScoreBgColor(score: number): string {
-  if (score >= 90) return "bg-signal-green/10 border-signal-green/30";
-  if (score >= 75) return "bg-signal-blue/10 border-signal-blue/30";
-  if (score >= 55) return "bg-signal-amber/10 border-signal-amber/30";
-  if (score >= 35) return "bg-signal-amber/10 border-signal-amber/30";
-  return "bg-signal-red/10 border-signal-red/30";
+  if (score >= 90) return "bg-signal-green/10 border-signal-green/32";
+  if (score >= 75) return "bg-signal-blue/10 border-signal-blue/32";
+  if (score >= 55) return "bg-signal-amber/10 border-signal-amber/32";
+  if (score >= 35) return "bg-signal-amber/10 border-signal-amber/32";
+  return "bg-signal-red/10 border-signal-red/32";
 }
 
 const sizeStyles: Record<ScoreChipSize, { number: string; container: string; band: string }> = {
@@ -75,7 +75,7 @@ export function ScoreChip({
   return (
     <div
       className={cn(
-        "inline-flex flex-col items-center justify-center rounded-sm",
+        "inline-flex flex-col items-center justify-center rounded-sm shadow-vanta-inset ring-1 ring-inset ring-white/[0.035]",
         "font-mono tabular-nums",
         getScoreBgColor(clamped),
         styles.container,
@@ -86,7 +86,7 @@ export function ScoreChip({
         {clamped}
       </span>
       {showBand && (
-        <span className={cn("text-vanta-smoke uppercase tracking-widest mt-0.5", styles.band)}>
+        <span className={cn("mt-0.5 uppercase tracking-[0.12em] text-vanta-smoke", styles.band)}>
           {SCORE_BAND_LABELS[band]}
         </span>
       )}

@@ -20,7 +20,7 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricCell, MetricGrid, MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
-import { COPY } from "@/config/brand";
+import { BRAND, COPY } from "@/config/brand";
 import {
   getEffectiveRepView,
   getFaultOptions,
@@ -43,10 +43,14 @@ import {
   getVelocitySourceLabel,
   getVelocityUnavailableReason,
 } from "@/lib/analysis/velocity-copy";
+import { validateInviteEmail, type InviteApiResponse } from "@/lib/coach/invite-validation";
+import { cn } from "@/lib/utils";
 import {
-  validateInviteEmail,
-  type InviteApiResponse,
-} from "@/lib/coach/invite-validation";
+  formControlInputCompactClasses,
+  formControlNativeSelectClasses,
+  formControlTextareaClasses,
+  formControlTextareaCompactClasses,
+} from "@/components/ui/form-field";
 import {
   deriveCoachRosterRow,
   type CoachRosterStatus,
@@ -175,7 +179,7 @@ function getReviewBadgeLabel(status: CoachReviewState) {
 
 function getScoreTone(score: number | null) {
   if (score === null) {
-    return "bg-vanta-charcoal text-vanta-smoke border-vanta-steel";
+    return "bg-depth text-fg-muted border-edge";
   }
   if (score >= 75) {
     return "bg-signal-blue/10 text-signal-blue border-signal-blue/30";
@@ -197,19 +201,19 @@ function formatLoadLabel(
 
 function LoadingScreen({ title }: { title: string }) {
   return (
-    <div className="p-6 lg:p-10">
-      <CoachTopBar title={title} subtitle="Loading coach workspace" />
-      <Card flush>
+    <div className="coach-page-shell">
+      <CoachTopBar title={title} subtitle="Loading Coach OS…" />
+      <Card flush className="overflow-hidden">
         <div
-          className="p-5 flex flex-col gap-3"
+          className="flex flex-col gap-4 p-5 sm:p-6"
           role="status"
           aria-live="polite"
           aria-busy="true"
         >
           <Badge variant="coach">Coach view</Badge>
-          <p className="text-vanta-white text-lg font-medium">Pulling the latest rep context.</p>
-          <div className="h-2 rounded-sm bg-vanta-steel overflow-hidden" aria-hidden="true">
-            <div className="h-full w-1/2 bg-signal-blue animate-pulse" />
+          <p className="text-lg font-medium text-fg">Pulling the latest rep context.</p>
+          <div className="h-2 overflow-hidden rounded-sm bg-edge/55" aria-hidden="true">
+            <div className="h-full w-1/2 animate-pulse bg-signal-blue" />
           </div>
         </div>
       </Card>
@@ -233,10 +237,10 @@ function ScoreTrend({ data }: { data: Array<{ label: string; score: number }> })
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data}>
           <CartesianGrid stroke="#1C1C1C" vertical={false} />
-          <XAxis dataKey="label" tick={{ fill: "#6B6B6B", fontSize: 12 }} axisLine={false} tickLine={false} />
+          <XAxis dataKey="label" tick={{ fill: "#8A8A8A", fontSize: 12 }} axisLine={false} tickLine={false} />
           <YAxis
             domain={[0, 100]}
-            tick={{ fill: "#6B6B6B", fontSize: 12 }}
+            tick={{ fill: "#8A8A8A", fontSize: 12 }}
             axisLine={false}
             tickLine={false}
           />
@@ -285,23 +289,23 @@ function ReviewList() {
             aria-label={`Review ${athleteName} — ${getMovementLabel(item.rep.movementId)}, score ${item.score ?? "pending"}`}
           >
             <Card flush interactive accent="amber">
-              <div className="p-4 flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <p className="text-vanta-white text-sm font-medium">
+                <div className="p-4 flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="mb-1 flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-fg">
                       {athleteName}
                     </p>
                     <Badge variant="low-confidence">
                       {item.rep.result.confidenceScore} confidence
                     </Badge>
                   </div>
-                  <p className="text-vanta-smoke text-xs">
+                  <p className="text-xs text-fg-muted">
                     {getMovementLabel(item.rep.movementId)} · {item.fault?.name ?? "No fault tagged"} · {formatDateTime(item.rep.createdAt)}
                   </p>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex shrink-0 items-center gap-3">
                   <ScoreChip score={item.score} size="sm" />
-                  <span className="text-signal-blue text-xs font-mono uppercase tracking-widest" aria-hidden="true">
+                  <span className="font-mono text-xs uppercase tracking-[0.12em] text-signal-blue" aria-hidden="true">
                     Review →
                   </span>
                 </div>
@@ -314,189 +318,18 @@ function ReviewList() {
   );
 }
 
-export function CoachDashboardScreen() {
-  const { state, ready, dashboard } = useCoachWorkspace();
-
-  if (!ready || !state || !dashboard) {
-    return <LoadingScreen title="Dashboard" />;
-  }
-
-  const teamProgress = getTeamProgressSnapshot(state);
-  const teamAverageLabel =
-    teamProgress.averageMovementScore.value ?? teamProgress.averageMovementScore.fallbackLabel ?? "—";
-  const topIssueLabel =
-    teamProgress.mostCommonTopIssue.value ?? teamProgress.mostCommonTopIssue.fallbackLabel ?? "Not enough data yet";
-
-  return (
-    <div className="p-6 lg:p-10 md:pl-6">
-      <CoachTopBar
-        title="Coach Dashboard"
-        subtitle={`${state.teamName} · review queue, fastest improvers, and team fault patterns`}
-        actions={
-          <Link
-            href="/coach/review"
-            className={linkButtonClasses({ variant: "coach", size: "sm" })}
-          >
-            Open Review Queue
-          </Link>
-        }
-      />
-
-      <MetricGrid className="mb-8 lg:grid-cols-5">
-        <MetricCell label="Total athletes" value={teamProgress.totalAthletes.value ?? 0} />
-        <MetricCell label="Active athletes" value={teamProgress.activeAthletes.value ?? 0} />
-        <MetricCell label="Invited athletes" value={teamProgress.invitedAthletes.value ?? 0} />
-        <MetricCell label="Athletes pending review" value={teamProgress.athletesPendingReview.value ?? 0} />
-        <MetricCell label="Total submitted analyses" value={teamProgress.totalSubmittedAnalyses.value ?? 0} />
-      </MetricGrid>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 flex flex-col gap-6">
-          <Card flush accent="blue">
-            <div className="p-4 flex items-start justify-between gap-4">
-              <div>
-                <Badge variant="coach" className="mb-2">
-                  Coach leverage
-                </Badge>
-                <p className="text-vanta-white text-xl font-semibold">
-                  {dashboard.pendingReviewCount} uploads need a coach decision, while{" "}
-                  {teamProgress.topImprovingAthlete.value?.athleteName ?? "the roster"} is already trending up.
-                </p>
-                <p className="text-vanta-smoke text-sm mt-2">
-                  The product surfaces who needs eyes now, who is improving fastest, and where the team keeps leaking reps.
-                </p>
-              </div>
-              <TrendingUp className="w-6 h-6 text-signal-blue shrink-0" />
-            </div>
-          </Card>
-
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <p className="label">Recent uploads awaiting review</p>
-              <Link href="/coach/review" className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
-                All →
-              </Link>
-            </div>
-            <ReviewList />
-          </div>
-
-          <Card flush>
-            <div className="p-4">
-              <p className="label mb-3">Team progress snapshot</p>
-              <MetricRow label="Average movement score" value={teamAverageLabel} />
-              <MetricRow label="Most common top issue" value={topIssueLabel} />
-              <MetricRow
-                label="Top improving athlete"
-                value={
-                  teamProgress.topImprovingAthlete.value
-                    ? `${teamProgress.topImprovingAthlete.value.athleteName} (+${teamProgress.topImprovingAthlete.value.delta})`
-                    : "Not enough data yet"
-                }
-              />
-            </div>
-          </Card>
-
-          <Card flush>
-            <div className="p-4">
-              <p className="label mb-3">Most common faults across athletes</p>
-              <div className="flex flex-col gap-3">
-                {dashboard.commonFaults.map((fault) => (
-                  <div key={fault.name} className="flex items-center gap-3">
-                    <div className="w-40 text-vanta-ash text-sm">{fault.name}</div>
-                    <div className="flex-1 h-2 rounded-full bg-vanta-steel overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-signal-red"
-                        style={{ width: `${Math.min(100, fault.count * 18)}%` }}
-                      />
-                    </div>
-                    <span className="text-vanta-white text-sm font-mono w-6 text-right">
-                      {fault.count}
-                    </span>
-                  </div>
-                ))}
-                {dashboard.commonFaults.length === 0 && (
-                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
-                )}
-              </div>
-            </div>
-          </Card>
-        </div>
-
-        <div className="flex flex-col gap-6">
-          <Card flush>
-            <div className="p-4">
-              <p className="label mb-3">Recent review activity</p>
-              <div className="flex flex-col gap-3">
-                {teamProgress.recentReviewActivity.map((item) => (
-                  <div key={`${item.repId}-${item.reviewedAt}`} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-vanta-white text-sm font-medium">{item.athleteName}</p>
-                        <p className="text-vanta-smoke text-xs">{formatDateTime(item.reviewedAt)}</p>
-                      </div>
-                      <Badge variant={item.status === "overridden" ? "warning" : "success"}>
-                        {item.status}
-                      </Badge>
-                    </div>
-                  </div>
-                ))}
-                {teamProgress.recentReviewActivity.length === 0 && (
-                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
-                )}
-              </div>
-            </div>
-          </Card>
-
-          <Card flush>
-            <div className="p-4">
-              <p className="label mb-3">Low-score attention list</p>
-              <div className="flex flex-col gap-3">
-                {teamProgress.lowScoreAttentionList.map((item) => (
-                  <div key={item.athleteId} className="border-b border-vanta-steel/40 pb-3 last:border-0 last:pb-0">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-vanta-white text-sm font-medium">{item.athleteName}</p>
-                        <p className="text-vanta-smoke text-xs">
-                          {item.topIssue ?? "No repeated issue yet"}
-                        </p>
-                      </div>
-                      <span className="text-signal-amber text-sm font-mono">{item.latestScore}</span>
-                    </div>
-                  </div>
-                ))}
-                {teamProgress.lowScoreAttentionList.length === 0 && (
-                  <p className="text-vanta-smoke text-xs">Not enough data yet</p>
-                )}
-              </div>
-            </div>
-          </Card>
-
-          <Card flush>
-            <div className="p-4">
-              <p className="label mb-3">Mission completion summary</p>
-              <div className="flex flex-col gap-3">
-                {dashboard.missionSummary.map((item) => (
-                  <MetricRow key={item.label} label={item.label} value={item.value} />
-                ))}
-              </div>
-            </div>
-          </Card>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function CoachAthletesScreen() {
-  const { ready, athleteSummaries, dashboard } = useCoachWorkspace();
+function CoachInviteAthleteCard({
+  onInviteSuccess,
+  className,
+}: {
+  onInviteSuccess?: () => void;
+  className?: string;
+}) {
+  const { registerPendingInvite, coachWorkspaceReloading } = useCoachWorkspace();
+  const [athleteDisplayName, setAthleteDisplayName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [inviteMessage, setInviteMessage] = useState<string | null>(null);
-  const [recentInvites, setRecentInvites] = useState<string[]>([]);
-
-  if (!ready || !dashboard) {
-    return <LoadingScreen title="Athletes" />;
-  }
 
   async function sendInvite() {
     const validation = validateInviteEmail(inviteEmail);
@@ -519,60 +352,346 @@ export function CoachAthletesScreen() {
         setInviteMessage(body.message ?? "Unable to send invite.");
         return;
       }
+      registerPendingInvite({
+        email: body.email ?? validation.email,
+        displayName: athleteDisplayName.trim() || null,
+      });
       setInviteState("sent");
-      setInviteMessage(body.message);
-      setRecentInvites((prev) => (prev.includes(body.email) ? prev : [body.email, ...prev].slice(0, 5)));
+      setInviteMessage("Invite sent. They also appear below as Invited until they finish signup.");
       setInviteEmail("");
+      setAthleteDisplayName("");
+      onInviteSuccess?.();
     } catch {
       setInviteState("error");
       setInviteMessage("Network error while sending invite.");
     }
   }
 
+  const isBusy = inviteState === "sending" || coachWorkspaceReloading;
+
   return (
-    <div className="p-6 lg:p-10">
+    <Card flush className={cn("mb-6", className)}>
+      <div className="p-4 flex flex-col gap-3" aria-busy={isBusy}>
+        <p className="label">Add athlete</p>
+        <p className="text-xs text-fg-muted">
+          Send an invite to their email. They will set a password, then appear as an active roster member automatically.
+        </p>
+        <input
+          type="text"
+          placeholder="Athlete name (optional)"
+          value={athleteDisplayName}
+          maxLength={120}
+          autoComplete="name"
+          onChange={(event) => {
+            setAthleteDisplayName(event.target.value);
+            if (inviteState !== "idle") {
+              setInviteState("idle");
+              setInviteMessage(null);
+            }
+          }}
+          className={cn(formControlInputCompactClasses())}
+        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            placeholder="athlete@email.com"
+            value={inviteEmail}
+            maxLength={254}
+            autoComplete="email"
+            onChange={(event) => {
+              setInviteEmail(event.target.value);
+              if (inviteState !== "idle") {
+                setInviteState("idle");
+                setInviteMessage(null);
+              }
+            }}
+            className={cn("flex-1", formControlInputCompactClasses())}
+          />
+          <Button
+            type="button"
+            variant="coach"
+            onClick={() => void sendInvite()}
+            disabled={isBusy}
+          >
+            {inviteState === "sending" ? "Sending…" : "Send invite"}
+          </Button>
+        </div>
+        {coachWorkspaceReloading && inviteState !== "sending" && (
+          <p className="text-xs text-fg-muted">Refreshing roster…</p>
+        )}
+        {inviteMessage && (
+          <p
+            role={inviteState === "error" ? "alert" : "status"}
+            className={`text-xs ${inviteState === "error" ? "text-signal-red" : "text-signal-green"}`}
+          >
+            {inviteMessage}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+export function CoachDashboardScreen() {
+  const {
+    state,
+    ready,
+    dashboard,
+    reloadCoachWorkspace,
+    pendingInvites,
+  } = useCoachWorkspace();
+
+  if (!ready || !state || !dashboard) {
+    return <LoadingScreen title={BRAND.nav.coach.dashboard} />;
+  }
+
+  const rosterIncludingPendingCount = state.athletes.length + pendingInvites.length;
+
+  const teamProgress = getTeamProgressSnapshot(state);
+  const teamAverageLabel =
+    teamProgress.averageMovementScore.value ?? teamProgress.averageMovementScore.fallbackLabel ?? "—";
+  const topIssueLabel =
+    teamProgress.mostCommonTopIssue.value ?? teamProgress.mostCommonTopIssue.fallbackLabel ?? "Not enough data yet";
+
+  return (
+    <div className="coach-page-shell">
       <CoachTopBar
-        title="Athlete List"
-        subtitle="Who needs review, who is improving, and who needs a tighter mission"
+        title="Coach OS"
+        subtitle={`${state.teamName} · command center for roster, queue, and trends`}
+        actions={
+          <Link
+            href="/coach/review"
+            className={linkButtonClasses({ variant: "coach", size: "sm" })}
+          >
+            Open queue
+          </Link>
+        }
       />
 
-      <Card flush className="mb-6">
-        <div className="p-4 flex flex-col gap-3">
-          <p className="label">Invite athlete</p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="email"
-              placeholder="athlete@email.com"
-              value={inviteEmail}
-              maxLength={254}
-              onChange={(event) => {
-                setInviteEmail(event.target.value);
-                if (inviteState !== "idle") {
-                  setInviteState("idle");
-                  setInviteMessage(null);
-                }
-              }}
-              className="flex-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
-            />
-            <Button type="button" variant="coach" onClick={() => void sendInvite()} disabled={inviteState === "sending"}>
-              {inviteState === "sending" ? "Sending…" : "Invite Athlete"}
-            </Button>
+      <CoachInviteAthleteCard onInviteSuccess={reloadCoachWorkspace} />
+
+      <MetricGrid className="mb-8 lg:grid-cols-5">
+        <MetricCell label="Total roster" value={rosterIncludingPendingCount} />
+        <MetricCell label="Active athletes" value={teamProgress.activeAthletes.value ?? 0} />
+        <MetricCell label="Awaiting signup" value={pendingInvites.length} />
+        <MetricCell label="Athletes pending review" value={teamProgress.athletesPendingReview.value ?? 0} />
+        <MetricCell label="Total submitted analyses" value={teamProgress.totalSubmittedAnalyses.value ?? 0} />
+      </MetricGrid>
+
+      {pendingInvites.length > 0 ? (
+        <Card flush className="mb-6 overflow-hidden border border-edge/45">
+          <div className="p-4 sm:p-5">
+            <p className="label mb-3">Invited · awaiting signup</p>
+            <ul className="flex flex-col gap-2">
+              {pendingInvites.slice(0, 6).map((invite) => (
+                <li
+                  key={invite.email.toLowerCase()}
+                  className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-fg"
+                >
+                  <span className="font-medium text-vanta-white">
+                    {invite.displayName ??
+                      invite.email.split("@")[0]?.replace(/\./g, " ") ??
+                      invite.email}
+                  </span>
+                  <span className="text-xs text-fg-muted">
+                    {invite.email} · Sent {formatDate(invite.invitedAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {pendingInvites.length > 6 && (
+              <p className="text-xs text-fg-muted mt-2">
+                And {pendingInvites.length - 6} more — see{" "}
+                <Link href="/coach/athletes" className="text-signal-blue hover:underline">
+                  Roster
+                </Link>
+              </p>
+            )}
           </div>
-          {inviteMessage && (
-            <p className={`text-xs ${inviteState === "error" ? "text-signal-red" : "text-signal-green"}`}>
-              {inviteMessage}
-            </p>
-          )}
-          {recentInvites.length > 0 && (
-            <p className="text-vanta-smoke text-xs">
-              Pending invites this session: {recentInvites.join(", ")}
-            </p>
-          )}
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+        <div className="flex flex-col gap-8 lg:col-span-2">
+          <Card flush accent="blue" className="overflow-hidden">
+            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+              <div className="min-w-0 space-y-2">
+                <Badge variant="coach" className="mb-1">
+                  Roster signal
+                </Badge>
+                <p className="text-xl font-semibold leading-snug text-fg sm:text-2xl">
+                  {dashboard.pendingReviewCount} uploads need a coach decision, while{" "}
+                  {teamProgress.topImprovingAthlete.value?.athleteName ?? "the roster"} is already trending up.
+                </p>
+                <p className="text-sm leading-relaxed text-fg-muted">
+                  See who needs eyes now, who is improving fastest, and where the room keeps leaking movement quality.
+                </p>
+              </div>
+              <TrendingUp className="h-6 w-6 shrink-0 text-signal-blue" />
+            </div>
+          </Card>
+
+          <div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p className="label">Recent uploads awaiting review</p>
+              <Link
+                href="/coach/review"
+                className={cn(
+                  "font-mono text-xs uppercase tracking-[0.12em] text-fg-muted transition-colors hover:text-fg",
+                  "rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue/90 focus-visible:ring-offset-2 focus-visible:ring-offset-depth"
+                )}
+              >
+                All →
+              </Link>
+            </div>
+            <ReviewList />
+          </div>
+
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <p className="label mb-4">Team progress snapshot</p>
+              <MetricRow label="Average movement score" value={teamAverageLabel} />
+              <MetricRow label="Most common top issue" value={topIssueLabel} />
+              <MetricRow
+                label="Top improving athlete"
+                value={
+                  teamProgress.topImprovingAthlete.value
+                    ? `${teamProgress.topImprovingAthlete.value.athleteName} (+${teamProgress.topImprovingAthlete.value.delta})`
+                    : "Not enough data yet"
+                }
+              />
+            </div>
+          </Card>
+
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <p className="label mb-4">Most common faults across athletes</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.commonFaults.map((fault) => (
+                  <div key={fault.name} className="flex items-center gap-3">
+                    <div className="w-40 text-sm text-fg-muted">{fault.name}</div>
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-edge/70">
+                      <div
+                        className="h-full rounded-full bg-signal-red"
+                        style={{ width: `${Math.min(100, fault.count * 18)}%` }}
+                      />
+                    </div>
+                    <span className="w-6 text-right font-mono text-sm text-fg">
+                      {fault.count}
+                    </span>
+                  </div>
+                ))}
+                {dashboard.commonFaults.length === 0 && (
+                  <p className="text-xs text-fg-muted">Not enough data yet</p>
+                )}
+              </div>
+            </div>
+          </Card>
         </div>
-      </Card>
+
+        <div className="flex flex-col gap-8">
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <p className="label mb-4">Recent review activity</p>
+              <div className="flex flex-col gap-3">
+                {teamProgress.recentReviewActivity.map((item) => (
+                  <div key={`${item.repId}-${item.reviewedAt}`} className="border-b border-edge/45 pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium text-fg">{item.athleteName}</p>
+                        <p className="text-xs text-fg-muted">{formatDateTime(item.reviewedAt)}</p>
+                      </div>
+                      <Badge variant={item.status === "overridden" ? "warning" : "success"}>
+                        {item.status}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+                {teamProgress.recentReviewActivity.length === 0 && (
+                  <p className="text-xs text-fg-muted">Not enough data yet</p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <p className="label mb-4">Low-score attention list</p>
+              <div className="flex flex-col gap-3">
+                {teamProgress.lowScoreAttentionList.map((item) => (
+                  <div key={item.athleteId} className="border-b border-edge/45 pb-3 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium text-fg">{item.athleteName}</p>
+                        <p className="text-xs text-fg-muted">
+                          {item.topIssue ?? "No repeated issue yet"}
+                        </p>
+                      </div>
+                      <span className="font-mono text-sm text-signal-amber">{item.latestScore}</span>
+                    </div>
+                  </div>
+                ))}
+                {teamProgress.lowScoreAttentionList.length === 0 && (
+                  <p className="text-xs text-fg-muted">Not enough data yet</p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <p className="label mb-4">Mission completion summary</p>
+              <div className="flex flex-col gap-3">
+                {dashboard.missionSummary.map((item) => (
+                  <MetricRow key={item.label} label={item.label} value={item.value} />
+                ))}
+              </div>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function CoachAthletesScreen() {
+  const {
+    ready,
+    athleteSummaries,
+    dashboard,
+    reloadCoachWorkspace,
+    pendingInvites,
+    coachWorkspaceReloading,
+    state,
+  } = useCoachWorkspace();
+
+  if (!ready || !dashboard || !state) {
+    return <LoadingScreen title={BRAND.nav.coach.roster} />;
+  }
+
+  const rosterHeadlineCount = athleteSummaries.length + pendingInvites.length;
+
+  return (
+    <div className="coach-page-shell">
+      <CoachTopBar
+        title={BRAND.nav.coach.roster}
+        subtitle="Who needs review, who is improving, and who needs a tighter mission"
+        crumbs={[
+          { label: BRAND.nav.coach.dashboard, href: "/coach" },
+          { label: BRAND.nav.coach.roster },
+        ]}
+      />
+
+      <CoachInviteAthleteCard onInviteSuccess={reloadCoachWorkspace} />
+
+      {coachWorkspaceReloading ? (
+        <p className="text-xs text-fg-muted mb-2" role="status">
+          Updating roster…
+        </p>
+      ) : null}
 
       <MetricGrid className="mb-8">
-        <MetricCell label="Roster" value={athleteSummaries.length} />
+        <MetricCell label="Roster" value={rosterHeadlineCount} />
         <MetricCell label="Pending reviews" value={dashboard.pendingReviewCount} />
         <MetricCell
           label="Avg athlete score"
@@ -582,6 +701,49 @@ export function CoachAthletesScreen() {
       </MetricGrid>
 
       <div className="flex flex-col gap-4">
+        {pendingInvites.map((invite) => {
+          const label =
+            invite.displayName ??
+            invite.email.split("@")[0]?.replace(/\./g, " ") ??
+            invite.email;
+          const rosterRow = deriveCoachRosterRow({
+            athleteId: null,
+            name: label,
+            inviteStatus: "invited",
+            relationshipStatus: "connected",
+            lastUploadAt: null,
+            pendingReviewCount: 0,
+            latestMovementScore: null,
+            latestTopIssue: null,
+          });
+          const statusBadge = getRosterStatusBadge(rosterRow.status);
+
+          return (
+            <Card key={invite.email.toLowerCase()} flush accent="blue" className="opacity-95">
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-5 gap-4 items-center">
+                <div>
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <p className="text-vanta-white text-base font-medium">{label}</p>
+                    <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+                  </div>
+                  <p className="text-vanta-smoke text-xs">{invite.email}</p>
+                  <p className="text-vanta-smoke text-xs mt-1">
+                    Invite sent {formatDate(invite.invitedAt)} · Awaiting signup
+                  </p>
+                </div>
+                <MetricCell label="Last rep" value="—" />
+                <MetricCell label="Best" value="—" />
+                <MetricCell label="Trend" value="—" />
+                <div>
+                  <p className="text-vanta-ash text-sm">
+                    After they accept the invite, reps and scores show up here.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+
         {athleteSummaries.map((item) => {
           const rosterRow = deriveCoachRosterRow({
             athleteId: item.athlete.id,
@@ -663,12 +825,12 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
   }, [detail]);
 
   if (!ready) {
-    return <LoadingScreen title="Athlete Detail" />;
+    return <LoadingScreen title="Athlete" />;
   }
 
   if (!detail) {
     return (
-      <div className="p-6 lg:p-10">
+      <div className="coach-page-shell">
         <EmptyState title="Athlete not found." action={{ label: "Back to roster", href: "/coach/athletes" }} />
       </div>
     );
@@ -695,10 +857,14 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
       : "Not enough data yet";
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="coach-page-shell">
       <CoachTopBar
-        title="Athlete Detail"
-        subtitle={`${detail.athlete.name} · ${detail.athlete.position} · ${detail.athlete.team}`}
+        title={detail.athlete.name}
+        subtitle={`${detail.athlete.position} · ${detail.athlete.team}`}
+        crumbs={[
+          { label: BRAND.nav.coach.dashboard, href: "/coach" },
+          { label: BRAND.nav.coach.roster, href: "/coach/athletes" },
+        ]}
         actions={
           <div className="flex gap-2">
             {pendingRep && (
@@ -851,7 +1017,7 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
                           status: event.target.value as "assigned" | "in_progress" | "completed",
                         })
                       }
-                      className="flex-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm"
+                      className={cn("flex-1 min-w-0", formControlNativeSelectClasses())}
                     >
                       <option value="assigned">Assigned</option>
                       <option value="in_progress">In progress</option>
@@ -876,7 +1042,7 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
                 value={note}
                 onChange={(event) => setNote(event.target.value)}
                 placeholder="What is working, what still leaks, and what cue keeps landing?"
-                className="w-full min-h-[140px] bg-transparent border border-vanta-steel rounded-sm px-3 py-2 text-vanta-white text-sm resize-none placeholder:text-vanta-iron"
+                className={formControlTextareaClasses()}
               />
               <Button
                 variant="coach"
@@ -969,7 +1135,7 @@ export function CoachReviewQueueScreen() {
   const { ready, state, reviewQueue } = useCoachWorkspace();
 
   if (!ready || !state) {
-    return <LoadingScreen title="Review Queue" />;
+    return <LoadingScreen title={BRAND.nav.coach.queue} />;
   }
 
   const reviewedCount = Object.values(state.reviews).filter(
@@ -982,10 +1148,14 @@ export function CoachReviewQueueScreen() {
   }, {});
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="coach-page-shell">
       <CoachTopBar
         title={COPY.coach.reviewQueueLabel}
         subtitle="Reps that need a coach sign-off before the athlete sees the final read"
+        crumbs={[
+          { label: BRAND.nav.coach.dashboard, href: "/coach" },
+          { label: BRAND.nav.coach.queue },
+        ]}
       />
 
       <MetricGrid className="mb-8">
@@ -1134,13 +1304,17 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
   }, [athlete, rep]);
 
   if (!ready || !state) {
-    return <LoadingScreen title="Rep Review" />;
+    return <LoadingScreen title="Rep review" />;
   }
 
   if (!rep || !athlete || !effective) {
     return (
-      <div className="p-6 lg:p-10">
-        <EmptyState title="Rep not found." action={{ label: "Back to queue", href: "/coach/review" }} />
+      <div className="coach-page-shell">
+        <EmptyState
+          title="Rep not available."
+          description="Open this rep from Review queue — it may have been removed or reassigned."
+          action={{ label: "Back to queue", href: "/coach/review" }}
+        />
       </div>
     );
   }
@@ -1158,10 +1332,14 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
   });
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="coach-page-shell">
       <CoachTopBar
-        title="Rep Review"
-        subtitle={`${athlete.name} · ${getMovementLabel(rep.movementId)}`}
+        title="Rep review"
+        subtitle={`${getMovementLabel(rep.movementId)} · ${formatDateTime(rep.createdAt)}`}
+        crumbs={[
+          { label: BRAND.nav.coach.dashboard, href: "/coach" },
+          { label: BRAND.nav.coach.queue, href: "/coach/review" },
+        ]}
         actions={
           <Link
             href="/coach/review"
@@ -1354,8 +1532,8 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
               )}
 
               {reviewComplete && effective?.review && (
-                <div className="mb-4 border border-vanta-steel/80 bg-vanta-charcoal/40 rounded-sm px-3 py-2">
-                  <p className="text-vanta-ash text-xs">
+                <div className="mb-4 rounded-sm border border-edge/75 bg-depth/40 px-3 py-2">
+                  <p className="text-fg-subtle text-xs">
                     Review on file · saved {formatDateTime(effective.review.reviewedAt)}
                     {effective.review.status === "approved"
                       ? " · approved as scored"
@@ -1377,7 +1555,10 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                     value={score}
                     disabled={reviewComplete || isPending}
                     onChange={(event) => setScore(Number(event.target.value))}
-                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm font-mono disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                    className={cn(
+                      "mt-1 w-full",
+                      formControlInputCompactClasses("font-mono tabular-nums")
+                    )}
                   />
                 </div>
 
@@ -1390,7 +1571,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                     value={faultId}
                     disabled={reviewComplete || isPending}
                     onChange={(event) => setFaultId(event.target.value)}
-                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                    className={cn("mt-1 w-full", formControlNativeSelectClasses())}
                   >
                     {faultOptions.map((fault) => (
                       <option key={fault.id} value={fault.id}>
@@ -1409,7 +1590,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                     value={cueId}
                     disabled={reviewComplete || isPending}
                     onChange={(event) => setCueId(event.target.value)}
-                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                    className={cn("mt-1 w-full", formControlNativeSelectClasses())}
                   >
                     {cueOptions.map((cue) => (
                       <option key={cue.id} value={cue.id}>
@@ -1430,7 +1611,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                     disabled={reviewComplete || isPending}
                     onChange={(event) => setNote(event.target.value)}
                     placeholder="Why this read stays, what changed, and what the athlete should feel next."
-                    className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm resize-none placeholder:text-vanta-iron disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                    className={cn("mt-1 w-full", formControlTextareaClasses())}
                   />
                 </div>
 
@@ -1565,7 +1746,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                   }
                 }}
                 placeholder="Add coach-only context for this rep."
-                className="w-full mt-1 px-3 py-2 bg-vanta-charcoal border border-vanta-steel rounded-sm text-vanta-white text-sm resize-none placeholder:text-vanta-iron focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
+                className={cn("mt-1 w-full", formControlTextareaCompactClasses())}
               />
               <Button
                 type="button"
@@ -1665,14 +1846,18 @@ export function CoachInsightsScreen() {
   const { ready, insights, dashboard } = useCoachWorkspace();
 
   if (!ready || !insights || !dashboard) {
-    return <LoadingScreen title="Team Insights" />;
+    return <LoadingScreen title={BRAND.nav.coach.trends} />;
   }
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="coach-page-shell">
       <CoachTopBar
-        title="Team Insights"
+        title="Team trends"
         subtitle="Average scores, fault patterns, and mission completion across your roster"
+        crumbs={[
+          { label: BRAND.nav.coach.dashboard, href: "/coach" },
+          { label: BRAND.nav.coach.trends },
+        ]}
       />
 
       <MetricGrid className="mb-8">
