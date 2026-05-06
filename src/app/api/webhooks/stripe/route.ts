@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ensureDefaultCoachTeam } from "@/lib/auth/coach-team-bootstrap";
 
 /**
  * Stripe webhook handler.
@@ -77,6 +78,33 @@ export async function POST(request: Request) {
           console.error("[webhooks/stripe] checkout.session.completed upsert error:", error);
           // Return 500 so Stripe retries — upsert is idempotent on profile_id.
           return NextResponse.json({ error: "Database write failed." }, { status: 500 });
+        }
+
+        const { data: profileRow } = await admin
+          .from("profiles")
+          .select("role, full_name")
+          .eq("id", profileId)
+          .maybeSingle();
+
+        if (profileRow?.role === "coach") {
+          const { error: coachProfileErr } = await admin
+            .from("coach_profiles")
+            .upsert({ id: profileId }, { onConflict: "id" });
+          if (coachProfileErr) {
+            console.error(
+              "[webhooks/stripe] coach_profiles upsert error:",
+              coachProfileErr.message
+            );
+            return NextResponse.json({ error: "Database write failed." }, { status: 500 });
+          }
+
+          try {
+            const display = profileRow.full_name?.trim() || "Coach";
+            await ensureDefaultCoachTeam(admin, profileId, `${display}'s team`);
+          } catch (e) {
+            console.error("[webhooks/stripe] coach default team bootstrap failed:", e);
+            return NextResponse.json({ error: "Database write failed." }, { status: 500 });
+          }
         }
       } else {
         // No profile_id means checkout was started unauthenticated.

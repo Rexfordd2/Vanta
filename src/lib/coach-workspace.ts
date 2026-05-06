@@ -267,7 +267,7 @@ function buildSeedRep(
         ...result.notes,
         plan.source === "live-upload"
           ? "Captured from athlete upload."
-          : "Seeded investor demo upload.",
+          : "Seeded product demo upload.",
       ],
     },
   };
@@ -518,7 +518,7 @@ function buildSeedWorkspace(): CoachWorkspaceState {
         dueAt: "2026-04-10T23:00:00.000Z",
       },
       note:
-        "Use him on the dashboard as proof that the loop drives change. The cue is landing clean for him fast.",
+        "Use him in Coach OS as proof that the loop drives change. The cue is landing clean for him fast.",
     },
     {
       athlete: {

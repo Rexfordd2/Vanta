@@ -202,7 +202,7 @@ function formatLoadLabel(
 function LoadingScreen({ title }: { title: string }) {
   return (
     <div className="coach-page-shell">
-      <CoachTopBar title={title} subtitle="Loading coach workspace" />
+      <CoachTopBar title={title} subtitle="Loading Coach OS…" />
       <Card flush className="overflow-hidden">
         <div
           className="flex flex-col gap-4 p-5 sm:p-6"
@@ -318,12 +318,134 @@ function ReviewList() {
   );
 }
 
+function CoachInviteAthleteCard({
+  onInviteSuccess,
+  className,
+}: {
+  onInviteSuccess?: () => void;
+  className?: string;
+}) {
+  const { registerPendingInvite, coachWorkspaceReloading } = useCoachWorkspace();
+  const [athleteDisplayName, setAthleteDisplayName] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
+
+  async function sendInvite() {
+    const validation = validateInviteEmail(inviteEmail);
+    if (!validation.ok) {
+      setInviteState("error");
+      setInviteMessage("Enter a valid athlete email address before sending.");
+      return;
+    }
+    setInviteState("sending");
+    setInviteMessage(null);
+    try {
+      const res = await fetch("/api/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: validation.email }),
+      });
+      const body = (await res.json()) as InviteApiResponse;
+      if (!res.ok || !body.invited) {
+        setInviteState("error");
+        setInviteMessage(body.message ?? "Unable to send invite.");
+        return;
+      }
+      registerPendingInvite({
+        email: body.email ?? validation.email,
+        displayName: athleteDisplayName.trim() || null,
+      });
+      setInviteState("sent");
+      setInviteMessage("Invite sent. They also appear below as Invited until they finish signup.");
+      setInviteEmail("");
+      setAthleteDisplayName("");
+      onInviteSuccess?.();
+    } catch {
+      setInviteState("error");
+      setInviteMessage("Network error while sending invite.");
+    }
+  }
+
+  const isBusy = inviteState === "sending" || coachWorkspaceReloading;
+
+  return (
+    <Card flush className={cn("mb-6", className)}>
+      <div className="p-4 flex flex-col gap-3" aria-busy={isBusy}>
+        <p className="label">Add athlete</p>
+        <p className="text-xs text-fg-muted">
+          Send an invite to their email. They will set a password, then appear as an active roster member automatically.
+        </p>
+        <input
+          type="text"
+          placeholder="Athlete name (optional)"
+          value={athleteDisplayName}
+          maxLength={120}
+          autoComplete="name"
+          onChange={(event) => {
+            setAthleteDisplayName(event.target.value);
+            if (inviteState !== "idle") {
+              setInviteState("idle");
+              setInviteMessage(null);
+            }
+          }}
+          className={cn(formControlInputCompactClasses())}
+        />
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            type="email"
+            placeholder="athlete@email.com"
+            value={inviteEmail}
+            maxLength={254}
+            autoComplete="email"
+            onChange={(event) => {
+              setInviteEmail(event.target.value);
+              if (inviteState !== "idle") {
+                setInviteState("idle");
+                setInviteMessage(null);
+              }
+            }}
+            className={cn("flex-1", formControlInputCompactClasses())}
+          />
+          <Button
+            type="button"
+            variant="coach"
+            onClick={() => void sendInvite()}
+            disabled={isBusy}
+          >
+            {inviteState === "sending" ? "Sending…" : "Send invite"}
+          </Button>
+        </div>
+        {coachWorkspaceReloading && inviteState !== "sending" && (
+          <p className="text-xs text-fg-muted">Refreshing roster…</p>
+        )}
+        {inviteMessage && (
+          <p
+            role={inviteState === "error" ? "alert" : "status"}
+            className={`text-xs ${inviteState === "error" ? "text-signal-red" : "text-signal-green"}`}
+          >
+            {inviteMessage}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export function CoachDashboardScreen() {
-  const { state, ready, dashboard } = useCoachWorkspace();
+  const {
+    state,
+    ready,
+    dashboard,
+    reloadCoachWorkspace,
+    pendingInvites,
+  } = useCoachWorkspace();
 
   if (!ready || !state || !dashboard) {
     return <LoadingScreen title={BRAND.nav.coach.dashboard} />;
   }
+
+  const rosterIncludingPendingCount = state.athletes.length + pendingInvites.length;
 
   const teamProgress = getTeamProgressSnapshot(state);
   const teamAverageLabel =
@@ -334,8 +456,8 @@ export function CoachDashboardScreen() {
   return (
     <div className="coach-page-shell">
       <CoachTopBar
-        title="Team home"
-        subtitle={`${state.teamName} · queue, movers, fault patterns`}
+        title="Coach OS"
+        subtitle={`${state.teamName} · command center for roster, queue, and trends`}
         actions={
           <Link
             href="/coach/review"
@@ -346,13 +468,48 @@ export function CoachDashboardScreen() {
         }
       />
 
+      <CoachInviteAthleteCard onInviteSuccess={reloadCoachWorkspace} />
+
       <MetricGrid className="mb-8 lg:grid-cols-5">
-        <MetricCell label="Total athletes" value={teamProgress.totalAthletes.value ?? 0} />
+        <MetricCell label="Total roster" value={rosterIncludingPendingCount} />
         <MetricCell label="Active athletes" value={teamProgress.activeAthletes.value ?? 0} />
-        <MetricCell label="Invited athletes" value={teamProgress.invitedAthletes.value ?? 0} />
+        <MetricCell label="Awaiting signup" value={pendingInvites.length} />
         <MetricCell label="Athletes pending review" value={teamProgress.athletesPendingReview.value ?? 0} />
         <MetricCell label="Total submitted analyses" value={teamProgress.totalSubmittedAnalyses.value ?? 0} />
       </MetricGrid>
+
+      {pendingInvites.length > 0 ? (
+        <Card flush className="mb-6 overflow-hidden border border-edge/45">
+          <div className="p-4 sm:p-5">
+            <p className="label mb-3">Invited · awaiting signup</p>
+            <ul className="flex flex-col gap-2">
+              {pendingInvites.slice(0, 6).map((invite) => (
+                <li
+                  key={invite.email.toLowerCase()}
+                  className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-fg"
+                >
+                  <span className="font-medium text-vanta-white">
+                    {invite.displayName ??
+                      invite.email.split("@")[0]?.replace(/\./g, " ") ??
+                      invite.email}
+                  </span>
+                  <span className="text-xs text-fg-muted">
+                    {invite.email} · Sent {formatDate(invite.invitedAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {pendingInvites.length > 6 && (
+              <p className="text-xs text-fg-muted mt-2">
+                And {pendingInvites.length - 6} more — see{" "}
+                <Link href="/coach/athletes" className="text-signal-blue hover:underline">
+                  Roster
+                </Link>
+              </p>
+            )}
+          </div>
+        </Card>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
         <div className="flex flex-col gap-8 lg:col-span-2">
@@ -360,14 +517,14 @@ export function CoachDashboardScreen() {
             <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-start sm:justify-between sm:p-6">
               <div className="min-w-0 space-y-2">
                 <Badge variant="coach" className="mb-1">
-                  Coach leverage
+                  Roster signal
                 </Badge>
                 <p className="text-xl font-semibold leading-snug text-fg sm:text-2xl">
                   {dashboard.pendingReviewCount} uploads need a coach decision, while{" "}
                   {teamProgress.topImprovingAthlete.value?.athleteName ?? "the roster"} is already trending up.
                 </p>
                 <p className="text-sm leading-relaxed text-fg-muted">
-                  The product surfaces who needs eyes now, who is improving fastest, and where the team keeps leaking reps.
+                  See who needs eyes now, who is improving fastest, and where the room keeps leaking movement quality.
                 </p>
               </div>
               <TrendingUp className="h-6 w-6 shrink-0 text-signal-blue" />
@@ -498,46 +655,21 @@ export function CoachDashboardScreen() {
 }
 
 export function CoachAthletesScreen() {
-  const { ready, athleteSummaries, dashboard } = useCoachWorkspace();
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteState, setInviteState] = useState<"idle" | "sending" | "sent" | "error">("idle");
-  const [inviteMessage, setInviteMessage] = useState<string | null>(null);
-  const [recentInvites, setRecentInvites] = useState<string[]>([]);
+  const {
+    ready,
+    athleteSummaries,
+    dashboard,
+    reloadCoachWorkspace,
+    pendingInvites,
+    coachWorkspaceReloading,
+    state,
+  } = useCoachWorkspace();
 
-  if (!ready || !dashboard) {
+  if (!ready || !dashboard || !state) {
     return <LoadingScreen title={BRAND.nav.coach.roster} />;
   }
 
-  async function sendInvite() {
-    const validation = validateInviteEmail(inviteEmail);
-    if (!validation.ok) {
-      setInviteState("error");
-      setInviteMessage("Enter a valid athlete email address before sending.");
-      return;
-    }
-    setInviteState("sending");
-    setInviteMessage(null);
-    try {
-      const res = await fetch("/api/invite", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: validation.email }),
-      });
-      const body = (await res.json()) as InviteApiResponse;
-      if (!res.ok || !body.invited) {
-        setInviteState("error");
-        setInviteMessage(body.message ?? "Unable to send invite.");
-        return;
-      }
-      setInviteState("sent");
-      setInviteMessage(body.message);
-      setRecentInvites((prev) => (prev.includes(body.email) ? prev : [body.email, ...prev].slice(0, 5)));
-      setInviteEmail("");
-    } catch {
-      setInviteState("error");
-      setInviteMessage("Network error while sending invite.");
-    }
-  }
+  const rosterHeadlineCount = athleteSummaries.length + pendingInvites.length;
 
   return (
     <div className="coach-page-shell">
@@ -550,43 +682,16 @@ export function CoachAthletesScreen() {
         ]}
       />
 
-      <Card flush className="mb-6">
-        <div className="p-4 flex flex-col gap-3">
-          <p className="label">Invite athlete</p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="email"
-              placeholder="athlete@email.com"
-              value={inviteEmail}
-              maxLength={254}
-              onChange={(event) => {
-                setInviteEmail(event.target.value);
-                if (inviteState !== "idle") {
-                  setInviteState("idle");
-                  setInviteMessage(null);
-                }
-              }}
-              className={cn("flex-1", formControlInputCompactClasses())}
-            />
-            <Button type="button" variant="coach" onClick={() => void sendInvite()} disabled={inviteState === "sending"}>
-              {inviteState === "sending" ? "Sending…" : "Invite Athlete"}
-            </Button>
-          </div>
-          {inviteMessage && (
-            <p className={`text-xs ${inviteState === "error" ? "text-signal-red" : "text-signal-green"}`}>
-              {inviteMessage}
-            </p>
-          )}
-          {recentInvites.length > 0 && (
-            <p className="text-vanta-smoke text-xs">
-              Pending invites this session: {recentInvites.join(", ")}
-            </p>
-          )}
-        </div>
-      </Card>
+      <CoachInviteAthleteCard onInviteSuccess={reloadCoachWorkspace} />
+
+      {coachWorkspaceReloading ? (
+        <p className="text-xs text-fg-muted mb-2" role="status">
+          Updating roster…
+        </p>
+      ) : null}
 
       <MetricGrid className="mb-8">
-        <MetricCell label="Roster" value={athleteSummaries.length} />
+        <MetricCell label="Roster" value={rosterHeadlineCount} />
         <MetricCell label="Pending reviews" value={dashboard.pendingReviewCount} />
         <MetricCell
           label="Avg athlete score"
@@ -596,6 +701,49 @@ export function CoachAthletesScreen() {
       </MetricGrid>
 
       <div className="flex flex-col gap-4">
+        {pendingInvites.map((invite) => {
+          const label =
+            invite.displayName ??
+            invite.email.split("@")[0]?.replace(/\./g, " ") ??
+            invite.email;
+          const rosterRow = deriveCoachRosterRow({
+            athleteId: null,
+            name: label,
+            inviteStatus: "invited",
+            relationshipStatus: "connected",
+            lastUploadAt: null,
+            pendingReviewCount: 0,
+            latestMovementScore: null,
+            latestTopIssue: null,
+          });
+          const statusBadge = getRosterStatusBadge(rosterRow.status);
+
+          return (
+            <Card key={invite.email.toLowerCase()} flush accent="blue" className="opacity-95">
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-5 gap-4 items-center">
+                <div>
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
+                    <p className="text-vanta-white text-base font-medium">{label}</p>
+                    <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
+                  </div>
+                  <p className="text-vanta-smoke text-xs">{invite.email}</p>
+                  <p className="text-vanta-smoke text-xs mt-1">
+                    Invite sent {formatDate(invite.invitedAt)} · Awaiting signup
+                  </p>
+                </div>
+                <MetricCell label="Last rep" value="—" />
+                <MetricCell label="Best" value="—" />
+                <MetricCell label="Trend" value="—" />
+                <div>
+                  <p className="text-vanta-ash text-sm">
+                    After they accept the invite, reps and scores show up here.
+                  </p>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+
         {athleteSummaries.map((item) => {
           const rosterRow = deriveCoachRosterRow({
             athleteId: item.athlete.id,

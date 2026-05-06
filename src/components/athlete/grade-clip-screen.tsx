@@ -473,7 +473,7 @@ export function GradeClipScreen() {
         <Card flush className="overflow-hidden">
           <div className="space-y-5 border-b border-edge/55 p-5 sm:p-6">
             <div>
-              <p className="label mb-1">Grade workspace</p>
+              <p className="label mb-1">Grade</p>
               <h2 className="text-lg font-semibold text-fg">Clip setup</h2>
               <p className="text-caption mt-2 max-w-prose">
                 Upload or record a short set. Vanta grades form, control, rhythm, and velocity where

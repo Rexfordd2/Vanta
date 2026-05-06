@@ -21,8 +21,8 @@ export default function SampleBreakdownPage() {
           Show coaches exactly what a scored rep looks like.
         </h1>
         <p className="mt-4 text-base leading-relaxed text-vanta-ash">
-          This is the commercialization page version of a believable Vanta output:
-          clip, score, primary fault, correction cue, and before/after proof.
+          A believable Vanta output: clip, score, primary fault, correction cue,
+          and before/after proof — so athletes and coaches know what to expect.
         </p>
       </div>
 
@@ -151,25 +151,27 @@ export default function SampleBreakdownPage() {
       </section>
 
       <section className="surface p-6">
-        <p className="label mb-4">Why this sells fast</p>
+        <p className="label mb-4">Why it matters</p>
         <div className="grid gap-4 lg:grid-cols-3">
           <div>
-            <p className="text-lg text-vanta-white">Coach buyer</p>
+            <p className="text-lg text-vanta-white">Coaches</p>
             <p className="mt-2 text-sm leading-relaxed text-vanta-ash">
-              Sees how correction quality can stay high across more athletes.
+              Keep correction quality high across more athletes without living on
+              the sideline for every rep.
             </p>
           </div>
           <div>
-            <p className="text-lg text-vanta-white">Athlete user</p>
+            <p className="text-lg text-vanta-white">Athletes</p>
             <p className="mt-2 text-sm leading-relaxed text-vanta-ash">
-              Gets one cue, one retry, and visible proof of improvement.
+              Get one cue, a clear retry, and visible proof when the movement
+              improves.
             </p>
           </div>
           <div>
-            <p className="text-lg text-vanta-white">Investor explanation</p>
+            <p className="text-lg text-vanta-white">Staff</p>
             <p className="mt-2 text-sm leading-relaxed text-vanta-ash">
-              The product turns movement feedback into a repeatable software loop
-              with coach-owned seats and measurable outcomes.
+              Share one training signal — review queue, roster status, and trends
+              — so the room stays aligned.
             </p>
           </div>
         </div>
@@ -177,7 +179,7 @@ export default function SampleBreakdownPage() {
 
       <div className="border-t border-vanta-steel pt-8">
         <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
-          Request coach beta
+          Join the Beta
         </Link>
       </div>
     </section>

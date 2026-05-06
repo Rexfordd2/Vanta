@@ -19,7 +19,7 @@ function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
 export interface FeatureFlags {
   /**
    * Demo mode — bypasses auth and surfaces seeded demonstration data.
-   * Used for investor demos and sales calls.
+   * Used for product demos and walkthroughs.
    * Default: false
    */
   demoMode: boolean;

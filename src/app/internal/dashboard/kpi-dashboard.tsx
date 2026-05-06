@@ -484,7 +484,7 @@ function RealModeDashboard() {
           <p className="text-xs text-vanta-smoke">
             They live in the authenticated{" "}
             <Link href="/coach" className="text-signal-blue hover:underline">
-              Coach Dashboard
+              Coach OS
             </Link>{" "}
             (coach session + Supabase). This internal view is for product/event analytics only.
           </p>

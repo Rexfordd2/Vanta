@@ -25,7 +25,7 @@ function SubmitButton() {
       disabled={pending}
       aria-busy={pending}
     >
-      {pending ? "Submitting..." : "Request coach beta"}
+      {pending ? "Submitting..." : "Request Coach Access"}
     </Button>
   );
 }

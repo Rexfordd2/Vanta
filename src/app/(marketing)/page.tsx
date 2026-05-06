@@ -12,9 +12,9 @@ import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Coach-first movement feedback",
+  title: "Train smarter. Coach with clarity.",
   description:
-    "Give every athlete clearer movement feedback without slowing training down.",
+    "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
 };
 
 export default function HomePage() {
@@ -89,9 +89,9 @@ export default function HomePage() {
 
       <section className="grid gap-8 border-t border-vanta-steel pt-16">
         <div className="max-w-2xl">
-          <p className="label mb-4">How it works</p>
+          <p className="label mb-4">How Vanta Works</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
-            Certainty for coaches, confidence for athletes.
+            Readiness, form grading, and coaching insight in one loop.
           </h2>
         </div>
         <div className="grid gap-4 lg:grid-cols-3">

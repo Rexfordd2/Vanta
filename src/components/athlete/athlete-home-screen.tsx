@@ -12,7 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { FLAGS } from "@/config/feature-flags";
-import { BRAND } from "@/config/brand";
+import { BRAND, COPY } from "@/config/brand";
 import { EXERCISE_LABELS } from "@/lib/analysis/exercises";
 import {
   getCorrectionStreak,
@@ -189,10 +189,10 @@ export function AthleteHomeScreen() {
   const primaryGradeHref =
     `/app/grade?movement=${primaryMovementId}` as Route;
 
-  const heroTitle = FLAGS.demoMode ? "Home field" : "Your command desk";
+  const heroTitle = "Today";
   const heroSupport = FLAGS.gameMode
-    ? "Just Lift overlays live missions — capture, cues, and proof stay unified."
-    : "Upload reps, lock corrections, watch the analyzer trend your quality over time.";
+    ? "Your daily training signal — Just Lift keeps missions, cues, and proof in one lane."
+    : "Your daily training signal — upload reps, track readiness, and see cues and trends in one place.";
 
   const primaryCtaLabel = FLAGS.gameMode
     ? openSession?.movementId === focus.movement.id
@@ -225,7 +225,7 @@ export function AthleteHomeScreen() {
         ? `${focusProgress.currentMission.title} is the active mission for ${focusProgress.trial.title}.`
         : latestAnalysis
           ? `Latest: ${analyzerHeadline}. ${latestAnalysis.topIssue ? `Focus: ${latestAnalysis.topIssue}` : "Open the breakdown for cues."}`
-          : "Film your next rep — the analyzer will headline score, cues, and trend here.";
+          : "Capture a rep — score, cues, and trends land here after analysis.";
 
   return (
     <>
@@ -267,7 +267,7 @@ export function AthleteHomeScreen() {
           <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-10">
             <div className="max-w-xl space-y-3">
               <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-fg-subtle">
-                {BRAND.name} · {FLAGS.gameMode ? BRAND.gameMode : "Athlete analyzer"}
+                {BRAND.name} · {FLAGS.gameMode ? BRAND.gameMode : "Athlete app"}
               </p>
               <h1 className="heading-page max-w-xl">{heroTitle}</h1>
               <p className="text-lede max-w-xl">{heroSupport}</p>
@@ -447,7 +447,7 @@ export function AthleteHomeScreen() {
                 size: "sm",
               })}
             >
-              {FLAGS.gameMode && openSession ? "Log next rep" : "Open grade workspace"}
+              {FLAGS.gameMode && openSession ? "Log next rep" : "Open Grade"}
             </Link>
             {!FLAGS.demoMode ? (
               <Link
@@ -566,7 +566,7 @@ export function AthleteHomeScreen() {
               <EmptyState
                 title="No graded reps saved yet."
                 description="Grade your first clip — it lands here instantly with cues and breakdown links."
-                action={{ label: "Open grade workspace", href: primaryGradeHref }}
+                action={{ label: "Open Grade", href: primaryGradeHref }}
               />
             ) : null}
 
@@ -670,7 +670,7 @@ export function AthleteHomeScreen() {
                 href="/app/capture"
                 className={linkButtonClasses({ variant: "secondary", size: "sm" })}
               >
-                Capture workspace
+                {COPY.athlete.captureCta}
               </Link>
               <Link
                 href="/app/settings"

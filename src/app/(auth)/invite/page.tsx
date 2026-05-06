@@ -88,7 +88,11 @@ export default async function InvitePage({ searchParams }: Props) {
                 ? "Name and password are required."
                 : error === "password-too-short"
                   ? "Password must be at least 8 characters."
-                  : "Something went wrong. Please try again."}
+                  : error === "update-failed"
+                    ? "We could not finish setup. Try again, or ask your coach to resend the invite."
+                    : error === "no-team-for-coach"
+                      ? "Your coach’s workspace is missing a team. Ask them to contact support."
+                      : "Something went wrong. Please try again."}
           </p>
         </div>
       )}

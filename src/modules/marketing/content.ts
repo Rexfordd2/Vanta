@@ -2,17 +2,16 @@ import { BRAND } from "@/config/brand";
 
 export const MARKETING_COPY = {
   hero: {
-    eyebrow: "Coach-first movement feedback",
-    headline:
-      "Give every athlete clearer movement feedback without slowing training down.",
+    eyebrow: "Performance platform for athletes and coaches",
+    headline: "Train smarter. Coach with clarity.",
     subheadline:
-      "Vanta turns recorded reps into immediate correction, retry, and proof of improvement.",
-    primaryCta: "Request coach beta",
+      "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+    primaryCta: "Join the Beta",
     secondaryCta: "See a sample breakdown",
     supportingPoints: [
-      "Fast enough for live training blocks",
-      "Clear enough for athlete buy-in",
-      "Structured enough for coach review and proof",
+      "Readiness and workload signals that sharpen the next session.",
+      "Movement feedback athletes can use on the very next rep.",
+      "One workspace for roster review, queue, and team trends.",
     ],
   },
   problem: {
@@ -40,43 +39,45 @@ export const MARKETING_COPY = {
   howItWorks: [
     {
       step: "01",
-      title: "Capture a rep",
-      body:
-        "Athletes film a sprint start, jump, landing, or drill rep on the phone they already have on the field, then upload the clip for analysis.",
+      title: "Capture the session",
+      body: "Record or upload training clips from the gym.",
     },
     {
       step: "02",
-      title: "Get the correction",
+      title: "Grade the movement",
       body:
-        "Vanta returns a movement score, primary fault, and one correction cue built for the very next attempt.",
+        "Vanta analyzes reps for movement quality, readiness signals, and training feedback.",
     },
     {
       step: "03",
-      title: "Retry with proof",
+      title: "Review the signal",
+      body: "Athletes see history, trends, and next-step guidance.",
+    },
+    {
+      step: "04",
+      title: "Coach the roster",
       body:
-        "Coaches and athletes can compare before and after reps, certify improvement, and keep a clean review trail.",
+        "Coaches manage athletes, review clips, and spot team-wide trends from one dashboard.",
     },
   ],
   coachBenefits: [
-    "More certainty across every athlete, not just the ones you can stand beside.",
-    "A consistent correction language your staff can reinforce across sessions.",
-    "Faster review on reps that need attention and fewer wasted touches on obvious ones.",
-    "Proof of improvement you can use in athlete development conversations.",
+    "Turn training clips into actionable movement feedback between live sets.",
+    "Prioritize athletes and sessions that need attention in one review queue.",
+    "Roster intelligence: a clearer view of every athlete’s training status.",
   ],
   athleteBenefits: [
-    "Immediate clarity on what went wrong.",
-    "One cue to try on the next rep instead of five at once.",
-    "Visible proof that better mechanics are actually improving.",
-    "More confidence because progress is shown, not guessed.",
+    "See whether today is a push day, a technique day, or a recovery day.",
+    "Capture a rep and get one clear cue for the next attempt.",
+    "Track reps, results, and feedback over time in your history.",
   ],
   trials: {
     title: BRAND.gameMode,
     description:
-      "Coaches assign focused correction loops with a target score, a clear standard, and visible progress from first rep to pass.",
+      "Coaches assign focused correction loops with a target standard and visible progress from first rep to pass.",
     items: [
       "Assign a movement goal to a coach-owned athlete group.",
       "Track retries until the cue sticks.",
-      "Show exactly when an athlete moved from correction to proof.",
+      "Show when an athlete moved from correction to proof.",
     ],
   },
   proof: {
@@ -88,14 +89,14 @@ export const MARKETING_COPY = {
     ],
     quotes: [
       {
-        speaker: "Coach buyer lens",
+        speaker: "Head coach lens",
         body:
           "This is the difference between telling an athlete to fix it later and showing them the exact correction while the rep is still fresh.",
       },
       {
-        speaker: "Investor lens",
+        speaker: "Program director lens",
         body:
-          "The product makes movement quality legible, repeatable, and billable at the coach account level.",
+          "We get a single training signal across the roster — who needs eyes now, who is trending, and where the room keeps leaking quality.",
       },
     ],
   },
@@ -104,11 +105,11 @@ export const MARKETING_COPY = {
     price: "$149/mo",
     includedSeatsLabel: "Includes 25 athlete seats",
     body:
-      "Designed for coaches who want correction clarity across the whole room, not just the athletes nearest the whistle.",
+      "Join the Vanta beta: request early access for your team. Start with the athlete app or lock in Coach OS for your staff.",
     bullets: [
       "Coach subscription is the first paid offer.",
-      "Athlete seats are attached to the coach account.",
-      "Priority onboarding and direct product feedback loop.",
+      "Athlete seats attach to the coach account.",
+      "Priority onboarding and a direct product feedback loop.",
     ],
     disclaimer:
       "Billing stays gated behind environment flags until checkout is enabled.",
@@ -117,7 +118,7 @@ export const MARKETING_COPY = {
     privacyIntro:
       "Vanta stores contact details, product usage, and rep-analysis data so coaches can review movement quality, manage athlete access, and improve the service.",
     termsIntro:
-      "Vanta is sold coach-first. Coaches control team access, athlete seats, and how captured rep data is used inside their program.",
+      "Vanta is built for coach-led teams. Coaches control access, athlete seats, and how captured rep data is used inside their program.",
   },
 } as const;
 

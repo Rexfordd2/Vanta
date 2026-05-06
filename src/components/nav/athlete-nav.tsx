@@ -134,7 +134,7 @@ export function AthleteHeader({
     <header
       className="sticky top-0 z-40 border-b border-edge/55 bg-canvas/95 backdrop-blur-[3px] supports-[backdrop-filter]:bg-canvas/88 shadow-[0_1px_0_rgb(245_245_245/0.04)]"
       aria-labelledby={title ? titleId : undefined}
-      aria-label={title ? undefined : `${BRAND.name} athlete workspace`}
+      aria-label={title ? undefined : `${BRAND.name} athlete app`}
     >
       <div className="app-athlete-track flex min-h-[3.5rem] items-center justify-between sm:min-h-14">
         {back ? (

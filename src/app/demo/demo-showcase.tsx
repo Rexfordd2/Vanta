@@ -19,7 +19,7 @@ const demoFocusRing = cn(
 
 // ─── Seeded Demo Narrative ────────────────────────────────────────────────────
 // All data below is intentionally hardcoded and clearly marked.
-// Do not replace with live data — this page must work without auth or real CV.
+// Do not replace with live data — this page must work without auth or a live analysis pipeline.
 
 const DEMO_ATHLETE = {
   name: "Elijah Carter",
@@ -138,7 +138,7 @@ function DemoBanner() {
       <div className="flex items-center gap-3">
         <span className="h-2 w-2 rounded-full bg-signal-amber animate-pulse" />
         <p className="font-mono text-xs uppercase tracking-widest text-signal-amber">
-          Investor Demo · Seeded Data · Not Live CV
+          Product demo · Seeded data · Not live analysis
         </p>
       </div>
       <div className="flex items-center gap-4">
@@ -149,7 +149,7 @@ function DemoBanner() {
             "font-mono text-xs uppercase tracking-widest text-vanta-ash transition-colors hover:text-vanta-white"
           )}
         >
-          Request Coach Beta →
+          Join the Beta →
         </Link>
       </div>
     </div>
@@ -360,7 +360,7 @@ function AthleteSessions() {
 function CoachReviewSection() {
   return (
     <section className="border-b border-vanta-steel pb-16">
-      <SectionLabel label="Coach View — Coach Rivera" />
+      <SectionLabel label="Coach OS — Coach Rivera" />
       <h2 className="text-2xl font-semibold text-vanta-white mb-2">
         {DEMO_COACH.name} · {DEMO_COACH.team}
       </h2>
@@ -586,23 +586,23 @@ function CtaSection() {
         Ready to see it live?
       </h2>
       <p className="text-sm text-vanta-ash mb-8 max-w-xl">
-        Request a founding coach beta or explore the app directly. Demo data
-        is pre-loaded — no account required.
+        Join the Vanta beta or open the seeded athlete or Coach OS demo — no
+        account required.
       </p>
       <div className="flex flex-wrap gap-4">
         <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
-          Request Coach Beta
+          Join the Beta
         </Link>
         <Link href="/coach" className={marketingHeroSecondaryLinkClasses()}>
-          Open Coach View →
+          View Coach OS →
         </Link>
         <Link href="/app" className={marketingHeroSecondaryLinkClasses()}>
-          Open Athlete View →
+          Open Athlete App →
         </Link>
       </div>
       <p className="mt-6 font-mono text-xs text-vanta-smoke">
         Demo data is pre-seeded in localStorage. Use the reset button in the
-        app or coach view to start fresh.
+        app or Coach OS to start fresh.
       </p>
     </section>
   );
@@ -643,7 +643,7 @@ export function DemoShowcase() {
               "font-mono text-xs uppercase tracking-widest text-vanta-smoke transition-colors hover:text-vanta-white"
             )}
           >
-            Coach View
+            Coach OS
           </Link>
           <Link
             href="/app"
@@ -652,7 +652,7 @@ export function DemoShowcase() {
               "font-mono text-xs uppercase tracking-widest text-vanta-smoke transition-colors hover:text-vanta-white"
             )}
           >
-            Athlete View
+            Athlete app
           </Link>
         </div>
       </div>
@@ -672,7 +672,7 @@ export function DemoShowcase() {
 
       <footer className="border-t border-vanta-steel px-6 py-6 text-center">
         <p className="font-mono text-xs uppercase tracking-widest text-vanta-smoke">
-          Vanta · Investor Demo · All data seeded · Not live CV
+          Vanta · Product demo · All data seeded · Not live analysis
         </p>
       </footer>
     </div>

@@ -1,7 +1,7 @@
 {
   "name": "Vanta",
   "short_name": "Vanta",
-  "description": "Coach-first movement feedback. Every rep has direction.",
+  "description": "Athletic performance and coaching. Train smarter. Coach with clarity.",
   "start_url": "/app",
   "display": "standalone",
   "background_color": "#0A0A0A",

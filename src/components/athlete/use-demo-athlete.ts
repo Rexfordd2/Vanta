@@ -113,7 +113,7 @@ export function useDemoAthlete() {
       .catch(() => {
         if (!cancelled) {
           setAthleteWorkspaceSyncError(
-            "Could not sync your athlete workspace. You can retry or keep using offline-safe views."
+            "Could not sync your training data. Retry or continue with offline-safe views."
           );
           setState(EMPTY_ATHLETE_FALLBACK);
         }

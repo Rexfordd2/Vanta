@@ -11,7 +11,7 @@ import { athleteMainSpaced } from "@/components/shell/athlete-main-classes";
 
 export function ScreenLoading({
   title,
-  detail = "Fetching your workspace and latest analysis state.",
+  detail = "Fetching your reps and latest analysis…",
   backFallback,
 }: {
   title: string;
@@ -33,7 +33,7 @@ export function ScreenLoading({
         <Card flush className="border-edge/80 bg-depth/90 shadow-vanta-md">
           <div className="flex flex-col gap-4 p-5 sm:p-6">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={modeBadge}>{FLAGS.demoMode ? "Demo workspace" : "Athlete workspace"}</Badge>
+              <Badge variant={modeBadge}>{FLAGS.demoMode ? "Demo" : "Athlete"}</Badge>
               <Skeleton className="h-6 w-32" aria-hidden />
             </div>
             <p className="text-base font-medium text-fg">{title}</p>

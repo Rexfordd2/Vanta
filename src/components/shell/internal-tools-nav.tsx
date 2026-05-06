@@ -41,7 +41,7 @@ export function InternalToolsNav() {
         className={internalNavLinkClasses(pathname.startsWith("/coach"))}
         aria-current={pathname.startsWith("/coach") ? "page" : undefined}
       >
-        Coach app
+        Coach OS
       </Link>
       {FLAGS.demoMode ? (
         <Link
@@ -54,7 +54,7 @@ export function InternalToolsNav() {
       ) : (
         <span
           className="font-mono text-[10px] uppercase tracking-[0.14em] text-vanta-smoke/45 sm:text-[11px]"
-          title="Enable NEXT_PUBLIC_DEMO_MODE=true to open the investor demo."
+          title="Enable NEXT_PUBLIC_DEMO_MODE=true to open the product demo."
         >
           Demo off
         </span>

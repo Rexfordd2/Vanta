@@ -7,7 +7,7 @@ import { SkipToContent } from "@/components/shell/skip-to-content";
 
 export const metadata: Metadata = {
   title: {
-    default: "Coach",
+    default: "Coach OS",
     template: `%s | ${BRAND.name} Coach`,
   },
 };

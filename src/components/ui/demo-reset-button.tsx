@@ -76,7 +76,7 @@ export function DemoModeBanner({ onReset }: { onReset?: () => void }) {
       <div className="flex items-center gap-2">
         <span className="h-1.5 w-1.5 rounded-full bg-signal-amber animate-pulse flex-shrink-0" />
         <p className="font-mono text-xs uppercase tracking-widest text-signal-amber">
-          Demo Mode · Seeded data · No real CV
+          Demo Mode · Seeded data · Not live analysis
         </p>
       </div>
       <DemoResetButton onReset={onReset} />

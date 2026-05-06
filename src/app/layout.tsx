@@ -19,29 +19,30 @@ const barlowDisplay = Barlow_Semi_Condensed({
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND.name} — Coach-first movement feedback`,
+    default: `${BRAND.name} — Train smarter. Coach with clarity.`,
     template: `%s | ${BRAND.name}`,
   },
   description:
-    "Vanta turns recorded reps into coach-reviewed scores, targeted cues, and proof of improvement. Built for speed-power athletes.",
+    "Athletic performance and coaching platform: capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
   keywords: [
-    "coach feedback software",
-    "athlete movement analysis",
-    "sports performance technology",
-    "movement correction app",
-    "football speed training",
-    "coach beta program",
+    "athletic performance software",
+    "coach athlete platform",
+    "movement analysis",
+    "sports coaching technology",
+    "readiness tracking",
+    "strength training feedback",
+    "coach beta",
     "rep scoring",
-    "movement quality score",
-    "athlete improvement tracking",
+    "Coaching OS",
+    "team training",
   ],
   authors: [{ name: "Vanta" }],
   creator: "Vanta",
   metadataBase: new URL(BRAND.url),
   openGraph: {
-    title: `${BRAND.name} — Every rep has direction.`,
+    title: `${BRAND.name} — Train smarter. Coach with clarity.`,
     description:
-      "Give every athlete clearer movement feedback without slowing training down. Coach-first. Rep by rep.",
+      "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
     type: "website",
     url: BRAND.url,
     siteName: BRAND.name,
@@ -49,9 +50,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: `${BRAND.name} — Coach-first movement feedback`,
+    title: `${BRAND.name} — Train smarter. Coach with clarity.`,
     description:
-      "Turn recorded reps into immediate correction, retry, and proof of improvement.",
+      "Athletic performance and coaching platform for clearer training decisions.",
   },
   robots: {
     index: true,

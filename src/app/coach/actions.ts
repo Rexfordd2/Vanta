@@ -50,7 +50,7 @@ async function getAuthenticatedCoach() {
 
 /**
  * Loads the full coach workspace state from Supabase.
- * Returns null if the coach has no team roster yet.
+ * Returns null only if the coach has no active team assignment.
  */
 export async function loadCoachStateAction(): Promise<CoachWorkspaceState | null> {
   const { user, supabase } = await getAuthenticatedCoach();

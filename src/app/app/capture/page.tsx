@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-export const metadata = { title: "Grade a Clip" };
+export const metadata = { title: "Grade" };
 
 /**
  * Legacy /app/capture → /app/grade with query string preserved for bookmarks.

@@ -2535,7 +2535,7 @@ export function AthleteTrialsScreen() {
   const [showScoringInfo, setShowScoringInfo] = useState(false);
 
   if (!ready || !state) {
-    return <ScreenLoading title="Just Lift" detail="Loading challenge workspace." />;
+    return <ScreenLoading title="Just Lift" detail="Loading mission…" />;
   }
 
   if (!FLAGS.gameMode) {

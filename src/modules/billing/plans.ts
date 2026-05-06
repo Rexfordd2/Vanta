@@ -26,11 +26,11 @@ export const BILLING_PLANS: BillingPlan[] = [
     includedAthleteSeats: 25,
     additionalSeatPriceUsd: null,
     description:
-      "Coach-first subscription for programs that want clearer correction loops across a full athlete group.",
+      "Coach subscription for programs that want rep grading, readiness signals, a review queue, and roster-wide trends.",
     features: [
-      "25 athlete seats included under one coach account",
-      "Coach review workflow and override controls",
-      "Just Lift assignment and proof-of-improvement views",
+      "25 athlete seats under one coach account",
+      "Coach review queue with override controls",
+      "Just Lift assignments and proof-of-improvement views",
       "Priority onboarding during beta",
     ],
   },

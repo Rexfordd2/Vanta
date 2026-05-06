@@ -17,7 +17,7 @@ export const BRAND = {
 
   /** What the product promises */
   promise:
-    "Vanta turns recorded reps into immediate correction, retry, and proof of improvement.",
+    "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
 
   /** Brand positioning feel — not copy, used to guide tone decisions */
   feel: ["weapon first", "lab second", "movement third"] as const,
@@ -45,10 +45,10 @@ export const BRAND = {
 
   /** Primary CTA copy — used on marketing, onboarding, and nav */
   cta: {
-    primary: "Request coach beta",
-    beta: "Request coach beta",
+    primary: "Join the Beta",
+    beta: "Join the Beta",
     seeDemo: "See a sample breakdown",
-    startCapture: "Start capture",
+    startCapture: "Start Training",
     viewResult: "See Your Score",
     assignTrial: "Assign Trial",
     reviewRep: "Review Rep",
@@ -82,7 +82,7 @@ export const BRAND = {
       trends: "Trends",
     },
     marketing: {
-      beta: "Coach Beta",
+      beta: "Join the Beta",
       demo: "Sample Breakdown",
       login: "Sign In",
     },
@@ -136,14 +136,15 @@ export const COPY = {
   },
   trials: {
     title: "Just Lift",
-    description: "Move with control. Beat your rhythm. Improve your score.",
+    description:
+      "Assigned coaching loops — stay in rhythm, log reps, and prove the cue stuck.",
     complete: "Trial Complete — Proof of Improvement Generated",
     expired: "Trial Expired",
     inProgress: "Trial In Progress",
     pending: "Assigned — Not Started",
   },
   coach: {
-    panelTitle: "Coach View",
+    panelTitle: "Coach OS",
     overrideLabel: "Override Analysis",
     reviewQueueLabel: "Queue",
     certifiedLabel: "Coach Certified",
