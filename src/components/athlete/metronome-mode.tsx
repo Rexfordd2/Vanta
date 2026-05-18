@@ -18,6 +18,12 @@ import {
   type MetronomeMovementPhase,
   type BeatGrid,
 } from "@/lib/game/metronome";
+import {
+  subdivisionsPerBeatFromMetronomeLabel,
+  sanitizeBeatSyncScoringMovement,
+  sanitizeTempoRelation,
+  type BeatTempoRelation,
+} from "@/lib/game/beat-sync";
 import { computeRhythmScore } from "@/lib/game/rhythm-scoring";
 import { MusicBankPanel } from "@/components/athlete/music-bank-panel";
 import {
@@ -108,6 +114,9 @@ export function MetronomeModeScreen() {
   const [movementPhase, setMovementPhase] =
     useState<MetronomeMovementPhase>("full_rep");
 
+  const [tempoRelation, setTempoRelation] = useState<BeatTempoRelation>("normal");
+  const [calibrationOffsetMs, setCalibrationOffsetMs] = useState(0);
+
   // Playback state
   const [status, setStatus] = useState<MetronomeStatus>("idle");
   const [beatCount, setBeatCount] = useState(0);
@@ -141,6 +150,8 @@ export function MetronomeModeScreen() {
   const beatCountRef = useRef(0);
   const statusRef = useRef<MetronomeStatus>("idle");
   const gridRef = useRef<BeatGrid | null>(null);
+  /** Wall clock when audible metronome started — aligns rep taps vs the beat grid. */
+  const metronomeStartWallMsRef = useRef<number | null>(null);
 
   // ── Derived ───────────────────────────────────────────────────────────────
 
@@ -240,6 +251,7 @@ export function MetronomeModeScreen() {
     gridRef.current = grid;
     beatCountRef.current = 0;
     nextBeatTimeRef.current = ctx.currentTime + 0.05;
+    metronomeStartWallMsRef.current = Date.now();
     statusRef.current = "running";
     setStatus("running");
     setBeatCount(0);
@@ -261,6 +273,7 @@ export function MetronomeModeScreen() {
     setRepTimestamps([]);
     setScoredResult(null);
     setScoreError(null);
+    metronomeStartWallMsRef.current = null;
     setSaveNote(null);
     setMetronomeSourceTrack(null);
   }, [stopScheduler]);
@@ -327,11 +340,24 @@ export function MetronomeModeScreen() {
     setScorePending(true);
     try {
       const timestamps = repTimestamps.map((r) => r.capturedAt);
+      const syncedMovement =
+        sanitizeBeatSyncScoringMovement(movementPhase) ?? "full_rep";
       const result = computeRhythmScore({
         targetBpm: safeBpm,
         repTimestampsMs: timestamps,
         source: "heuristic",
         confidence: 0.6,
+        beatSync: {
+          ...(metronomeStartWallMsRef.current != null
+            ? { startTimestampMs: metronomeStartWallMsRef.current }
+            : {}),
+          movementType: syncedMovement,
+          ...(calibrationOffsetMs !== 0 && Number.isFinite(calibrationOffsetMs)
+            ? { offsetMs: calibrationOffsetMs }
+            : {}),
+          subdivisionsPerBeat: subdivisionsPerBeatFromMetronomeLabel(subdivision),
+          tempoRelation: sanitizeTempoRelation(tempoRelation),
+        },
       });
       setScoredResult(result);
     } catch {
@@ -384,11 +410,26 @@ export function MetronomeModeScreen() {
         confidence: scoredResult.confidence,
         rawOutput: {
           rhythm: scoredResult,
+          metronomeStartTimestampMs: metronomeStartWallMsRef.current,
+          calibrationOffsetMs,
+          beatSync: {
+            ...(metronomeStartWallMsRef.current != null
+              ? { startTimestampMs: metronomeStartWallMsRef.current }
+              : {}),
+            movementType:
+              sanitizeBeatSyncScoringMovement(movementPhase) ?? "full_rep",
+            ...(calibrationOffsetMs !== 0 && Number.isFinite(calibrationOffsetMs)
+              ? { offsetMs: calibrationOffsetMs }
+              : {}),
+            subdivisionsPerBeat: subdivisionsPerBeatFromMetronomeLabel(subdivision),
+            tempoRelation: sanitizeTempoRelation(tempoRelation),
+          },
           metronomeSettings: {
             bpm: safeBpm,
             subdivision,
             beatsPerRep: safeBeatsPerRep,
             movementPhase,
+            tempoRelation: sanitizeTempoRelation(tempoRelation),
           },
           repTimestampsMs: repTimestamps.map((r) => r.capturedAt),
           scoreModel: "Metronome: tempo accuracy from rep timing vs target BPM.",
@@ -616,8 +657,8 @@ export function MetronomeModeScreen() {
                 <p className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-2">
                   Subdivision
                 </p>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["1/1", "1/2", "1/4"] as MetronomeSubdivision[]).map(
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(["1/1", "1/2", "1/4", "1/8"] as MetronomeSubdivision[]).map(
                     (sub) => (
                       <Button
                         key={sub}
@@ -658,6 +699,51 @@ export function MetronomeModeScreen() {
                 />
               </div>
 
+              {/* Felt tempo + calibration */}
+              <div className="flex flex-col gap-2">
+                <p className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-1">
+                  Felt tempo (vs labelled BPM)
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(
+                    [
+                      ["normal", "Straight"],
+                      ["half_time", "Half-time"],
+                      ["double_time", "Double-time"],
+                    ] as const
+                  ).map(([val, label]) => (
+                    <Button
+                      key={val}
+                      variant={tempoRelation === val ? "primary" : "secondary"}
+                      size="sm"
+                      type="button"
+                      onClick={() => setTempoRelation(sanitizeTempoRelation(val))}
+                      disabled={isRunning}
+                    >
+                      {label}
+                    </Button>
+                  ))}
+                </div>
+                <label
+                  htmlFor="beat-calibration-ms"
+                  className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mt-1"
+                >
+                  Beat offset (ms) if audio feels late (+) or early (−)
+                </label>
+                <input
+                  id="beat-calibration-ms"
+                  type="number"
+                  step={10}
+                  value={calibrationOffsetMs}
+                  onChange={(e) => {
+                    const n = Number(e.target.value);
+                    setCalibrationOffsetMs(Number.isFinite(n) ? n : 0);
+                  }}
+                  disabled={isRunning}
+                  className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
+                />
+              </div>
+
               {/* Movement phase */}
               <div>
                 <p className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-2">
@@ -670,6 +756,7 @@ export function MetronomeModeScreen() {
                       ["eccentric", "Eccentric"],
                       ["concentric", "Concentric"],
                       ["isometric", "Isometric"],
+                      ["plyometric", "Plyometric"],
                     ] as [MetronomeMovementPhase, string][]
                   ).map(([val, label]) => (
                     <Button

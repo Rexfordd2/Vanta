@@ -1,10 +1,11 @@
-export type MetronomeSubdivision = "1/1" | "1/2" | "1/4";
+export type MetronomeSubdivision = "1/1" | "1/2" | "1/4" | "1/8";
 
 export type MetronomeMovementPhase =
   | "full_rep"
   | "eccentric"
   | "concentric"
-  | "isometric";
+  | "isometric"
+  | "plyometric";
 
 export type MetronomeSettings = {
   bpm: number;
@@ -36,6 +37,8 @@ function subdivisionFactor(subdivision: MetronomeSubdivision): number {
       return 2;
     case "1/4":
       return 4;
+    case "1/8":
+      return 8;
     default:
       return 1;
   }
@@ -67,7 +70,7 @@ export function sanitizeBeatsPerRep(value: unknown): number {
  * Validates a subdivision string. Falls back to "1/1" for unknown values.
  */
 export function sanitizeSubdivision(value: unknown): MetronomeSubdivision {
-  if (value === "1/1" || value === "1/2" || value === "1/4") {
+  if (value === "1/1" || value === "1/2" || value === "1/4" || value === "1/8") {
     return value;
   }
   return "1/1";
@@ -81,7 +84,8 @@ export function sanitizeMovementPhase(value: unknown): MetronomeMovementPhase {
     value === "full_rep" ||
     value === "eccentric" ||
     value === "concentric" ||
-    value === "isometric"
+    value === "isometric" ||
+    value === "plyometric"
   ) {
     return value;
   }

@@ -132,7 +132,7 @@ src/
 | `GET /api/health` | Open | Liveness probe |
 | `GET /api/internal/readiness` | Bearer-gated when secret set | Deep readiness check (JSON) |
 | `GET /api/launch/status` | Open | Billing/analytics flags + `deployment` snapshot (`demoMode`, `demoModeSetting`, anon key flag, Supabase host, app origin) |
-| `POST /api/analyze` | Bearer-gated | CV analysis orchestration |
+| `POST /api/analyze` | Bearer-gated | Same scoring orchestration + pose payload contract as athlete flows; intended for Bearer-authenticated callers (CLI, workers). Browser uploads primarily use **`analyzeRepAction`** with optional client-extracted **`poseFrames`**. |
 | `POST /api/events` | Open | Analytics event ingestion |
 | `POST /api/billing/checkout` | Public (no login required; session optional for profile link) | Stripe checkout session creation |
 | `POST /api/webhooks/stripe` | Stripe-signed | Billing webhook handler |

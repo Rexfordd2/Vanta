@@ -30,12 +30,15 @@ import { COPY, BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
 import {
   getRepResultForAthleteAction,
+  getRepCaptureForAthleteAction,
+  type RepCaptureSnapshot,
   type RepResultData,
 } from "@/app/app/actions";
 import {
   athleteMainDenseFlow,
   athleteMainSpaced,
 } from "@/components/shell/athlete-main-classes";
+import { clearInflightRep } from "@/lib/athlete/inflight-rep";
 
 // ─── Shared state shape ───────────────────────────────────────────────────────
 
@@ -44,13 +47,15 @@ const REVIEW_POLL_INTERVAL_MS = 5_000;
 type ScreenState =
   | { phase: "loading" }
   | { phase: "not_found" }
-  | { phase: "ready"; data: RepResultData };
+  | { phase: "ready"; data: RepResultData }
+  | { phase: "failed_capture"; capture: RepCaptureSnapshot };
 
 /**
  * Loads a rep result and polls every 5 s when the rep is awaiting coach review.
  * Polling stops once published_to_athlete flips to true (coach has reviewed).
  */
 function useRepResult(repId: string) {
+  const router = useRouter();
   const [screen, setScreen] = useState<ScreenState>({ phase: "loading" });
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -69,9 +74,35 @@ function useRepResult(repId: string) {
       if (cancelled) return;
 
       if (!data) {
-        setScreen({ phase: "not_found" });
+        const capture = await getRepCaptureForAthleteAction(repId);
+        if (cancelled) return;
+
+        if (!capture) {
+          setScreen({ phase: "not_found" });
+          return;
+        }
+
+        const t = capture.analysisStatus;
+        if (t === "failed" || t === "grading_failed") {
+          setScreen({ phase: "failed_capture", capture });
+          return;
+        }
+
+        if (
+          t === "completed" ||
+          t === "published" ||
+          t === "needs_review" ||
+          t === "graded"
+        ) {
+          setScreen({ phase: "not_found" });
+          return;
+        }
+
+        router.replace(`/app/processing/${repId}`);
         return;
       }
+
+      clearInflightRep();
 
       setScreen({ phase: "ready", data });
 
@@ -95,7 +126,7 @@ function useRepResult(repId: string) {
       cancelled = true;
       stopPolling();
     };
-  }, [repId, stopPolling]);
+  }, [repId, router, stopPolling]);
 
   return screen;
 }
@@ -212,6 +243,131 @@ function BetaScoreBanner({ data }: { data: RepResultData }) {
   );
 }
 
+function resolveDisplayOverall(data: RepResultData): number | null {
+  if (data.videoGrading) {
+    if (data.videoGrading.sufficient && data.videoGrading.overallScore != null) {
+      return data.videoGrading.overallScore;
+    }
+    return null;
+  }
+  return data.totalScore;
+}
+
+function formatCategoryScore(v: number | null): string {
+  if (v == null) return "—";
+  return String(Math.round(v));
+}
+
+function VideoPerformanceCard({ data }: { data: RepResultData }) {
+  const vg = data.videoGrading;
+  if (!vg) return null;
+
+  if (!vg.sufficient) {
+    return (
+      <Card flush className="border border-signal-amber/20">
+        <div className="p-4">
+          <p className="label mb-2">Performance grade</p>
+          <p className="text-vanta-white text-lg font-semibold mb-2">Insufficient data</p>
+          <p className="text-vanta-smoke text-sm mb-3">
+            We could not turn this video into a fair numeric grade. Common causes are missing body
+            tracking, joints out of frame, very low lighting, or a clip that is too short after
+            processing.
+          </p>
+          {vg.insufficientReasons.length > 0 && (
+            <ul className="list-disc pl-5 text-vanta-smoke text-sm space-y-1 mb-4">
+              {vg.insufficientReasons.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          )}
+          {vg.coachingTips.length > 0 && (
+            <div>
+              <p className="label mb-2">Next capture tips</p>
+              <ul className="list-disc pl-5 text-vanta-ash text-sm space-y-1">
+                {vg.coachingTips.map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </Card>
+    );
+  }
+
+  const categories: Array<{ label: string; value: number | null; hint?: string }> = [
+    { label: "Movement quality", value: vg.movementQualityScore },
+    { label: "Joint alignment", value: vg.jointAlignmentScore },
+    { label: "Velocity / intent", value: vg.velocityScore, hint: "From motion speed when available." },
+    { label: "Tempo sync", value: vg.tempoSyncScore, hint: "Only when BPM and rep timing are available." },
+    { label: "Rep consistency", value: vg.repConsistencyScore, hint: "Across repeats in this clip or vs recent reps." },
+  ];
+
+  return (
+    <Card flush>
+      <div className="p-4 space-y-4">
+        <div>
+          <p className="label mb-2">Performance breakdown</p>
+          <p className="text-vanta-smoke text-xs">
+            Scores are 0–100. Missing categories were not counted in your overall grade; weights were
+            renormalized.
+          </p>
+        </div>
+        {categories.map((c) => (
+          <MetricRow
+            key={c.label}
+            label={c.label}
+            value={formatCategoryScore(c.value)}
+            sublabel={c.hint}
+          />
+        ))}
+        {Object.keys(vg.normalizedWeights).length > 0 && (
+          <p className="text-vanta-smoke text-xs">
+            Weights used (normalized):{" "}
+            {Object.entries(vg.normalizedWeights)
+              .map(([k, v]) => `${k.replace(/_/g, " ")} ${Math.round(v * 100)}%`)
+              .join(" · ")}
+          </p>
+        )}
+        {vg.coachingTips.length > 0 && (
+          <div>
+            <p className="label mb-2">Coaching tips</p>
+            <ul className="list-disc pl-5 text-vanta-ash text-sm space-y-1">
+              {vg.coachingTips.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {(vg.strengths.length > 0 || vg.improvements.length > 0) && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {vg.strengths.length > 0 && (
+              <div>
+                <p className="label mb-2 text-signal-green">What went well</p>
+                <ul className="list-disc pl-5 text-vanta-ash text-sm space-y-1">
+                  {vg.strengths.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {vg.improvements.length > 0 && (
+              <div>
+                <p className="label mb-2 text-signal-amber">Focus next</p>
+                <ul className="list-disc pl-5 text-vanta-ash text-sm space-y-1">
+                  {vg.improvements.map((t) => (
+                    <li key={t}>{t}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 // ─── Result screen ────────────────────────────────────────────────────────────
 
 export function RealRepResultScreen() {
@@ -221,6 +377,24 @@ export function RealRepResultScreen() {
 
   if (screen.phase === "loading") return <Loading title="Rep Result" />;
   if (screen.phase === "not_found") return <NotFound title="Rep Result" />;
+  if (screen.phase === "failed_capture") {
+    const { capture } = screen;
+    return (
+      <>
+        <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
+        <main className={athleteMainSpaced()}>
+          <EmptyState
+            title="Scoring didn't finish"
+            description={
+              capture.uploadError ??
+              "This rep stopped during processing or grading. Open the analysis screen to retry safely."
+            }
+            action={{ label: "Retry analysis", href: `/app/processing/${capture.id}` as Route }}
+          />
+        </main>
+      </>
+    );
+  }
 
   const { data } = screen;
   const movementName =
@@ -229,6 +403,7 @@ export function RealRepResultScreen() {
   const weakestMetrics = [...data.metricScores]
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
+  const displayOverall = resolveDisplayOverall(data);
 
   return (
     <>
@@ -264,10 +439,21 @@ export function RealRepResultScreen() {
                   : "Confidence score wasn’t saved for this rep. Use the cues as guidance and retry if the read doesn’t match what you felt."}
               </p>
             </div>
-            <ScoreChip score={data.totalScore} size="xl" showBand />
+            {displayOverall != null ? (
+              <ScoreChip score={displayOverall} size="xl" showBand />
+            ) : (
+              <div
+                className="inline-flex flex-col items-center justify-center rounded-sm border border-vanta-steel px-6 py-4 font-mono text-vanta-smoke"
+                aria-label="No overall score available"
+              >
+                <span className="text-2xl font-bold">—</span>
+                <span className="text-xs mt-1">No overall grade</span>
+              </div>
+            )}
           </div>
         </Card>
 
+        <VideoPerformanceCard data={data} />
         <Card
           accent={
             data.primaryFaultSeverity === "critical" ? "red" : "amber"
@@ -394,6 +580,27 @@ export function RealBreakdownScreen() {
 
   if (screen.phase === "loading") return <Loading title="Breakdown" />;
   if (screen.phase === "not_found") return <NotFound title="Breakdown" />;
+  if (screen.phase === "failed_capture") {
+    const { capture } = screen;
+    return (
+      <>
+        <AthleteHeader
+          title="Breakdown"
+          back={{ href: "/app/grade" as Route, label: BRAND.nav.athlete.grade }}
+        />
+        <main className={athleteMainSpaced()}>
+          <EmptyState
+            title="Scoring didn't finish"
+            description={
+              capture.uploadError ??
+              "This rep stopped during processing or grading. Open the analysis screen to retry safely."
+            }
+            action={{ label: "Retry analysis", href: `/app/processing/${capture.id}` as Route }}
+          />
+        </main>
+      </>
+    );
+  }
 
   const { data } = screen;
   const movementName =
@@ -403,6 +610,7 @@ export function RealBreakdownScreen() {
     hour: "2-digit",
     minute: "2-digit",
   });
+  const displayOverall = resolveDisplayOverall(data);
 
   return (
     <>
@@ -423,10 +631,15 @@ export function RealBreakdownScreen() {
               </p>
               <p className="text-vanta-smoke text-sm">Scored {scoredAt}</p>
             </div>
-            <ScoreChip score={data.totalScore} size="lg" showBand />
+            {displayOverall != null ? (
+              <ScoreChip score={displayOverall} size="lg" showBand />
+            ) : (
+              <div className="font-mono text-vanta-smoke text-lg">—</div>
+            )}
           </div>
         </Card>
 
+        <VideoPerformanceCard data={data} />
         <Card flush>
           <div className="p-4">
             <p className="label mb-3">All metrics</p>

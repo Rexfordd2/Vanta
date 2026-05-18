@@ -21,7 +21,25 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+const { mockHasServiceRole, mockSchedulePipeline, mockRunVideoPipeline } = vi.hoisted(
+  () => ({
+    mockHasServiceRole: vi.fn().mockReturnValue(false),
+    mockSchedulePipeline: vi.fn(),
+    mockRunVideoPipeline: vi.fn().mockResolvedValue(undefined),
+  })
+);
+
 // ─── Module mocks (hoisted by Vitest) ─────────────────────────────────────────
+
+vi.mock("@/lib/supabase/env", () => ({
+  hasSupabaseServiceRoleEnv: () => mockHasServiceRole(),
+}));
+
+vi.mock("@/modules/rep-processing/rep-video-pipeline", () => ({
+  scheduleRepVideoPipeline: (...args: unknown[]) => mockSchedulePipeline(...args),
+  runRepVideoPipelineWithClient: (...args: unknown[]) => mockRunVideoPipeline(...args),
+  runRepVideoPipelineJob: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/ssr", () => ({
   createSupabaseServerComponentClient: vi.fn(),
@@ -103,6 +121,7 @@ import {
   triggerRepAnalysisFromCaptureAction,
 } from "@/app/app/actions";
 import type { AnalysisStatus } from "@/lib/supabase/database.types";
+import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -119,6 +138,8 @@ function makeRepCaptureRow(
     movement_id: string;
     camera_angle: string | null;
     duration_ms: number | null;
+    storage_bucket: string | null;
+    video_path: string | null;
   }> = {}
 ) {
   return {
@@ -130,8 +151,8 @@ function makeRepCaptureRow(
     analysis_status: overrides.analysis_status ?? ("queued" as AnalysisStatus),
     rep_band: null,
     primary_score: null,
-    storage_bucket: null,
-    video_path: null,
+    storage_bucket: overrides.storage_bucket ?? null,
+    video_path: overrides.video_path ?? null,
     thumbnail_bucket: null,
     thumbnail_path: null,
     duration_ms: overrides.duration_ms ?? null,
@@ -210,6 +231,7 @@ const mockedOrchestrate = vi.mocked(orchestrateAnalysis);
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockHasServiceRole.mockReturnValue(false);
 });
 
 // ─── 1. getRepCaptureForAthleteAction — valid access ─────────────────────────
@@ -319,10 +341,15 @@ describe("triggerRepAnalysisFromCaptureAction — queued → completed flow", ()
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("triggered");
-    expect(result.repCaptureId).toBe(REP_ID);
-    expect(result.repAnalysisId).toBe("analysis-uuid-001");
-    expect(result.totalScore).toBe(78);
+    expect(result).toMatchObject({
+      success: true,
+      data: {
+        outcome: "triggered",
+        repCaptureId: REP_ID,
+        repAnalysisId: "analysis-uuid-001",
+        totalScore: 78,
+      },
+    });
   });
 
   it("stamps the capture row to 'processing' before running analysis", async () => {
@@ -373,7 +400,7 @@ describe("triggerRepAnalysisFromCaptureAction — queued → completed flow", ()
 // ─── 4. triggerRepAnalysisFromCaptureAction — already complete ────────────────
 
 describe("triggerRepAnalysisFromCaptureAction — already complete", () => {
-  it.each(["completed", "published", "needs_review"] as AnalysisStatus[])(
+  it.each(["completed", "published", "needs_review", "graded"] as AnalysisStatus[])(
     "returns 'already_complete' for status '%s' without re-running analysis",
     async (status) => {
       const row = makeRepCaptureRow({ analysis_status: status });
@@ -384,8 +411,10 @@ describe("triggerRepAnalysisFromCaptureAction — already complete", () => {
 
       const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-      expect(result.outcome).toBe("already_complete");
-      expect(result.repCaptureId).toBe(REP_ID);
+      expect(result.success).toBe(true);
+      if (!result.success) throw new Error("unexpected");
+      expect(result.data.outcome).toBe("already_complete");
+      expect(result.data.repCaptureId).toBe(REP_ID);
       expect(mockedOrchestrate).not.toHaveBeenCalled();
     }
   );
@@ -412,9 +441,10 @@ describe("triggerRepAnalysisFromCaptureAction — failed state handling", () => 
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
-    expect(result.repCaptureId).toBe(REP_ID);
-    expect(result.error).toContain("Landmark extraction timeout");
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VIDEO_PROCESSING_FAILED");
+    expect(result.error.message).toBe(FRIENDLY_MESSAGES.VIDEO_PROCESSING_FAILED);
 
     // The capture row must be stamped "failed" so the processing page can surface it
     const failedUpdate = updateSpy.mock.calls.find(
@@ -437,9 +467,10 @@ describe("triggerRepAnalysisFromCaptureAction — failed state handling", () => 
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
-    expect(typeof result.error).toBe("string");
-    expect(result.error!.length).toBeGreaterThan(0);
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VIDEO_PROCESSING_FAILED");
+    expect(result.error.message).toBe(FRIENDLY_MESSAGES.VIDEO_PROCESSING_FAILED);
   });
 });
 
@@ -485,7 +516,9 @@ describe("triggerRepAnalysisFromCaptureAction — re-trigger stuck processing re
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
     // "processing" is not a terminal status, so analysis must re-run
-    expect(result.outcome).toBe("triggered");
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("unexpected");
+    expect(result.data.outcome).toBe("triggered");
     expect(mockedOrchestrate).toHaveBeenCalledTimes(1);
   });
 
@@ -552,8 +585,10 @@ describe("triggerRepAnalysisFromCaptureAction — re-trigger stuck processing re
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
-    expect(result.error).toContain("GPU unavailable");
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VIDEO_PROCESSING_FAILED");
+    expect(result.error.message).toBe(FRIENDLY_MESSAGES.VIDEO_PROCESSING_FAILED);
 
     const failedStamp = updateSpy.mock.calls.find(
       (args: unknown[]) =>
@@ -573,8 +608,9 @@ describe("triggerRepAnalysisFromCaptureAction — not found / unauthorized", () 
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
-    expect(result.error).toMatch(/not found|access denied/i);
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VALIDATION_ERROR");
     expect(mockedOrchestrate).not.toHaveBeenCalled();
   });
 
@@ -586,7 +622,9 @@ describe("triggerRepAnalysisFromCaptureAction — not found / unauthorized", () 
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VALIDATION_ERROR");
     expect(mockedOrchestrate).not.toHaveBeenCalled();
   });
 
@@ -602,8 +640,52 @@ describe("triggerRepAnalysisFromCaptureAction — not found / unauthorized", () 
 
     const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
 
-    expect(result.outcome).toBe("failed");
-    expect(result.error).toMatch(/unknown movement/i);
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("unexpected");
+    expect(result.error.code).toBe("VALIDATION_ERROR");
     expect(mockedOrchestrate).not.toHaveBeenCalled();
+  });
+});
+
+// ─── 7. Video + service role — async enqueue (no in-request orchestrate) ─────
+
+describe("triggerRepAnalysisFromCaptureAction — video rep with service role", () => {
+  it("stamps processing, clears lease metadata, and schedules the pipeline worker", async () => {
+    mockHasServiceRole.mockReturnValue(true);
+    const row = makeRepCaptureRow({
+      analysis_status: "uploaded",
+      storage_bucket: "rep-videos",
+      video_path: "athlete/sess/rep/file.mp4",
+      duration_ms: 4000,
+    });
+    const updateSpy = vi.fn();
+
+    mockedCreateClient.mockResolvedValue(
+      makeSupabaseMock({
+        userId: ATHLETE_ID,
+        repData: row,
+        analysisUpdateSpy: updateSpy,
+      }) as never
+    );
+
+    const result = await triggerRepAnalysisFromCaptureAction(REP_ID);
+
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("unexpected");
+    expect(result.data.outcome).toBe("triggered");
+    expect(mockSchedulePipeline).toHaveBeenCalledWith(REP_ID);
+    expect(mockRunVideoPipeline).not.toHaveBeenCalled();
+    expect(mockedOrchestrate).not.toHaveBeenCalled();
+
+    const enqueueUpdate = updateSpy.mock.calls.find(
+      (args: unknown[]) =>
+        (args[0] as Record<string, unknown>)?.analysis_status === "processing"
+    );
+    expect(enqueueUpdate).toBeDefined();
+    const payload = enqueueUpdate![0] as Record<string, unknown>;
+    expect(payload.upload_error).toBeNull();
+    const meta = payload.upload_metadata as Record<string, unknown>;
+    expect(meta.processingLeaseUntil).toBeNull();
+    expect(typeof meta.pipelineEnqueuedAt).toBe("string");
   });
 });

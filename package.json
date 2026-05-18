@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium",
     "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
     "type-check": "tsc --noEmit",
     "seed:demo": "node scripts/seed-demo.mjs",
     "preflight": "node scripts/launch-preflight.mjs",
@@ -25,6 +29,7 @@
     "music-upload:smoke": "node scripts/music-upload-smoke.mjs"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.21",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.0",
     "class-variance-authority": "^0.7.1",
@@ -39,6 +44,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
     "@types/node": "^20",

@@ -1,5 +1,6 @@
 import { FLAGS } from "@/config/feature-flags";
 import { AthleteProcessingScreen } from "@/components/athlete/demo-screens";
+import { AthleteFlowErrorBoundary } from "@/components/athlete/athlete-flow-error-boundary";
 import { RealProcessingScreen } from "@/components/athlete/processing-screen";
 
 export const metadata = { title: "Analyzing…" };
@@ -16,5 +17,9 @@ export default function ProcessingPage() {
     return <AthleteProcessingScreen />;
   }
 
-  return <RealProcessingScreen />;
+  return (
+    <AthleteFlowErrorBoundary context="processing">
+      <RealProcessingScreen />
+    </AthleteFlowErrorBoundary>
+  );
 }

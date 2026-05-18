@@ -166,7 +166,7 @@ SELECT name, props, ts FROM analytics_events ORDER BY created_at DESC LIMIT 5;
 
 | Variable | Tier | Runtime | Code locations | Missing impact |
 |----------|------|---------|---------------|----------------|
-| `INTERNAL_READINESS_SECRET` | OPTIONAL-CB | Server-only | `src/lib/server/readiness.ts` · `scripts/launch-preflight.mjs` | When **unset**: `GET /api/internal/readiness` is open to any caller (dev-safe; not recommended on public URLs). When set but preflight shell value doesn't match: preflight FAIL on `/api/internal/readiness → 401`. |
+| `INTERNAL_READINESS_SECRET` | OPTIONAL-CB | Server-only | `src/lib/server/readiness.ts` · `scripts/launch-preflight.mjs` | When **unset**: `GET /api/internal/readiness` is open to any caller (dev-safe; **treat as launch-blocking on any host reachable from the public internet**). When set but preflight shell value doesn't match: preflight FAIL on `/api/internal/readiness → 401`. |
 
 **Security note:** Must not use a `NEXT_PUBLIC_` prefix. The value is never returned in any response; only a boolean presence check is exposed.
 
@@ -180,6 +180,8 @@ All have safe in-code defaults in `src/config/feature-flags.ts`. Set only to ove
 |----------|---------|---------|----------------|
 | `NEXT_PUBLIC_BILLING_ENABLED` | `false` | Client + Server | Gates paid-plan UI features. `false` means all features accessible. |
 | `NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK` | `true` | Client + Server | `true` = low-confidence reps routed to coach review queue (production-safe). |
+| `NEXT_PUBLIC_CLIENT_POSE` | `true` (when unset / empty) | Client + Server | `false` skips browser MediaPipe pose sampling before `analyzeRepAction`; scoring falls back to paths without frame data. |
+| `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE` | pinned jsDelivr default in code | Client | Optional CDN prefix for Mediapipe WASM assets; set if your CSP blocks the default origin. |
 | `ENABLE_DEBUG_LOGGING` | `false` | Server-only | No debug logs emitted. |
 | `SKIP_ANALYSIS_CACHE` | `false` | Server-only | Analysis cache enabled (normal operation). |
 
@@ -368,6 +370,8 @@ NEXT_PUBLIC_DEMO_MODE=true
 | `NEXT_PUBLIC_DEMO_MODE` | `src/config/feature-flags.ts` |
 | `NEXT_PUBLIC_BILLING_ENABLED` | `src/config/feature-flags.ts` |
 | `NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK` | `src/config/feature-flags.ts` |
+| `NEXT_PUBLIC_CLIENT_POSE` | `src/config/feature-flags.ts` |
+| `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE` | `src/lib/capture/extract-client-pose-frames.ts` |
 | `ENABLE_DEBUG_LOGGING` | `src/config/feature-flags.ts` |
 | `SKIP_ANALYSIS_CACHE` | `src/config/feature-flags.ts` |
 | `STRIPE_SECRET_KEY` | `src/modules/billing/plans.ts` |

@@ -1,0 +1,200 @@
+import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
+import { getScoringModel } from "@/modules/scoring-models";
+import { assignMissionFromRep, evaluateTrialCompletion } from "@/modules/missions";
+import {
+  writeRepAnalysis,
+  listAthleteSessions,
+} from "@/lib/supabase/repositories/sessions";
+import { mapScoringResultToWritePayload } from "@/lib/supabase/repositories/analysis-mapper";
+import { buildPoseSupplementaryRawPayload } from "@/lib/analysis/pose-analysis-supplement";
+import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
+import type { MovementId } from "@/types/movements";
+import type { AnalysisCameraAngle, MovementScoringResult } from "@/types/analysis";
+import type { Mission } from "@/types/missions";
+import {
+  listAthleteMissions,
+  createMission,
+  updateMission,
+} from "@/lib/supabase/repositories/missions";
+import type { SupabaseTypedClient } from "@/lib/supabase/types";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
+import { markRepCaptureGradingFailed } from "@/lib/rep-processing/grading-failure";
+import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-for-result";
+
+export interface RunAnalysisForCaptureResult {
+  repCaptureId: string;
+  repAnalysisId: string;
+  totalScore: number;
+  confidenceLevel: "high" | "medium" | "low";
+  requiresReview: boolean;
+}
+
+/**
+ * Runs the scoring pipeline for an existing rep_captures row and persists the
+ * result. Shared by submitRepAction, analyzeRepAction, and the async video pipeline.
+ */
+export async function runAnalysisForCaptureId(
+  supabase: SupabaseTypedClient,
+  userId: string,
+  captureId: string,
+  opts: {
+    sessionId: string;
+    movementId: MovementId;
+    cameraAngle: AnalysisCameraAngle;
+    retryOfRepId?: string | null;
+    poseFrames?: LandmarkFrame[];
+  }
+): Promise<RunAnalysisForCaptureResult> {
+  const { sessionId, movementId, cameraAngle, poseFrames } = opts;
+
+  try {
+    const sessions = await listAthleteSessions(supabase, userId);
+    const priorResults = sessions
+      .filter((s) => s.movement_id === movementId)
+      .slice(-2)
+      .map(() => ({ totalScore: 0 }));
+
+    const scoringModel = getScoringModel(movementId);
+    const hasPoseFrames = poseFrames != null && poseFrames.length >= MIN_FRAMES_REQUIRED;
+    const supplementaryRawPayload = buildPoseSupplementaryRawPayload(poseFrames);
+    const result = orchestrateAnalysis(
+      {
+        repId: captureId,
+        movementId,
+        cameraAngle,
+        previousResults: priorResults as unknown as MovementScoringResult[],
+        rawPayload: hasPoseFrames ? { poseFrames: poseFrames! } : undefined,
+      },
+      { isDemoMode: false }
+    );
+
+    const videoGrade = await computeVideoGradeForRepCapture(
+      supabase,
+      captureId,
+      sessionId,
+      result,
+      poseFrames
+    );
+
+    const payload = mapScoringResultToWritePayload(result, {
+      repCaptureId: captureId,
+      sessionId,
+      athleteId: userId,
+      scoringModelId: scoringModel.id,
+      supplementaryRawPayload,
+      videoGrade,
+    });
+
+    const written = await writeRepAnalysis(supabase, payload);
+
+    const effectiveScore = payload.analysis.primary_score ?? result.totalScore;
+    const missionResult: MovementScoringResult = {
+      ...result,
+      totalScore: effectiveScore,
+    };
+
+    await supabase
+      .from("rep_captures")
+      .update({
+        analysis_status: "graded",
+        primary_score: payload.analysis.primary_score,
+        rep_band: payload.analysis.rep_band,
+      })
+      .eq("id", captureId);
+
+    const activeMissions = await listAthleteMissions(supabase, userId);
+    const activeMovementMission = activeMissions.find(
+      (m) =>
+        m.movement_id === movementId &&
+        (m.status === "assigned" || m.status === "in_progress")
+    );
+
+    if (activeMovementMission) {
+      const domainMission: Mission = {
+        id: activeMovementMission.id,
+        movementId,
+        type: activeMovementMission.goal_type === "review" ? "review" : "threshold",
+        title: activeMovementMission.title,
+        description: activeMovementMission.description ?? "",
+        targetScore: activeMovementMission.target_score ?? 70,
+        status:
+          activeMovementMission.status === "in_progress" ? "in-progress" : "pending",
+        assignedAt: activeMovementMission.created_at,
+        expiresAt:
+          activeMovementMission.due_at ??
+          new Date(
+            new Date(activeMovementMission.created_at).getTime() + 48 * 60 * 60 * 1000
+          ).toISOString(),
+      };
+
+      const { completed, updatedMission } = evaluateTrialCompletion(
+        domainMission,
+        missionResult
+      );
+
+      if (completed) {
+        await updateMission(supabase, activeMovementMission.id, {
+          status: "completed",
+          completed_at: new Date().toISOString(),
+          result_summary: {
+            completionRepId: captureId,
+            finalScore: effectiveScore,
+          },
+        });
+      } else if (
+        updatedMission.status === "in-progress" &&
+        activeMovementMission.status !== "in_progress"
+      ) {
+        await updateMission(supabase, activeMovementMission.id, { status: "in_progress" });
+      }
+
+      if (completed) {
+        const nextMission = assignMissionFromRep(missionResult, new Date().toISOString());
+        await createMission(supabase, {
+          athlete_id: userId,
+          coach_id: userId,
+          movement_id: movementId,
+          goal_type:
+            nextMission.type === "review"
+              ? "review"
+              : nextMission.type === "threshold"
+                ? "score_target"
+                : "consistency",
+          status: "assigned",
+          title: nextMission.title,
+          description: nextMission.description,
+          target_score: nextMission.targetScore,
+          due_at: nextMission.expiresAt,
+          config: {
+            basedOnRepId: captureId,
+            primaryFaultId: result.primaryFault?.faultId ?? null,
+            primaryCueId: result.primaryCue?.cueId ?? null,
+          },
+        });
+      }
+    }
+
+    return {
+      repCaptureId: captureId,
+      repAnalysisId: written.analysis.id,
+      totalScore: payload.analysis.primary_score ?? result.totalScore,
+      confidenceLevel: result.confidenceRating.level,
+      requiresReview: result.confidenceRating.requiresReview,
+    };
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : "Grading failed unexpectedly.").slice(
+      0,
+      2000
+    );
+    const { data: cap } = await supabase
+      .from("rep_captures")
+      .select("analysis_status")
+      .eq("id", captureId)
+      .maybeSingle();
+
+    if (cap?.analysis_status === "grading") {
+      await markRepCaptureGradingFailed(supabase, captureId, msg);
+    }
+    throw err;
+  }
+}

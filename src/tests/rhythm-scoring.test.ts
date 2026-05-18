@@ -27,6 +27,7 @@ describe("computeRhythmScore", () => {
     const result = computeRhythmScore({
       targetBpm: 120,
       repTimestampsMs: [0, 530, 1040, 1600],
+      beatSync: null,
     });
 
     expect(result.detectedRepCount).toBe(4);

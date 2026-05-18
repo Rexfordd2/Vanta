@@ -15,6 +15,8 @@
 
 import type { MovementScoringResult } from "@/types/analysis";
 import type { ScoreBand } from "@/types/scoring";
+import { getBand } from "@/types/scoring";
+import type { VideoGradeReport } from "@/modules/video-grading/types";
 import type { RepBand, Json } from "@/lib/supabase/database.types";
 import type { InsertDto } from "@/lib/supabase/types";
 import type { AnalysisWritePayload } from "./sessions";
@@ -63,6 +65,13 @@ export interface AnalysisMappingContext {
    * The column accepts null — pass null if the model row hasn't been seeded.
    */
   scoringModelId: string | null;
+  /** Merged shallowly into `rep_analyses.raw_output` alongside notes + metricScores. */
+  supplementaryRawPayload?: Record<string, unknown>;
+  /**
+   * When set, drives `primary_score` / `rep_band` and is stored under `score_breakdown.videoGrade`.
+   * When omitted, legacy behaviour uses `result.totalScore` for `primary_score`.
+   */
+  videoGrade?: VideoGradeReport | null;
 }
 
 // ─── Mapper ───────────────────────────────────────────────────────────────────
@@ -77,6 +86,18 @@ export function mapScoringResultToWritePayload(
   result: MovementScoringResult,
   ctx: AnalysisMappingContext
 ): AnalysisWritePayload {
+  const { supplementaryRawPayload, videoGrade } = ctx;
+
+  const scoredPrimary =
+    videoGrade != null
+      ? videoGrade.sufficient && videoGrade.overall_score != null
+        ? videoGrade.overall_score
+        : null
+      : result.totalScore;
+
+  const scoredBand =
+    scoredPrimary != null ? toRepBand(getBand(scoredPrimary)) : null;
+
   const analysis: InsertDto<"rep_analyses"> = {
     rep_capture_id: ctx.repCaptureId,
     session_id: ctx.sessionId,
@@ -86,8 +107,8 @@ export function mapScoringResultToWritePayload(
     status: toAnalysisStatus(result),
     processor: result.provider,
     processor_version: result.adapterId,
-    primary_score: result.totalScore,
-    rep_band: toRepBand(result.band),
+    primary_score: scoredPrimary,
+    rep_band: scoredBand,
     next_action: result.nextAction,
     manual_review_required: result.confidenceRating.requiresReview,
     published_to_athlete: result.publishedToAthlete,
@@ -103,10 +124,12 @@ export function mapScoringResultToWritePayload(
       outputScore: result.outputScore,
       consistencyScore: result.consistencyScore,
       band: result.band,
-    },
+      ...(videoGrade ? { videoGrade } : {}),
+    } as unknown as Json,
     raw_output: {
       notes: result.notes,
       metricScores: result.metricScores,
+      ...(supplementaryRawPayload ?? {}),
     } as unknown as Json,
     analyzed_at: result.analyzedAt,
   };

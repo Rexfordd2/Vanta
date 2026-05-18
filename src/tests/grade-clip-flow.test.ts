@@ -34,8 +34,6 @@ describe("validateVideoUploadFile — allowed types", () => {
     { type: "video/mp4", ext: "clip.mp4" },
     { type: "video/quicktime", ext: "clip.mov" },
     { type: "video/webm", ext: "clip.webm" },
-    { type: "video/x-msvideo", ext: "clip.avi" },
-    { type: "video/3gpp", ext: "clip.3gp" },
   ];
 
   for (const { type, ext } of cases) {
@@ -48,6 +46,13 @@ describe("validateVideoUploadFile — allowed types", () => {
       }
     });
   }
+
+  it("rejects .avi / video/x-msvideo (not in rep-videos allowed_mime_types)", () => {
+    const file = new File(["x"], "clip.avi", { type: "video/x-msvideo" });
+    const result = validateVideoUploadFile(file);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toBe("invalid_type");
+  });
 });
 
 // ─── 2. Unsupported MIME types ─────────────────────────────────────────────────
@@ -90,9 +95,9 @@ describe("resolveVideoMimeType — extension fallback", () => {
     expect(resolveVideoMimeType(file)).toBe("video/webm");
   });
 
-  it("resolves .3gp extension when type is empty", () => {
+  it("returns null for .3gp (not allowed by rep-videos bucket)", () => {
     const file = new File(["x"], "clip.3gp", { type: "" });
-    expect(resolveVideoMimeType(file)).toBe("video/3gpp");
+    expect(resolveVideoMimeType(file)).toBeNull();
   });
 
   it("returns null for unknown extension with empty type", () => {
@@ -170,6 +175,16 @@ describe("classifyUploadFailure", () => {
     expect(classifyUploadFailure(err)).toBe("phase1_failed");
   });
 
+  it("maps Error with unable to save upload to database to database_failed", () => {
+    const err = new Error("Unable to save upload to database: mock");
+    expect(classifyUploadFailure(err)).toBe("database_failed");
+  });
+
+  it("maps Error with write rep analysis to analysis_failed", () => {
+    const err = new Error("Unable to write rep analysis");
+    expect(classifyUploadFailure(err)).toBe("analysis_failed");
+  });
+
   it("falls through to upload_failed for unknown error", () => {
     expect(classifyUploadFailure(new Error("weird thing happened"))).toBe("upload_failed");
   });
@@ -187,7 +202,13 @@ describe("getUploadFailureMessage", () => {
 
   it("too_large mentions the size limit", () => {
     const msg = getUploadFailureMessage("too_large");
-    expect(msg).toMatch(/200\s*MB/i);
+    expect(msg).toMatch(/150\s*MiB/i);
+  });
+
+  it("database_failed message is user-facing", () => {
+    const msg = getUploadFailureMessage("database_failed");
+    expect(msg.length).toBeGreaterThan(15);
+    expect(msg.toLowerCase()).toMatch(/save|database|try again/);
   });
 
   it("auth_expired mentions signing in", () => {

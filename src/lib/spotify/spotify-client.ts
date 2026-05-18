@@ -80,7 +80,9 @@ type TokenPostResult =
   | { ok: true; accessToken: string; expiresInSec: number }
   | { ok: false; httpStatus: number; spotifyErrorType?: string };
 
-async function postSpotifyClientCredentials(cfg: SpotifyServerConfig): Promise<TokenPostResult> {
+async function fetchSpotifyClientCredentialsOnce(
+  cfg: SpotifyServerConfig
+): Promise<TokenPostResult> {
   const res = await fetch(cfg.tokenUrl.replace(/\/$/, ""), {
     method: "POST",
     headers: {
@@ -121,6 +123,15 @@ async function postSpotifyClientCredentials(cfg: SpotifyServerConfig): Promise<T
       : 3600;
 
   return { ok: true, accessToken: json.access_token, expiresInSec: expiresIn };
+}
+
+/** One automatic retry on Spotify 5xx token responses (safe: read-only token mint). */
+async function postSpotifyClientCredentials(cfg: SpotifyServerConfig): Promise<TokenPostResult> {
+  const first = await fetchSpotifyClientCredentialsOnce(cfg);
+  if (!first.ok && first.httpStatus >= 500) {
+    return fetchSpotifyClientCredentialsOnce(cfg);
+  }
+  return first;
 }
 
 export async function getSpotifyClientCredentialsToken(cfg: SpotifyServerConfig): Promise<string> {
@@ -335,16 +346,30 @@ export function normalizeSpotifyTrack(raw: unknown): SpotifyTrackSearchResult | 
   const artworkUrl = pickArtworkUrl(raw.album);
   const albumName = albumNameFromRaw(raw.album);
 
+  let previewUrl: string | null = null;
+  if (typeof raw.preview_url === "string") {
+    const p = raw.preview_url.trim();
+    if (p.startsWith("https://")) previewUrl = p;
+  }
+
   return {
+    trackId: providerTrackId,
     providerTrackId,
     title,
     artist,
     externalUrl,
+    spotifyUri: `spotify:track:${providerTrackId}`,
     artworkUrl,
     durationMs,
+    previewUrl,
     explicit,
     popularity,
     albumName,
+    tempo: null,
+    bpm: null,
+    bpmSource: null,
+    bpmUnavailableReason: null,
+    bpmAlternates: [],
   };
 }
 
@@ -365,6 +390,7 @@ function buildSpotifyRawMetadata(input: SpotifyImportInput): Record<string, unkn
   };
   if (input.explicit !== undefined) spotifyMeta.explicit = input.explicit;
   if (input.popularity !== undefined) spotifyMeta.popularity = input.popularity;
+  if (input.bpmSource != null) spotifyMeta.bpm_source = input.bpmSource;
 
   const meta: Record<string, unknown> = { spotify: spotifyMeta };
   if (input.albumName) {

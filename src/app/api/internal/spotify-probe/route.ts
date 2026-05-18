@@ -1,6 +1,10 @@
-import { NextResponse } from "next/server";
 import { probeSpotifyWebApi } from "@/lib/spotify/spotify-client";
 import { isReadinessAuthorised } from "@/lib/server/readiness";
+import { jsonApiOk, jsonApiError } from "@/lib/api/next-json-envelope";
+import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
+import { logServerFailure } from "@/lib/server/server-observability";
+
+const ROUTE = "GET /api/internal/spotify-probe";
 
 /**
  * GET /api/internal/spotify-probe
@@ -13,19 +17,35 @@ export async function GET(request: Request) {
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
 
   if (!isReadinessAuthorised(token)) {
-    return NextResponse.json(
-      { error: "Unauthorized. Provide a valid Bearer token." },
-      { status: 401 }
-    );
+    logServerFailure({
+      route: ROUTE,
+      step: "authorize",
+      errorCode: "UNAUTHORIZED",
+      message: "Readiness bearer missing or invalid",
+    });
+    return jsonApiError("UNAUTHORIZED", FRIENDLY_MESSAGES.UNAUTHORIZED, 401);
   }
 
-  const payload = await probeSpotifyWebApi();
-
-  return NextResponse.json(payload, {
-    status: 200,
-    headers: {
-      "Cache-Control": "no-store, no-cache, must-revalidate",
-      "X-Robots-Tag": "noindex",
-    },
-  });
+  try {
+    const probe = await probeSpotifyWebApi();
+    return jsonApiOk(probe, {
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+        "X-Robots-Tag": "noindex",
+      },
+    });
+  } catch (err) {
+    logServerFailure({
+      route: ROUTE,
+      step: "probe",
+      errorCode: "SPOTIFY_AUTH_FAILED",
+      message: "probeSpotifyWebApi threw",
+      internalCause: err,
+    });
+    return jsonApiError(
+      "SPOTIFY_AUTH_FAILED",
+      FRIENDLY_MESSAGES.SPOTIFY_AUTH_FAILED,
+      502
+    );
+  }
 }

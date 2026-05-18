@@ -85,10 +85,10 @@ describe("sanitizeSubdivision", () => {
     expect(sanitizeSubdivision("1/1")).toBe("1/1");
     expect(sanitizeSubdivision("1/2")).toBe("1/2");
     expect(sanitizeSubdivision("1/4")).toBe("1/4");
+    expect(sanitizeSubdivision("1/8")).toBe("1/8");
   });
 
   it("falls back to 1/1 for unknown values", () => {
-    expect(sanitizeSubdivision("1/8")).toBe("1/1");
     expect(sanitizeSubdivision("bad")).toBe("1/1");
     expect(sanitizeSubdivision(undefined)).toBe("1/1");
     expect(sanitizeSubdivision(null)).toBe("1/1");
@@ -103,6 +103,7 @@ describe("sanitizeMovementPhase", () => {
     expect(sanitizeMovementPhase("eccentric")).toBe("eccentric");
     expect(sanitizeMovementPhase("concentric")).toBe("concentric");
     expect(sanitizeMovementPhase("isometric")).toBe("isometric");
+    expect(sanitizeMovementPhase("plyometric")).toBe("plyometric");
   });
 
   it("falls back to full_rep for unknown values", () => {
@@ -374,6 +375,7 @@ describe("score timing against beat grid", () => {
       repTimestampsMs: timestamps,
       source: "heuristic",
       confidence: 0.6,
+      beatSync: null,
     });
 
     expect(result.targetRepDurationMs).toBe(1000);
@@ -434,6 +436,7 @@ describe("score timing against beat grid", () => {
       repTimestampsMs: repTimestamps,
       source: "heuristic",
       confidence: 0.6,
+      beatSync: null,
     });
 
     const at120 = computeRhythmScore({
@@ -441,6 +444,7 @@ describe("score timing against beat grid", () => {
       repTimestampsMs: repTimestamps,
       source: "heuristic",
       confidence: 0.6,
+      beatSync: null,
     });
 
     // At 60 BPM target rep duration = 1000 ms → perfect match

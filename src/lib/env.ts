@@ -3,15 +3,21 @@
  *
  * Call validateEnv() once at app startup (e.g. root layout server component).
  *
- * - Demo mode  : logs warnings for missing production vars, does not throw.
- * - Production : warns immediately for any missing required var so the first
- *   request to the database produces a clear getRequiredEnv() error rather
- *   than a silent broken page.
+ * Logs when common required vars appear missing in a non-demo context.
  *
- * Hard enforcement (throwing) lives in src/lib/supabase/env.ts via
- * getRequiredEnv() / assertSupabaseEnv(), which run at the first Supabase
- * call site. validateEnv() is an earlier warning pass only.
+ * Production server bootstrap (not build, not demo mode) concludes with strict
+ * `assertSupabaseEnv()` from `@/lib/supabase/env.ts`, throwing if URLs/keys absent.
  */
+
+import { assertSupabaseEnv } from "@/lib/supabase/env";
+
+function shouldSkipHardSupabaseCheck(): boolean {
+  if (typeof window !== "undefined") return true;
+  if (process.env.npm_lifecycle_event === "build") return true;
+  const dm = process.env.NEXT_PUBLIC_DEMO_MODE;
+  if (dm === "true" || dm === "1") return true;
+  return false;
+}
 
 /** Required in both browser and server bundles. */
 const REQUIRED_PUBLIC_VARS = [
@@ -55,10 +61,11 @@ let _envLogged = false;
 
 /**
  * Run once at server startup to surface env problems early.
- * This function never throws — it only logs.
  *
- * - Checks NEXT_PUBLIC_* vars in all contexts.
- * - Additionally checks SUPABASE_SERVICE_ROLE_KEY when running server-side.
+ * Logs when known required vars appear missing. On production server bootstrap,
+ * finishes with strict `assertSupabaseEnv()` (throws if incomplete).
+ *
+ * - Warns when NEXT_PUBLIC_* or server-required vars appear missing (non-build).
  */
 export function validateEnv(): void {
   if (_envLogged) return;
@@ -80,26 +87,39 @@ export function validateEnv(): void {
       : ([] as typeof REQUIRED_SERVER_VARS[number][]);
 
   const missing = [...missingPublic, ...missingServer];
-  if (missing.length === 0) return;
 
-  if (isDemoMode()) {
-    console.warn(
-      `[Vanta] Demo mode active. Missing production env vars (${missing.length}):\n` +
-        missing
-          .map((k) => `  • ${k} — ${VAR_IMPACT[k] ?? "required for production."}`)
-          .join("\n") +
-        "\nSupabase features are unavailable. Set NEXT_PUBLIC_DEMO_MODE=false and provide all vars for a real launch."
-    );
-  } else {
-    console.warn(
-      `[Vanta] Missing env vars (${missing.length}) — routes that access these features will fail at request time:\n` +
-        missing
-          .map((k) => `  • ${k} — ${VAR_IMPACT[k] ?? "required for production."}`)
-          .join("\n") +
-        "\nFull reference: docs/deployment/ENVIRONMENT.md" +
-        "\nDeployment checklist: docs/deployment/CLOSED_BETA_RUNBOOK.md §1" +
-        "\nSet NEXT_PUBLIC_DEMO_MODE=true to run without Supabase."
-    );
+  if (missing.length > 0) {
+    if (isDemoMode()) {
+      console.warn(
+        `[Vanta] Demo mode active. Missing production env vars (${missing.length}):\n` +
+          missing
+            .map((k) => `  • ${k} — ${VAR_IMPACT[k] ?? "required for production."}`)
+            .join("\n") +
+          "\nSupabase features are unavailable. Set NEXT_PUBLIC_DEMO_MODE=false and provide all vars for a real launch."
+      );
+    } else {
+      console.warn(
+        `[Vanta] Missing env vars (${missing.length}) — routes that access these features will fail at request time:\n` +
+          missing
+            .map((k) => `  • ${k} — ${VAR_IMPACT[k] ?? "required for production."}`)
+            .join("\n") +
+          "\nFull reference: docs/deployment/ENVIRONMENT.md" +
+          "\nDeployment checklist: docs/deployment/CLOSED_BETA_RUNBOOK.md §1" +
+          "\nSet NEXT_PUBLIC_DEMO_MODE=true to run without Supabase."
+      );
+    }
+  }
+
+  if (!shouldSkipHardSupabaseCheck()) {
+    try {
+      assertSupabaseEnv();
+    } catch (error) {
+      console.error(
+        "[Vanta] assertSupabaseEnv failed — refusing to bootstrap without required Supabase configuration.",
+        error
+      );
+      throw error;
+    }
   }
 }
 

@@ -162,6 +162,11 @@ export async function updateRepCapture(
   return assertSupabaseSingleResult(data, error, "Unable to update rep capture");
 }
 
+/**
+ * @deprecated No production writer — browser pose frames are not persisted per-frame in Supabase
+ * (see `buildPoseSupplementaryRawPayload` for summary fields on `rep_analyses.raw_output`).
+ * Retained so future async workers can optionally batch-insert pose samples.
+ */
 export async function insertPoseFrames(
   client: SupabaseTypedClient,
   poseFrames: InsertDto<"pose_frames">[]
@@ -176,6 +181,37 @@ export async function insertPoseFrames(
     .select("*");
 
   return assertSupabaseResult(data ?? [], error, "Unable to insert pose frames");
+}
+
+/** Deletes all pose rows for a rep, then inserts replacements (retry-safe reprocessing). */
+export async function replacePoseFramesForRep(
+  client: SupabaseTypedClient,
+  repCaptureId: string,
+  poseFrames: Array<Omit<InsertDto<"pose_frames">, "rep_capture_id">>
+): Promise<void> {
+  const { error: delErr } = await client
+    .from("pose_frames")
+    .delete()
+    .eq("rep_capture_id", repCaptureId);
+
+  if (delErr) {
+    throw new Error(`Unable to clear pose frames: ${delErr.message}`);
+  }
+
+  if (poseFrames.length === 0) {
+    return;
+  }
+
+  const rows = poseFrames.map((row) => ({
+    ...row,
+    rep_capture_id: repCaptureId,
+  }));
+
+  const { error: insErr } = await client.from("pose_frames").insert(rows);
+
+  if (insErr) {
+    throw new Error(`Unable to insert pose frames: ${insErr.message}`);
+  }
 }
 
 export async function writeRepAnalysis(

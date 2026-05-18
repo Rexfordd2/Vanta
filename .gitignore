@@ -6,6 +6,9 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
+/blob-report/
 
 # next.js
 /.next/
@@ -39,6 +42,9 @@ yarn-error.log*
 !.env.example
 !.env.local.example
 !.env.staging.example
+
+# supabase
+/supabase/.temp/
 
 # vercel
 .vercel

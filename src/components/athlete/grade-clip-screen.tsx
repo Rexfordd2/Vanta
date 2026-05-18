@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { GradeUploadTimeline, type GradeUploadPhaseUi } from "@/components/athlete/rep-pipeline-timeline";
+import { saveInflightRep, clearInflightRep, readInflightRep } from "@/lib/athlete/inflight-rep";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -20,14 +22,15 @@ import { cn } from "@/lib/utils";
 import { BRAND } from "@/config/brand";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import {
-  ACCEPTED_VIDEO_MIME_TYPES,
   MAX_VIDEO_SIZE_LABEL,
   validateVideoUploadFile,
   resolveVideoMimeType,
+  VIDEO_FILE_INPUT_ACCEPT,
 } from "@/lib/uploads/upload-validation";
 import {
   classifyUploadFailure,
   getUploadFailureMessage,
+  uploadFailureReasonFromApiCode,
   type UploadFailureReason,
 } from "@/lib/uploads/upload-errors";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
@@ -39,13 +42,21 @@ import {
 } from "@/lib/capture/media-recorder";
 import {
   createRepCaptureAction,
-  analyzeRepAction,
+  getRepCaptureForAthleteAction,
+  stampRepVideoUploadAction,
   startSessionAction,
   loadAthleteStateAction,
   listAthleteHistoryAction,
+  triggerRepAnalysisFromCaptureAction,
   type AthleteHistoryItem,
 } from "@/app/app/actions";
-import { uploadRepVideoWithProgress } from "@/lib/supabase/upload-client";
+import { extractClientPoseFramesFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
+import {
+  deleteRepVideoFromBrowser,
+  uploadRepVideoWithProgress,
+  uploadRepPoseSidecarFromClient,
+} from "@/lib/supabase/upload-client";
 import {
   loadDemoAthleteState,
   saveDemoAthleteState,
@@ -72,8 +83,12 @@ const GRADE_METRICS = [
 
 type UploadPhase =
   | { phase: "idle" }
+  | { phase: "validating" }
   | { phase: "uploading"; percent: number }
+  | { phase: "uploaded" }
+  | { phase: "processing" }
   | { phase: "grading" }
+  | { phase: "graded" }
   | { phase: "error"; reason: UploadFailureReason }
   | { phase: "capture_error"; code: LiveCaptureErrorCode };
 
@@ -107,6 +122,35 @@ function pillClasses(active: boolean) {
 
 function resolveMovement(id: string | null | undefined): (typeof ACTIVE_MOVEMENTS)[0] {
   return ACTIVE_MOVEMENTS.find((m) => m.id === id) ?? ACTIVE_MOVEMENTS[0]!;
+}
+
+function timelinePhaseFromUpload(uploadPhase: UploadPhase): GradeUploadPhaseUi {
+  if (uploadPhase.phase === "error") return "failed";
+  if (uploadPhase.phase === "capture_error") return "idle";
+  return uploadPhase.phase;
+}
+
+function uploadStatusAnnounced(uploadPhase: UploadPhase): string {
+  switch (uploadPhase.phase) {
+    case "idle":
+      return "";
+    case "validating":
+      return "Validating your clip.";
+    case "uploading":
+      return `Uploading video, ${uploadPhase.percent} percent.`;
+    case "uploaded":
+      return "Upload complete. Saving to your account.";
+    case "processing":
+      return "Preparing analysis.";
+    case "grading":
+      return "Starting scoring on the server.";
+    case "graded":
+      return "Opening the analysis screen.";
+    case "error":
+      return "Upload or processing failed.";
+    case "capture_error":
+      return "";
+  }
 }
 
 // ─── Recent results list ──────────────────────────────────────────────────────
@@ -360,6 +404,8 @@ export function GradeClipScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const pipelineLockRef = useRef(false);
+  const resumeCheckedRef = useRef(false);
 
   const movementParam = searchParams.get("movement");
   const [movementId, setMovementId] = useState<MovementId>(
@@ -369,7 +415,40 @@ export function GradeClipScreen() {
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
   const [resultRefreshKey, setResultRefreshKey] = useState(0);
 
-  const busy = uploadPhase.phase === "uploading" || uploadPhase.phase === "grading";
+  const busy =
+    uploadPhase.phase !== "idle" &&
+    uploadPhase.phase !== "error" &&
+    uploadPhase.phase !== "capture_error";
+
+  useEffect(() => {
+    if (FLAGS.demoMode || resumeCheckedRef.current) return;
+    resumeCheckedRef.current = true;
+    const inflight = readInflightRep();
+    if (!inflight) return;
+
+    void (async () => {
+      const snap = await getRepCaptureForAthleteAction(inflight.repId);
+      if (!snap) {
+        clearInflightRep();
+        return;
+      }
+      const t = snap.analysisStatus;
+      if (t === "completed" || t === "published" || t === "needs_review" || t === "graded") {
+        clearInflightRep();
+        router.replace(`/app/result/${snap.id}` as Route);
+        return;
+      }
+      if (t === "failed" || t === "grading_failed") {
+        clearInflightRep();
+        return;
+      }
+      if (!snap.videoPath && (t === "queued" || t === "uploaded")) {
+        clearInflightRep();
+        return;
+      }
+      router.replace(`/app/processing/${snap.id}` as Route);
+    })();
+  }, [router]);
 
   // ── Session + rep pipeline ─────────────────────────────────────────────────
 
@@ -391,75 +470,164 @@ export function GradeClipScreen() {
       const sessionId = await ensureSession(movementId);
       const exerciseType: ExerciseTypeId = normalizeExerciseType(undefined, movementId);
 
-      const { repCaptureId, athleteId } = await createRepCaptureAction({
+      console.info("[GradeClipScreen] phase 1 create rep capture", { movementId, sessionId });
+      const created = await createRepCaptureAction({
         sessionId,
         movementId,
-        source: "record",
+        source: "upload",
         cameraAngle,
         exerciseType,
+        fileIntent: {
+          originalFilename: file.name,
+          fileSizeBytes: file.size,
+          mimeType: resolved,
+        },
       });
+      if (!created.success) {
+        setUploadPhase({
+          phase: "error",
+          reason: uploadFailureReasonFromApiCode(created.error.code),
+        });
+        return;
+      }
+      const { repCaptureId, athleteId } = created.data;
 
+      console.info("[GradeClipScreen] phase 2 storage upload", { repCaptureId });
       const { bucket, path } = await uploadRepVideoWithProgress(
         { athleteId, sessionId, repCaptureId, file, resolvedMime: resolved },
         (percent) => setUploadPhase({ phase: "uploading", percent })
       );
 
+      console.info("[GradeClipScreen] phase 3 stamp DB", { repCaptureId });
+      const stamped = await stampRepVideoUploadAction({
+        repCaptureId,
+        storageBucket: bucket,
+        videoPath: path,
+        file: {
+          originalFilename: file.name,
+          fileSizeBytes: file.size,
+          mimeType: resolved,
+        },
+      });
+      if (!stamped.success) {
+        console.error("[GradeClipScreen] stamp failed, removing storage object", {
+          repCaptureId,
+          error: stamped.error,
+        });
+        try {
+          await deleteRepVideoFromBrowser(bucket, path);
+        } catch (removeErr) {
+          console.error("[GradeClipScreen] storage cleanup after failed stamp", {
+            repCaptureId,
+            error: removeErr,
+          });
+        }
+        setUploadPhase({
+          phase: "error",
+          reason: uploadFailureReasonFromApiCode(stamped.error.code),
+        });
+        return;
+      }
+
+      saveInflightRep(repCaptureId);
+      setUploadPhase({ phase: "uploaded" });
+
+      console.info("[GradeClipScreen] phase 4 hand off to server pipeline", { repCaptureId });
+
+      setUploadPhase({ phase: "processing" });
+
+      if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
+        try {
+          const frames = await extractClientPoseFramesFromVideoFile(file);
+          if (frames.length >= MIN_FRAMES_REQUIRED) {
+            await uploadRepPoseSidecarFromClient({
+              bucket,
+              videoStoragePath: path,
+              poseFrames: frames,
+            });
+          }
+        } catch (poseErr) {
+          console.warn("[GradeClipScreen] pose sidecar skipped", { repCaptureId, error: poseErr });
+        }
+      }
+
       setUploadPhase({ phase: "grading" });
 
-      const result = await analyzeRepAction({
-        repCaptureId,
-        sessionId,
-        movementId,
-        source: "record",
-        cameraAngle,
-        videoPath: path,
-        storageBucket: bucket,
-        exerciseType,
-      });
+      const handoff = await triggerRepAnalysisFromCaptureAction(repCaptureId);
+      if (!handoff.success) {
+        setUploadPhase({
+          phase: "error",
+          reason: uploadFailureReasonFromApiCode(handoff.error.code),
+        });
+        return;
+      }
 
-      track("clip_upload", { movementId, source: "record", cameraAngle, sessionId });
+      track("clip_upload", { movementId, source: "upload", cameraAngle, sessionId });
       track("analysis_completed", {
-        repId: result.repCaptureId,
+        repId: repCaptureId,
         movementId,
-        score: result.totalScore,
-        confidenceLevel: result.confidenceLevel,
-        requiresReview: result.requiresReview,
+        score:
+          handoff.data.outcome === "triggered" ? handoff.data.totalScore ?? 0 : 0,
+        confidenceLevel: "medium",
+        requiresReview: false,
         provider: "production",
       });
 
       setResultRefreshKey((k) => k + 1);
+      setUploadPhase({ phase: "graded" });
+      clearInflightRep();
+      router.push(`/app/processing/${repCaptureId}` as Route);
       setUploadPhase({ phase: "idle" });
-      router.push(`/app/processing/${result.repCaptureId}` as Route);
     } catch (err) {
       setUploadPhase({ phase: "error", reason: classifyUploadFailure(err) });
     }
   }
 
   async function handleFileSelected(file: File) {
-    const validation = validateVideoUploadFile(file);
-    if (!validation.ok) {
-      setUploadPhase({
-        phase: "error",
-        reason: validation.error === "invalid_type"
-          ? "invalid_type"
-          : validation.error === "too_large"
-            ? "too_large"
-            : "upload_failed",
-      });
-      return;
-    }
+    if (pipelineLockRef.current) return;
+    pipelineLockRef.current = true;
 
-    if (FLAGS.demoMode) {
-      // Demo: synthetic result, no real upload
-      const state = loadDemoAthleteState();
-      if (!state) return;
-      const result = submitDemoRep(state, { movementId, source: "upload", cameraAngle });
-      saveDemoAthleteState(result.state);
-      router.push(`/app/processing/${result.rep.repId}` as Route);
-      return;
-    }
+    try {
+      setUploadPhase({ phase: "validating" });
 
-    await runUploadPipeline(file);
+      const validation = validateVideoUploadFile(file);
+      if (!validation.ok) {
+        setUploadPhase({
+          phase: "error",
+          reason:
+            validation.error === "invalid_type"
+              ? "invalid_type"
+              : validation.error === "too_large"
+                ? "too_large"
+                : "upload_failed",
+        });
+        return;
+      }
+
+      if (FLAGS.demoMode) {
+        const state = loadDemoAthleteState();
+        if (!state) {
+          setUploadPhase({ phase: "idle" });
+          return;
+        }
+        const result = submitDemoRep(state, { movementId, source: "upload", cameraAngle });
+        saveDemoAthleteState(result.state);
+        setUploadPhase({ phase: "idle" });
+        router.push(`/app/processing/${result.rep.repId}` as Route);
+        return;
+      }
+
+      clearInflightRep();
+      await runUploadPipeline(file);
+    } finally {
+      pipelineLockRef.current = false;
+    }
+  }
+
+  function handleRetryAfterError() {
+    if (busy) return;
+    setUploadPhase({ phase: "idle" });
+    requestAnimationFrame(() => fileInputRef.current?.click());
   }
 
   // ─── Render ─────────────────────────────────────────────────────────────────
@@ -476,8 +644,8 @@ export function GradeClipScreen() {
               <p className="label mb-1">Grade</p>
               <h2 className="text-lg font-semibold text-fg">Clip setup</h2>
               <p className="text-caption mt-2 max-w-prose">
-                Upload or record a short set. Vanta grades form, control, rhythm, and velocity where
-                available.
+                Upload or record a short set. Pose sampling runs in your browser (MediaPipe-lite)
+                when enabled, then scores form, control, rhythm, and velocity where data allows.
               </p>
               <p className="mt-2 text-xs italic text-fg-subtle">
                 Beta score — useful for practice, not final measurement.
@@ -493,6 +661,7 @@ export function GradeClipScreen() {
                     key={m.id}
                     type="button"
                     aria-pressed={movementId === m.id}
+                    disabled={busy}
                     onClick={() => setMovementId(m.id as MovementId)}
                     className={pillClasses(movementId === m.id)}
                   >
@@ -511,6 +680,7 @@ export function GradeClipScreen() {
                     key={opt.id}
                     type="button"
                     aria-pressed={cameraAngle === opt.id}
+                    disabled={busy}
                     onClick={() => setCameraAngle(opt.id)}
                     className={pillClasses(cameraAngle === opt.id)}
                   >
@@ -522,22 +692,43 @@ export function GradeClipScreen() {
           </div>
 
           <div className="space-y-6 p-5 sm:p-6">
+            <p className="sr-only" aria-live="polite">
+              {uploadStatusAnnounced(uploadPhase)}
+            </p>
+
+            {uploadPhase.phase !== "idle" && uploadPhase.phase !== "capture_error" ? (
+              <GradeUploadTimeline
+                phase={timelinePhaseFromUpload(uploadPhase)}
+                uploadPercent={uploadPhase.phase === "uploading" ? uploadPhase.percent : undefined}
+              />
+            ) : null}
+
             {uploadPhase.phase === "error" ? (
               <FeedbackBanner tone="error" role="alert">
                 <p className="font-medium">{getUploadFailureMessage(uploadPhase.reason)}</p>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="mt-3"
-                  onClick={() => setUploadPhase({ phase: "idle" })}
-                >
-                  Dismiss
-                </Button>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="primary"
+                    size="sm"
+                    disabled={busy}
+                    onClick={handleRetryAfterError}
+                  >
+                    Try again
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setUploadPhase({ phase: "idle" })}
+                  >
+                    Dismiss
+                  </Button>
+                </div>
               </FeedbackBanner>
             ) : null}
 
-            {(uploadPhase.phase === "uploading" || uploadPhase.phase === "grading") ? (
+            {uploadPhase.phase === "uploading" || uploadPhase.phase === "grading" ? (
               <div
                 className="rounded-sm border border-edge/60 bg-depth/40 p-4 shadow-vanta-inset"
                 aria-live="polite"
@@ -546,7 +737,7 @@ export function GradeClipScreen() {
                 <div className="mb-2 flex items-center justify-between">
                   <p className="text-sm font-medium text-fg">
                     {uploadPhase.phase === "grading"
-                      ? "Grading…"
+                      ? "Starting analysis on the server…"
                       : `Uploading ${uploadPhase.percent}%`}
                   </p>
                 </div>
@@ -574,7 +765,7 @@ export function GradeClipScreen() {
                 ref={fileInputRef}
                 type="file"
                 aria-label="Choose a video file to upload"
-                accept={ACCEPTED_VIDEO_MIME_TYPES.join(",")}
+                accept={VIDEO_FILE_INPUT_ACCEPT}
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -588,12 +779,17 @@ export function GradeClipScreen() {
                 size="lg"
                 fullWidth
                 disabled={busy}
+                aria-busy={busy}
                 onClick={() => {
-                  setUploadPhase({ phase: "idle" });
+                  if (busy) return;
                   fileInputRef.current?.click();
                 }}
               >
-                Upload Clip
+                {uploadPhase.phase === "validating"
+                  ? "Checking clip…"
+                  : uploadPhase.phase === "graded"
+                    ? "Opening analysis…"
+                    : "Upload Clip"}
               </Button>
               <p className="text-caption mt-2 text-center">
                 MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}

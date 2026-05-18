@@ -1,19 +1,20 @@
+/**
+ * Client-side validation must match Supabase Storage `rep-videos` bucket limits
+ * (see supabase migrations: allowed_mime_types and file_size_limit).
+ */
+
 export const ACCEPTED_VIDEO_MIME_TYPES = [
   "video/mp4",
   "video/quicktime",
   "video/webm",
-  "video/x-msvideo",
 ] as const;
 
 /**
- * Additional MIME types accepted for mobile / platform parity.
- * These are validated and uploaded but mapped to a stable Content-Type.
+ * `video/*` helps Mobile Safari and some Android pickers that omit a concrete `File.type`.
  */
-const EXTENDED_MIME_TYPES = [
-  "video/3gpp",
-  "video/3gpp2",
-  "video/mpeg",
-] as const;
+export const VIDEO_FILE_INPUT_ACCEPT = (
+  [...ACCEPTED_VIDEO_MIME_TYPES, "video/*"] as string[]
+).join(",");
 
 /**
  * Extension → canonical MIME type used as the XHR Content-Type header.
@@ -24,15 +25,11 @@ const EXTENSION_TO_MIME: Record<string, string> = {
   mp4: "video/mp4",
   mov: "video/quicktime",
   webm: "video/webm",
-  avi: "video/x-msvideo",
-  "3gp": "video/3gpp",
-  "3gpp": "video/3gpp",
-  mpeg: "video/mpeg",
-  mpg: "video/mpeg",
 };
 
-export const MAX_VIDEO_SIZE_BYTES = 200 * 1024 * 1024;
-export const MAX_VIDEO_SIZE_LABEL = "200 MB";
+/** 150 MiB — matches `rep-videos` bucket file_size_limit in migrations. */
+export const MAX_VIDEO_SIZE_BYTES = 157286400;
+export const MAX_VIDEO_SIZE_LABEL = "150 MiB";
 
 export type VideoUploadValidationError = "missing_file" | "invalid_type" | "too_large";
 
@@ -58,15 +55,11 @@ export function resolveVideoMimeType(file: File): string | null {
   const declared = file.type.trim().toLowerCase();
 
   if (declared) {
-    const allAccepted = [
-      ...ACCEPTED_VIDEO_MIME_TYPES,
-      ...EXTENDED_MIME_TYPES,
-    ] as string[];
+    const allAccepted = [...ACCEPTED_VIDEO_MIME_TYPES] as string[];
     if (allAccepted.includes(declared)) return declared;
     return null;
   }
 
-  // file.type is empty — fall back to extension
   const ext = fileExtension(file.name);
   return EXTENSION_TO_MIME[ext] ?? null;
 }
@@ -74,10 +67,7 @@ export function resolveVideoMimeType(file: File): string | null {
 export function isAcceptedVideoMimeType(mime: string | null | undefined): boolean {
   if (!mime) return false;
   const normalized = mime.trim().toLowerCase();
-  const allAccepted = [
-    ...ACCEPTED_VIDEO_MIME_TYPES,
-    ...EXTENDED_MIME_TYPES,
-  ] as string[];
+  const allAccepted = [...ACCEPTED_VIDEO_MIME_TYPES] as string[];
   return allAccepted.includes(normalized);
 }
 

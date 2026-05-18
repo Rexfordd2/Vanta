@@ -97,6 +97,11 @@ export async function createRepVideoSignedUrl(
   return data.signedUrl;
 }
 
+/** JSON sidecar path alongside the rep video object (browser or worker uploads pose samples). */
+export function buildRepPoseSidecarPath(videoStoragePath: string): string {
+  return `${videoStoragePath}.pose.json`;
+}
+
 export async function createRepThumbnailSignedUrl(
   client: SupabaseTypedClient,
   path: string,

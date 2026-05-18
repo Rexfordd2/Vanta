@@ -8,7 +8,7 @@
  *   - `isDemoMode: true`  → mockAnalysisEngine  (synthetic, deterministic)
  *   - `isDemoMode: false` → productionHybridAdapter  (real landmarks or metrics)
  *
- * The production adapter internally routes to manualReviewFallback when:
+ * The production adapter internally returns an explicit insufficient-data result when:
  *   - No pose frames and no metric observations are present
  *   - Frame count is below the minimum required
  *   - Overall landmark confidence falls below the abort threshold

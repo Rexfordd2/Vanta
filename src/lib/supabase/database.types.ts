@@ -9,7 +9,12 @@ export type Json =
 export type UserRole = "athlete" | "coach" | "admin";
 export type AnalysisStatus =
   | "queued"
+  | "uploaded"
   | "processing"
+  | "processed"
+  | "grading"
+  | "graded"
+  | "grading_failed"
   | "completed"
   | "failed"
   | "needs_review"
@@ -394,6 +399,8 @@ export interface Database {
           id: string;
           session_id: string;
           athlete_id: string;
+          /** Generated column: always equal to athlete_id (owning auth user). */
+          user_id: string;
           movement_id: string;
           camera_angle: CameraAngle | null;
           analysis_status: AnalysisStatus;
@@ -406,6 +413,7 @@ export interface Database {
           duration_ms: number | null;
           captured_at: string;
           upload_metadata: Json;
+          upload_error: string | null;
         };
         Insert: {
           id?: string;
@@ -423,6 +431,7 @@ export interface Database {
           duration_ms?: number | null;
           captured_at?: string;
           upload_metadata?: Json;
+          upload_error?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -457,6 +466,8 @@ export interface Database {
           rep_capture_id: string;
           session_id: string;
           athlete_id: string;
+          /** Generated column: always equal to athlete_id (owning auth user). */
+          user_id: string;
           movement_id: string;
           scoring_model_id: string | null;
           status: AnalysisStatus;
@@ -830,6 +841,22 @@ export interface Database {
           updated_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["music_tracks"]["Insert"]>;
+        Relationships: [];
+      };
+      spotify_track_bpm_cache: {
+        Row: {
+          track_id: string;
+          bpm: number;
+          source: "spotify_audio_features" | "fallback";
+          updated_at: string;
+        };
+        Insert: {
+          track_id: string;
+          bpm: number;
+          source: "spotify_audio_features" | "fallback";
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["spotify_track_bpm_cache"]["Insert"]>;
         Relationships: [];
       };
       beta_leads: {

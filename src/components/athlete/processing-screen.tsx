@@ -10,8 +10,8 @@
  *   queued   → triggers analysis via triggerRepAnalysisFromCaptureAction
  *   failed   → same trigger path (acts as retry from processing page bootstrap)
  *   processing → polls every 2 s until terminal status is reached
- *   completed / published / needs_review → redirects to /app/result/[repId]
- *   failed (terminal after retry) → shows error + in-page retry + support path
+ *   completed / published / needs_review / graded → redirects to /app/result/[repId]
+ *   failed / grading_failed (terminal after retry) → shows error + in-page retry + support path
  *   timed_out → shows after POLL_TIMEOUT_MS of no terminal status; provides
  *               a manual re-trigger + escape to /app/grade
  *
@@ -19,10 +19,9 @@
  *
  * Stranding prevention
  * ─────────────────────
- * A rep stuck in "processing" (e.g. the server action crashed after stamping
- * the status but before completing analysis) would loop forever without the
- * safety timeout. POLL_TIMEOUT_MS caps the wait at 90 s, after which the user
- * sees an explicit recovery screen and can re-trigger or escape.
+ * A rep stuck in "processing" (e.g. work died after stamping status) would spin
+ * forever without a safety timeout. POLL_TIMEOUT_MS caps the wait; then the user
+ * sees recovery UI and can re-trigger or escape.
  *
  * Retry poll loop
  * ────────────────
@@ -35,9 +34,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import { useParams, useRouter } from "next/navigation";
+import { FLAGS } from "@/config/feature-flags";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { clearInflightRep } from "@/lib/athlete/inflight-rep";
+import { RepAnalysisTimeline } from "@/components/athlete/rep-pipeline-timeline";
 import {
   athleteMainCentered,
   athleteMainSpaced,
@@ -53,6 +56,7 @@ import {
   triggerRepAnalysisFromCaptureAction,
   type RepCaptureSnapshot,
 } from "@/app/app/actions";
+import type { AnalysisStatus } from "@/lib/supabase/database.types";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -67,10 +71,27 @@ const POLL_INTERVAL_MS = 2_000;
 
 /**
  * Maximum time to wait for a "processing" rep to reach a terminal state before
- * surfacing a timeout recovery screen. 90 s covers any reasonable synchronous
- * or near-real-time async pipeline without stranding the user.
+ * surfacing a timeout recovery screen. Video probe + grading can exceed a single
+ * serverless slice; 5 minutes avoids false timeouts for typical uploads.
  */
-const POLL_TIMEOUT_MS = 90_000;
+const POLL_TIMEOUT_MS = 300_000;
+
+function pipelineStatusSubtitle(status: AnalysisStatus): string {
+  switch (status) {
+    case "uploaded":
+      return "Uploaded — starting processing…";
+    case "queued":
+      return "Queued — handing off to the processor…";
+    case "processing":
+      return "Processing video (metadata & motion samples)…";
+    case "processed":
+      return "Processed — preparing grade…";
+    case "grading":
+      return "Grading your rep…";
+    default:
+      return "Working…";
+  }
+}
 
 // ─── Screen state machine ─────────────────────────────────────────────────────
 
@@ -80,7 +101,7 @@ type ScreenPhase =
   | { phase: "working"; rep: RepCaptureSnapshot; tick: number }
   | { phase: "done"; repId: string }
   | { phase: "failed"; rep: RepCaptureSnapshot; error?: string; retrying: boolean }
-  | { phase: "timed_out"; rep: RepCaptureSnapshot; retrying: boolean };
+  | { phase: "timed_out"; rep: RepCaptureSnapshot; retrying: boolean; error?: string };
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -93,6 +114,7 @@ export function RealProcessingScreen() {
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickRef = useRef(0);
   const activeRepId = params.repId;
+  const retryOpRef = useRef(0);
 
   /** Clear both the poll interval and the safety timeout. */
   const stopPolling = useCallback(() => {
@@ -117,16 +139,29 @@ export function RealProcessingScreen() {
       if (
         analysisStatus === "completed" ||
         analysisStatus === "published" ||
-        analysisStatus === "needs_review"
+        analysisStatus === "needs_review" ||
+        analysisStatus === "graded"
       ) {
         stopPolling();
         setScreen({ phase: "done", repId: rep.id });
         return;
       }
 
-      if (analysisStatus === "failed") {
+      if (analysisStatus === "failed" || analysisStatus === "grading_failed") {
         stopPolling();
-        setScreen({ phase: "failed", rep, error: errorMsg, retrying: false });
+        const msg =
+          errorMsg ??
+          (typeof rep.uploadError === "string" ? rep.uploadError : undefined);
+        const defaultMsg =
+          analysisStatus === "grading_failed"
+            ? "We couldn’t finish grading this rep. Try again or film with clearer lighting."
+            : undefined;
+        setScreen({
+          phase: "failed",
+          rep,
+          error: msg ?? defaultMsg,
+          retrying: false,
+        });
         return;
       }
 
@@ -138,8 +173,11 @@ export function RealProcessingScreen() {
     [stopPolling]
   );
 
+  const applySnapshotRef = useRef(applySnapshot);
+  applySnapshotRef.current = applySnapshot;
+
   /**
-   * Start the 2 s poll loop plus the 90 s safety timeout for a rep that is
+   * Start the 2 s poll loop plus the safety timeout for a rep that is
    * already in "processing" status. Both are cleared by stopPolling().
    */
   const startPolling = useCallback(
@@ -175,48 +213,60 @@ export function RealProcessingScreen() {
         return;
       }
 
+      clearInflightRep();
+
       const { analysisStatus } = snapshot;
 
       // Trigger analysis immediately for reps that haven't started yet.
       // "failed" reps re-enter this path so the user can retry without a
       // separate button press on first landing.
-      if (analysisStatus === "queued" || analysisStatus === "failed") {
+      if (analysisStatus === "queued" || analysisStatus === "failed" || analysisStatus === "grading_failed" || analysisStatus === "uploaded") {
         setScreen({ phase: "working", rep: snapshot, tick: 0 });
 
         const result = await triggerRepAnalysisFromCaptureAction(activeRepId);
         if (cancelled) return;
 
-        if (result.outcome === "triggered" || result.outcome === "already_complete") {
-          // Analysis completed synchronously: poll once to get the real status,
-          // then enter the loop in case the engine ever becomes async.
-          const fresh = await getRepCaptureForAthleteAction(activeRepId);
-          if (cancelled) return;
+        if (result.success) {
+          const payload = result.data;
+          if (payload.outcome === "triggered" || payload.outcome === "already_complete") {
+            // Analysis completed synchronously: poll once to get the real status,
+            // then enter the loop in case the engine ever becomes async.
+            const fresh = await getRepCaptureForAthleteAction(activeRepId);
+            if (cancelled) return;
 
-          if (fresh) {
-            const { analysisStatus: freshStatus } = fresh;
-            if (
-              freshStatus === "completed" ||
-              freshStatus === "published" ||
-              freshStatus === "needs_review"
-            ) {
+            if (fresh) {
+              const { analysisStatus: freshStatus } = fresh;
+              if (
+                freshStatus === "completed" ||
+                freshStatus === "published" ||
+                freshStatus === "needs_review" ||
+                freshStatus === "graded"
+              ) {
+                setScreen({ phase: "done", repId: activeRepId });
+                return;
+              }
+              // Still processing (async engine) — enter polling loop
+              applySnapshot(fresh);
+              if (
+                freshStatus === "queued" ||
+                freshStatus === "uploaded" ||
+                freshStatus === "processing" ||
+                freshStatus === "processed" ||
+                freshStatus === "grading"
+              ) {
+                startPolling(fresh, isCancelled);
+              }
+            } else {
+              // Rare: row vanished after analysis — redirect anyway since
+              // triggerRepAnalysisFromCaptureAction reported success.
               setScreen({ phase: "done", repId: activeRepId });
-              return;
             }
-            // Still processing (async engine) — enter polling loop
-            applySnapshot(fresh);
-            if (freshStatus === "processing") {
-              startPolling(fresh, isCancelled);
-            }
-          } else {
-            // Rare: row vanished after analysis — redirect anyway since
-            // triggerRepAnalysisFromCaptureAction reported success.
-            setScreen({ phase: "done", repId: activeRepId });
           }
         } else {
           // Analysis failed — re-fetch to get the updated status row
           const updated = await getRepCaptureForAthleteAction(activeRepId);
           if (!cancelled) {
-            applySnapshot(updated ?? snapshot, result.error);
+            applySnapshot(updated ?? snapshot, result.error.message);
           }
         }
         return;
@@ -226,14 +276,15 @@ export function RealProcessingScreen() {
       if (
         analysisStatus === "completed" ||
         analysisStatus === "published" ||
-        analysisStatus === "needs_review"
+        analysisStatus === "needs_review" ||
+        analysisStatus === "graded"
       ) {
         setScreen({ phase: "done", repId: activeRepId });
         return;
       }
 
       // Still in "processing" on first load — poll until terminal with timeout
-      if (analysisStatus === "processing") {
+      if (analysisStatus === "processing" || analysisStatus === "processed" || analysisStatus === "grading") {
         setScreen({ phase: "working", rep: snapshot, tick: 0 });
         startPolling(snapshot, isCancelled);
         return;
@@ -270,74 +321,129 @@ export function RealProcessingScreen() {
     }
   }, [screen, router]);
 
+  useEffect(() => {
+    if (FLAGS.demoMode) return;
+    const client = getSupabaseBrowserClient();
+    let cancelled = false;
+    let channel: ReturnType<typeof client.channel> | null = null;
+
+    void (async () => {
+      const { data } = await client.auth.getSession();
+      if (cancelled || !data.session) return;
+
+      channel = client
+        .channel(`rep_capture_${activeRepId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "rep_captures",
+            filter: `id=eq.${activeRepId}`,
+          },
+          () => {
+            void getRepCaptureForAthleteAction(activeRepId).then((updated) => {
+              if (!cancelled && updated) {
+                applySnapshotRef.current(updated);
+              }
+            });
+          }
+        )
+        .subscribe();
+    })();
+
+    return () => {
+      cancelled = true;
+      if (channel) {
+        void client.removeChannel(channel);
+      }
+    };
+  }, [activeRepId]);
+
   // ── In-page retry: re-trigger then poll until terminal ────────────────────────
   async function handleRetry(rep: RepCaptureSnapshot) {
-    let localCancelled = false;
+    const op = ++retryOpRef.current;
     setScreen({ phase: "failed", rep, retrying: true });
 
     const result = await triggerRepAnalysisFromCaptureAction(rep.id);
 
-    if (result.outcome === "triggered" || result.outcome === "already_complete") {
-      // Confirm terminal status via a fresh fetch before redirecting.
-      const fresh = await getRepCaptureForAthleteAction(rep.id);
+    if (retryOpRef.current !== op) return;
 
-      if (fresh) {
-        const { analysisStatus } = fresh;
-        if (
-          analysisStatus === "completed" ||
-          analysisStatus === "published" ||
-          analysisStatus === "needs_review"
-        ) {
+    if (result.success) {
+      const payload = result.data;
+      if (payload.outcome === "triggered" || payload.outcome === "already_complete") {
+        const fresh = await getRepCaptureForAthleteAction(rep.id);
+
+        if (retryOpRef.current !== op) return;
+
+        if (fresh) {
+          const { analysisStatus } = fresh;
+          if (
+            analysisStatus === "completed" ||
+            analysisStatus === "published" ||
+            analysisStatus === "needs_review" ||
+            analysisStatus === "graded"
+          ) {
+            setScreen({ phase: "done", repId: rep.id });
+            return;
+          }
+          setScreen({ phase: "working", rep: fresh, tick: 0 });
+          startPolling(fresh, () => retryOpRef.current !== op);
+        } else {
           setScreen({ phase: "done", repId: rep.id });
-          return;
         }
-        // Still processing — enter the polling loop
-        setScreen({ phase: "working", rep: fresh, tick: 0 });
-        startPolling(fresh, () => localCancelled);
-      } else {
-        setScreen({ phase: "done", repId: rep.id });
       }
     } else {
-      setScreen({ phase: "failed", rep, error: result.error, retrying: false });
+      setScreen({
+        phase: "failed",
+        rep,
+        error: result.error.message,
+        retrying: false,
+      });
     }
-
-    return () => {
-      localCancelled = true;
-    };
   }
 
   // ── Timeout recovery: same pattern as handleRetry ────────────────────────────
   async function handleTimeoutRetry(rep: RepCaptureSnapshot) {
-    let localCancelled = false;
+    const op = ++retryOpRef.current;
     setScreen({ phase: "timed_out", rep, retrying: true });
 
     const result = await triggerRepAnalysisFromCaptureAction(rep.id);
 
-    if (result.outcome === "triggered" || result.outcome === "already_complete") {
-      const fresh = await getRepCaptureForAthleteAction(rep.id);
+    if (retryOpRef.current !== op) return;
 
-      if (fresh) {
-        const { analysisStatus } = fresh;
-        if (
-          analysisStatus === "completed" ||
-          analysisStatus === "published" ||
-          analysisStatus === "needs_review"
-        ) {
+    if (result.success) {
+      const payload = result.data;
+      if (payload.outcome === "triggered" || payload.outcome === "already_complete") {
+        const fresh = await getRepCaptureForAthleteAction(rep.id);
+
+        if (retryOpRef.current !== op) return;
+
+        if (fresh) {
+          const { analysisStatus } = fresh;
+          if (
+            analysisStatus === "completed" ||
+            analysisStatus === "published" ||
+            analysisStatus === "needs_review" ||
+            analysisStatus === "graded"
+          ) {
+            setScreen({ phase: "done", repId: rep.id });
+            return;
+          }
+          setScreen({ phase: "working", rep: fresh, tick: 0 });
+          startPolling(fresh, () => retryOpRef.current !== op);
+        } else {
           setScreen({ phase: "done", repId: rep.id });
-          return;
         }
-        setScreen({ phase: "working", rep: fresh, tick: 0 });
-        startPolling(fresh, () => localCancelled);
-      } else {
-        setScreen({ phase: "done", repId: rep.id });
       }
     } else {
-      setScreen({ phase: "timed_out", rep, retrying: false });
+      setScreen({
+        phase: "failed",
+        rep,
+        error: result.error.message,
+        retrying: false,
+      });
     }
-
-    return () => {
-      localCancelled = true;
-    };
   }
 
   // ─── Renders ──────────────────────────────────────────────────────────────────
@@ -420,7 +526,9 @@ export function RealProcessingScreen() {
             >
               <p className="text-vanta-white font-semibold">Analysis failed</p>
               <p className="text-vanta-smoke text-sm">
-                {error ?? "Something went wrong while scoring this rep."}
+                {error ??
+                  rep.uploadError ??
+                  "Something went wrong while scoring this rep."}
               </p>
             </div>
           </Card>
@@ -562,16 +670,20 @@ export function RealProcessingScreen() {
             {PROCESSING_MESSAGES[tick]}
           </p>
           <p className="text-vanta-smoke text-sm mt-1">
+            <span className="block text-vanta-smoke/90">{pipelineStatusSubtitle(rep.analysisStatus)}</span>
             {source === "upload"
-              ? "Upload locked."
+              ? "Your clip is on the server."
               : "No video clip — running a model-only score."}{" "}
-            Result lands in a moment.
+            This page updates automatically.
           </p>
         </div>
+
+        <RepAnalysisTimeline analysisStatus={rep.analysisStatus} />
 
         <Card flush className="w-full max-w-sm">
           <div className="p-4">
             <MetricRow label="Movement" value={movementName} />
+            <MetricRow label="Status" value={pipelineStatusSubtitle(rep.analysisStatus)} />
             <MetricRow
               label="Input"
               value={source === "upload" ? "Video upload" : "No clip (model-only)"}

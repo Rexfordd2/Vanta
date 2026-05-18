@@ -9,18 +9,14 @@
  */
 
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
-import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
 import { getScoringModel } from "@/modules/scoring-models";
-import { assignMissionFromRep, evaluateTrialCompletion } from "@/modules/missions";
 import { calculateSessionScore, calculateTrendScore } from "@/modules/session-trends";
 import {
   createSession,
   updateSession,
   createRepCapture,
   updateRepCapture,
-  writeRepAnalysis,
   upsertSessionScore,
-  listAthleteSessions,
   getRepAnalysisBundle,
 } from "@/lib/supabase/repositories/sessions";
 import {
@@ -29,19 +25,16 @@ import {
 } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
 import {
   createMission,
-  updateMission,
   listAthleteMissions,
   createAchievement,
   listAthleteAchievements,
 } from "@/lib/supabase/repositories/missions";
-import { mapScoringResultToWritePayload } from "@/lib/supabase/repositories/analysis-mapper";
 import { readAthleteStateFromDb } from "@/lib/supabase/repositories/athlete-state-reader";
 import { isStoredConfidenceSummaryComplete } from "@/lib/confidence-summary";
 import type { DemoAthleteState } from "@/lib/demo-athlete-session";
 import { MovementIdSchema, type MovementId } from "@/types/movements";
 import type { AnalysisStatus } from "@/lib/supabase/database.types";
 import type { AnalysisCameraAngle, MovementScoringResult } from "@/types/analysis";
-import type { Mission } from "@/types/missions";
 import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
 import { CUE_LIBRARY } from "@/modules/cues/library";
@@ -72,6 +65,7 @@ import {
   uploadMp3MusicTrackForAthlete,
 } from "@/lib/supabase/repositories/music-track-uploads";
 import { normalizeManualMusicTrackForm, BPM_MAX, BPM_MIN } from "@/lib/music/music-track-validation";
+import { BPM_TRUSTED_MAX, BPM_TRUSTED_MIN } from "@/lib/music/bpm-training";
 import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
@@ -85,9 +79,11 @@ import type {
   SoundCloudPlaybackMode,
   SoundCloudTrackSearchResult,
 } from "@/lib/soundcloud/soundcloud-types";
-import { getSpotifyReadiness, type SpotifyReadiness } from "@/lib/spotify/spotify-config";
+import { getSpotifyReadiness, getSpotifyServerConfigOrNull, type SpotifyReadiness } from "@/lib/spotify/spotify-config";
+import { enrichSpotifySearchResultsWithBpm } from "@/lib/spotify/spotify-bpm";
 import { importSpotifyTrack, searchSpotifyTracks } from "@/lib/spotify/spotify-client";
 import type {
+  SpotifyBpmSource,
   SpotifyPlaybackMode,
   SpotifyTrackSearchResult,
 } from "@/lib/spotify/spotify-types";
@@ -95,6 +91,21 @@ import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exerc
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
 import type { LoadInput } from "@/types/load-input";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
+import { runAnalysisForCaptureId } from "@/lib/rep-analysis/run-analysis-for-capture";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  runRepVideoPipelineWithClient,
+  scheduleRepVideoPipeline,
+} from "@/modules/rep-processing/rep-video-pipeline";
+import {
+  apiFail,
+  apiOk,
+  FRIENDLY_MESSAGES,
+  type ApiResult,
+} from "@/lib/server/api-result-types";
+import { logServerFailure } from "@/lib/server/server-observability";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -110,6 +121,16 @@ async function getAuthenticatedUser() {
   }
 
   return { user, supabase };
+}
+
+async function tryAthleteAuth(): Promise<
+  ApiResult<Awaited<ReturnType<typeof getAuthenticatedUser>>>
+> {
+  try {
+    return apiOk(await getAuthenticatedUser());
+  } catch {
+    return apiFail("UNAUTHORIZED", FRIENDLY_MESSAGES.UNAUTHORIZED);
+  }
 }
 
 // ─── Load athlete state ───────────────────────────────────────────────────────
@@ -221,6 +242,12 @@ export interface CreateRepCaptureInput {
   frameRate?: number | null;
   exerciseType?: ExerciseTypeId;
   loadInput?: LoadInput;
+  /** Declared file details before Storage transfer; merged into upload_metadata. */
+  fileIntent?: {
+    originalFilename: string;
+    fileSizeBytes: number;
+    mimeType: string;
+  } | null;
 }
 
 export interface CreateRepCaptureResult {
@@ -255,141 +282,43 @@ export interface AnalyzeRepInput {
   durationMs?: number | null;
   exerciseType?: ExerciseTypeId;
   loadInput?: LoadInput;
+  /**
+   * Optional browser-extracted BlazePose/MediaPipe-compatible frames sampled from the uploaded clip.
+   */
+  poseFrames?: LandmarkFrame[];
 }
 
-// ─── Private analysis helper ──────────────────────────────────────────────────
+// ─── Rep analysis + video pipeline helpers ────────────────────────────────────
 
 type AuthedSupabase = Awaited<ReturnType<typeof getAuthenticatedUser>>["supabase"];
 
-/**
- * Runs the scoring pipeline for an existing rep_captures row and persists the
- * result. Shared by submitRepAction (single-call path) and analyzeRepAction
- * (two-phase upload path).
- */
-async function runAnalysisForCaptureId(
+async function buildSubmitRepResultFromDb(
   supabase: AuthedSupabase,
-  userId: string,
-  captureId: string,
-  opts: {
-    sessionId: string;
-    movementId: MovementId;
-    cameraAngle: AnalysisCameraAngle;
-    retryOfRepId?: string | null;
-  }
+  repCaptureId: string
 ): Promise<SubmitRepResult> {
-  const { sessionId, movementId, cameraAngle } = opts;
+  const { data: analysis } = await supabase
+    .from("rep_analyses")
+    .select("id, confidence_summary")
+    .eq("rep_capture_id", repCaptureId)
+    .maybeSingle();
 
-  const sessions = await listAthleteSessions(supabase, userId);
-  const priorResults = sessions
-    .filter((s) => s.movement_id === movementId)
-    .slice(-2)
-    .map(() => ({ totalScore: 0 }));
-
-  const scoringModel = getScoringModel(movementId);
-  const result = orchestrateAnalysis(
-    {
-      repId: captureId,
-      movementId,
-      cameraAngle,
-      previousResults: priorResults as unknown as MovementScoringResult[],
-    },
-    { isDemoMode: false }
-  );
-
-  const payload = mapScoringResultToWritePayload(result, {
-    repCaptureId: captureId,
-    sessionId,
-    athleteId: userId,
-    scoringModelId: scoringModel.id,
-  });
-
-  const written = await writeRepAnalysis(supabase, payload);
-
-  await supabase
+  const { data: cap } = await supabase
     .from("rep_captures")
-    .update({
-      analysis_status: payload.analysis.status,
-      primary_score: result.totalScore,
-      rep_band: payload.analysis.rep_band,
-    })
-    .eq("id", captureId);
+    .select("primary_score")
+    .eq("id", repCaptureId)
+    .maybeSingle();
 
-  // ── Update active mission ─────────────────────────────────────────────────────
-  const activeMissions = await listAthleteMissions(supabase, userId);
-  const activeMovementMission = activeMissions.find(
-    (m) =>
-      m.movement_id === movementId &&
-      (m.status === "assigned" || m.status === "in_progress")
-  );
-
-  if (activeMovementMission) {
-    const domainMission: Mission = {
-      id: activeMovementMission.id,
-      movementId,
-      type: activeMovementMission.goal_type === "review" ? "review" : "threshold",
-      title: activeMovementMission.title,
-      description: activeMovementMission.description ?? "",
-      targetScore: activeMovementMission.target_score ?? 70,
-      status:
-        activeMovementMission.status === "in_progress" ? "in-progress" : "pending",
-      assignedAt: activeMovementMission.created_at,
-      expiresAt:
-        activeMovementMission.due_at ??
-        new Date(
-          new Date(activeMovementMission.created_at).getTime() + 48 * 60 * 60 * 1000
-        ).toISOString(),
-    };
-
-    const { completed, updatedMission } = evaluateTrialCompletion(domainMission, result);
-
-    if (completed) {
-      await updateMission(supabase, activeMovementMission.id, {
-        status: "completed",
-        completed_at: new Date().toISOString(),
-        result_summary: {
-          completionRepId: captureId,
-          finalScore: result.totalScore,
-        },
-      });
-    } else if (
-      updatedMission.status === "in-progress" &&
-      activeMovementMission.status !== "in_progress"
-    ) {
-      await updateMission(supabase, activeMovementMission.id, { status: "in_progress" });
-    }
-
-    if (completed) {
-      const nextMission = assignMissionFromRep(result, new Date().toISOString());
-      await createMission(supabase, {
-        athlete_id: userId,
-        coach_id: userId,
-        movement_id: movementId,
-        goal_type:
-          nextMission.type === "review"
-            ? "review"
-            : nextMission.type === "threshold"
-              ? "score_target"
-              : "consistency",
-        status: "assigned",
-        title: nextMission.title,
-        description: nextMission.description,
-        target_score: nextMission.targetScore,
-        due_at: nextMission.expiresAt,
-        config: {
-          basedOnRepId: captureId,
-          primaryFaultId: result.primaryFault?.faultId ?? null,
-          primaryCueId: result.primaryCue?.cueId ?? null,
-        },
-      });
-    }
-  }
+  const cs = (analysis?.confidence_summary ?? {}) as {
+    level?: string;
+    requiresReview?: boolean;
+  };
 
   return {
-    repCaptureId: captureId,
-    repAnalysisId: written.analysis.id,
-    totalScore: result.totalScore,
-    confidenceLevel: result.confidenceRating.level,
-    requiresReview: result.confidenceRating.requiresReview,
+    repCaptureId,
+    repAnalysisId: analysis?.id ?? "",
+    totalScore: Number(cap?.primary_score ?? 0),
+    confidenceLevel: (cs.level as SubmitRepResult["confidenceLevel"]) ?? "medium",
+    requiresReview: cs.requiresReview === true,
   };
 }
 
@@ -438,13 +367,25 @@ export async function submitRepAction(
  */
 export async function createRepCaptureAction(
   input: CreateRepCaptureInput
-): Promise<CreateRepCaptureResult> {
+): Promise<ApiResult<CreateRepCaptureResult>> {
   const parsed = MovementIdSchema.safeParse(input.movementId);
   if (!parsed.success) {
-    throw new Error(`Invalid movement: ${input.movementId}`);
+    logServerFailure({
+      function: "createRepCaptureAction",
+      step: "validate_movement",
+      userId: null,
+      videoId: null,
+      errorCode: "VALIDATION_ERROR",
+      message: "movement id failed schema",
+      internalCause: parsed.error,
+    });
+    return apiFail("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR);
   }
 
-  const { user, supabase } = await getAuthenticatedUser();
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user, supabase } = auth.data;
   const insertPayload = {
     session_id: input.sessionId,
     athlete_id: user.id,
@@ -459,8 +400,23 @@ export async function createRepCaptureAction(
       retryOfRepId: input.retryOfRepId ?? null,
       clipLabel: input.clipLabel ?? null,
       frameRate: input.frameRate ?? null,
+      ...(input.fileIntent
+        ? {
+            originalFilename: input.fileIntent.originalFilename,
+            fileSizeBytes: input.fileIntent.fileSizeBytes,
+            mimeType: input.fileIntent.mimeType,
+            uploadIntentAt: new Date().toISOString(),
+          }
+        : {}),
     },
   };
+
+  if (input.fileIntent) {
+    console.info("[createRepCaptureAction] file intent (size only)", {
+      fileSizeBytes: input.fileIntent.fileSizeBytes,
+      mimeType: input.fileIntent.mimeType,
+    });
+  }
 
   console.info("[createRepCaptureAction] configured Supabase URL", {
     projectUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? null,
@@ -478,28 +434,153 @@ export async function createRepCaptureAction(
     .single();
 
   if (error) {
-    console.error("[createRepCaptureAction] insert error", {
-      code: error.code ?? null,
-      message: error.message ?? null,
-      details: error.details ?? null,
-      hint: error.hint ?? null,
-      insertPayload,
+    logServerFailure({
+      function: "createRepCaptureAction",
+      step: "insert_rep_capture",
+      userId: user.id,
+      videoId: null,
+      errorCode: "VIDEO_DB_RECORD_FAILED",
+      message: error.message ?? "insert failed",
+      internalCause: error,
     });
-    throw new Error(`Unable to create rep capture: ${error.message}`);
+    return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
   }
 
   if (!capture) {
-    console.error("[createRepCaptureAction] insert returned no row", { insertPayload });
-    throw new Error("Unable to create rep capture: no row returned");
+    logServerFailure({
+      function: "createRepCaptureAction",
+      step: "insert_rep_capture_empty",
+      userId: user.id,
+      videoId: null,
+      errorCode: "VIDEO_DB_RECORD_FAILED",
+      message: "insert returned no row",
+    });
+    return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
   }
 
   console.info("[createRepCaptureAction] insert result", capture);
 
-  return {
+  return apiOk({
     repCaptureId: capture.id,
     athleteId: user.id,
     sessionId: input.sessionId,
+  });
+}
+
+/**
+ * After Storage upload succeeds: persist bucket/path and confirmed file metadata on
+ * the rep row. Sets `analysis_status` to `uploaded` so the async video pipeline can run.
+ * Preserves in-flight pipeline statuses (processing / processed / grading).
+ */
+export interface StampRepVideoUploadInput {
+  repCaptureId: string;
+  storageBucket: string;
+  videoPath: string;
+  file: {
+    originalFilename: string;
+    fileSizeBytes: number;
+    mimeType: string;
   };
+}
+
+export async function stampRepVideoUploadAction(
+  input: StampRepVideoUploadInput
+): Promise<ApiResult<{ stamped: true }>> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user, supabase } = auth.data;
+
+  console.info("[stampRepVideoUploadAction] start", { repCaptureId: input.repCaptureId });
+
+  const { data: row, error: fetchError } = await supabase
+    .from("rep_captures")
+    .select("id, athlete_id, analysis_status, upload_metadata")
+    .eq("id", input.repCaptureId)
+    .eq("athlete_id", user.id)
+    .maybeSingle();
+
+  if (fetchError) {
+    logServerFailure({
+      function: "stampRepVideoUploadAction",
+      step: "fetch_rep_capture",
+      userId: user.id,
+      videoId: input.repCaptureId,
+      errorCode: "VIDEO_DB_RECORD_FAILED",
+      message: fetchError.message ?? "select failed",
+      internalCause: fetchError,
+    });
+    return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
+  }
+
+  if (!row) {
+    logServerFailure({
+      function: "stampRepVideoUploadAction",
+      step: "fetch_rep_capture_missing",
+      userId: user.id,
+      videoId: input.repCaptureId,
+      errorCode: "VALIDATION_ERROR",
+      message: "rep row missing or wrong owner",
+    });
+    return apiFail(
+      "VALIDATION_ERROR",
+      "This rep could not be loaded. Try uploading again or start a new capture."
+    );
+  }
+
+  const terminal: AnalysisStatus[] = ["completed", "published", "needs_review", "graded"];
+  if (terminal.includes(row.analysis_status)) {
+    return apiFail(
+      "VALIDATION_ERROR",
+      "This rep is already finished, so the upload can’t be confirmed."
+    );
+  }
+
+  const prevMeta = (row.upload_metadata ?? {}) as Record<string, unknown>;
+  const mergedUploadMetadata: Json = {
+    ...prevMeta,
+    originalFilename: input.file.originalFilename,
+    fileSizeBytes: input.file.fileSizeBytes,
+    mimeType: input.file.mimeType,
+    videoStoredAt: new Date().toISOString(),
+    processingLeaseUntil: null,
+  };
+
+  const inFlight: AnalysisStatus[] = ["processing", "processed", "grading"];
+  const nextStatus: AnalysisStatus = inFlight.includes(row.analysis_status)
+    ? row.analysis_status
+    : "uploaded";
+
+  const { error: updateError } = await supabase
+    .from("rep_captures")
+    .update({
+      video_path: input.videoPath,
+      storage_bucket: input.storageBucket,
+      upload_metadata: mergedUploadMetadata,
+      analysis_status: nextStatus,
+      upload_error: null,
+    })
+    .eq("id", input.repCaptureId)
+    .eq("athlete_id", user.id);
+
+  if (updateError) {
+    logServerFailure({
+      function: "stampRepVideoUploadAction",
+      step: "update_rep_capture",
+      userId: user.id,
+      videoId: input.repCaptureId,
+      errorCode: "VIDEO_DB_RECORD_FAILED",
+      message: updateError.message ?? "update failed",
+      internalCause: updateError,
+    });
+    return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
+  }
+
+  console.info("[stampRepVideoUploadAction] stamped storage coordinates", {
+    repCaptureId: input.repCaptureId,
+  });
+
+  return apiOk({ stamped: true });
 }
 
 /**
@@ -510,34 +591,84 @@ export async function createRepCaptureAction(
  */
 export async function analyzeRepAction(
   input: AnalyzeRepInput
-): Promise<SubmitRepResult> {
+): Promise<ApiResult<SubmitRepResult>> {
   const parsed = MovementIdSchema.safeParse(input.movementId);
   if (!parsed.success) {
-    throw new Error(`Invalid movement: ${input.movementId}`);
+    logServerFailure({
+      function: "analyzeRepAction",
+      step: "validate_movement",
+      userId: null,
+      videoId: input.repCaptureId,
+      errorCode: "VALIDATION_ERROR",
+      message: "invalid movement id",
+      internalCause: parsed.error,
+    });
+    return apiFail("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR);
   }
 
-  const { user, supabase } = await getAuthenticatedUser();
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
 
-  await updateRepCapture(supabase, input.repCaptureId, {
-    analysis_status: "processing",
-    ...(input.videoPath != null
-      ? { video_path: input.videoPath, storage_bucket: input.storageBucket ?? null }
-      : {}),
-    ...(input.thumbnailPath != null
-      ? {
-          thumbnail_path: input.thumbnailPath,
-          thumbnail_bucket: input.thumbnailBucket ?? null,
-        }
-      : {}),
-    ...(input.durationMs != null ? { duration_ms: input.durationMs } : {}),
+  const { user, supabase } = auth.data;
+
+  console.info("[analyzeRepAction] start", {
+    repCaptureId: input.repCaptureId,
+    hasVideoPath: input.videoPath != null,
   });
 
-  return runAnalysisForCaptureId(supabase, user.id, input.repCaptureId, {
-    sessionId: input.sessionId,
-    movementId: input.movementId,
-    cameraAngle: input.cameraAngle,
-    retryOfRepId: input.retryOfRepId,
-  });
+  try {
+    await updateRepCapture(supabase, input.repCaptureId, {
+      ...(input.videoPath != null
+        ? { video_path: input.videoPath, storage_bucket: input.storageBucket ?? null }
+        : { analysis_status: "processing" }),
+      ...(input.thumbnailPath != null
+        ? {
+            thumbnail_path: input.thumbnailPath,
+            thumbnail_bucket: input.thumbnailBucket ?? null,
+          }
+        : {}),
+      ...(input.durationMs != null ? { duration_ms: input.durationMs } : {}),
+    });
+
+    if (input.videoPath != null && input.storageBucket != null) {
+      await runRepVideoPipelineWithClient(supabase, input.repCaptureId, {
+        expectedAthleteId: user.id,
+        poseFramesOverride: input.poseFrames,
+      });
+      return apiOk(await buildSubmitRepResultFromDb(supabase, input.repCaptureId));
+    }
+    const scored = await runAnalysisForCaptureId(supabase, user.id, input.repCaptureId, {
+      sessionId: input.sessionId,
+      movementId: input.movementId,
+      cameraAngle: input.cameraAngle,
+      retryOfRepId: input.retryOfRepId,
+      poseFrames: input.poseFrames,
+    });
+    return apiOk(scored);
+  } catch (err) {
+    const msg = (err instanceof Error ? err.message : "Analysis failed unexpectedly.").slice(
+      0,
+      2000
+    );
+    logServerFailure({
+      function: "analyzeRepAction",
+      step: "analysis_pipeline",
+      userId: user.id,
+      videoId: input.repCaptureId,
+      errorCode: "VIDEO_PROCESSING_FAILED",
+      message: msg,
+      internalCause: err,
+    });
+    await supabase
+      .from("rep_captures")
+      .update({
+        analysis_status: "failed",
+        upload_error: msg,
+      })
+      .eq("id", input.repCaptureId)
+      .eq("athlete_id", user.id);
+    return apiFail("VIDEO_PROCESSING_FAILED", FRIENDLY_MESSAGES.VIDEO_PROCESSING_FAILED);
+  }
 }
 
 // ─── Finish session ───────────────────────────────────────────────────────────
@@ -722,6 +853,8 @@ export interface RepCaptureSnapshot {
   videoPath: string | null;
   capturedAt: string;
   uploadMetadata: Record<string, unknown>;
+  /** Populated when analysis_status is `failed` (or a stale error is still present). */
+  uploadError: string | null;
 }
 
 /**
@@ -753,36 +886,39 @@ export async function getRepCaptureForAthleteAction(
     videoPath: data.video_path,
     capturedAt: data.captured_at,
     uploadMetadata: (data.upload_metadata ?? {}) as Record<string, unknown>,
+    uploadError: data.upload_error ?? null,
   };
 }
 
-export type TriggerAnalysisOutcome = "triggered" | "already_complete" | "failed";
+export type TriggerAnalysisSuccessData =
+  | {
+      outcome: "triggered";
+      repCaptureId: string;
+      repAnalysisId?: string;
+      totalScore?: number;
+    }
+  | { outcome: "already_complete"; repCaptureId: string };
 
-export interface TriggerAnalysisResult {
-  outcome: TriggerAnalysisOutcome;
-  repCaptureId: string;
-  repAnalysisId?: string;
-  totalScore?: number;
-  error?: string;
-}
+export type TriggerRepAnalysisActionResult = ApiResult<TriggerAnalysisSuccessData>;
 
 /**
  * Triggers (or re-triggers) analysis for a rep_captures row owned by the
  * authenticated athlete.
  *
- * - queued / failed / processing → stamps status "processing", runs the full
- *   scoring pipeline via runAnalysisForCaptureId, then returns "triggered".
- * - completed / published / needs_review → returns "already_complete" without
- *   re-running (the processing page should redirect to /app/result/[repId]).
- * - Rep not found or wrong owner → returns "failed" with a human-readable error.
- *
- * If analysis itself throws, the capture row is stamped "failed" and the
- * outcome is "failed" so the processing page can surface a retry path.
+ * - Reps with a stored video: stamps `processing`, clears any stale processing
+ *   lease metadata, then runs the server-side video pipeline (HTTP worker when
+ *   INTERNAL_REP_VIDEO_PIPELINE_SECRET and a public origin are configured;
+ *   otherwise `after()` runs the job with the service role).
+ * - Reps without video: stamps `processing` and runs `runAnalysisForCaptureId`.
+ * - Terminal statuses → `already_complete`.
  */
 export async function triggerRepAnalysisFromCaptureAction(
   repId: string
-): Promise<TriggerAnalysisResult> {
-  const { user, supabase } = await getAuthenticatedUser();
+): Promise<TriggerRepAnalysisActionResult> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user, supabase } = auth.data;
 
   const { data } = await supabase
     .from("rep_captures")
@@ -792,36 +928,102 @@ export async function triggerRepAnalysisFromCaptureAction(
     .maybeSingle();
 
   if (!data) {
-    return {
-      outcome: "failed",
-      repCaptureId: repId,
-      error: "Rep not found or access denied.",
-    };
+    logServerFailure({
+      function: "triggerRepAnalysisFromCaptureAction",
+      step: "load_rep_capture",
+      userId: user.id,
+      videoId: repId,
+      errorCode: "VALIDATION_ERROR",
+      message: "Rep row missing or wrong owner",
+    });
+    return apiFail(
+      "VALIDATION_ERROR",
+      "This rep could not be loaded. Try capturing again or go back to your session list."
+    );
   }
 
-  const terminalStatuses: AnalysisStatus[] = ["completed", "published", "needs_review"];
+  const terminalStatuses: AnalysisStatus[] = ["completed", "published", "needs_review", "graded"];
   if (terminalStatuses.includes(data.analysis_status)) {
-    return { outcome: "already_complete", repCaptureId: repId };
+    return apiOk({ outcome: "already_complete", repCaptureId: repId });
   }
 
   const parsed = MovementIdSchema.safeParse(data.movement_id);
   if (!parsed.success) {
     await supabase
       .from("rep_captures")
-      .update({ analysis_status: "failed" })
-      .eq("id", repId);
-    return {
-      outcome: "failed",
-      repCaptureId: repId,
-      error: `Unknown movement: ${data.movement_id}`,
-    };
+      .update({
+        analysis_status: "failed",
+        upload_error: `Unknown movement: ${data.movement_id}`.slice(0, 2000),
+      })
+      .eq("id", repId)
+      .eq("athlete_id", user.id);
+    logServerFailure({
+      function: "triggerRepAnalysisFromCaptureAction",
+      step: "validate_movement",
+      userId: user.id,
+      videoId: repId,
+      errorCode: "VALIDATION_ERROR",
+      message: "Stored movement id invalid",
+      internalCause: parsed.error,
+    });
+    return apiFail(
+      "VALIDATION_ERROR",
+      "This rep references an unsupported movement. Start a new capture."
+    );
   }
 
   try {
-    await supabase
-      .from("rep_captures")
-      .update({ analysis_status: "processing" })
-      .eq("id", repId);
+    const hasVideo = Boolean(data.video_path && data.storage_bucket);
+
+    if (hasVideo) {
+      if (hasSupabaseServiceRoleEnv()) {
+        const prevMeta = (data.upload_metadata ?? {}) as Record<string, unknown>;
+        const mergedUploadMetadata: Json = {
+          ...prevMeta,
+          processingLeaseUntil: null,
+          pipelineEnqueuedAt: new Date().toISOString(),
+        };
+        console.info("[triggerRepAnalysisFromCaptureAction] enqueue video pipeline", { repId });
+
+        const { error: enqueueStampError } = await supabase
+          .from("rep_captures")
+          .update({
+            analysis_status: "processing",
+            upload_error: null,
+            upload_metadata: mergedUploadMetadata,
+          })
+          .eq("id", repId)
+          .eq("athlete_id", user.id);
+
+        if (enqueueStampError) {
+          logServerFailure({
+            function: "triggerRepAnalysisFromCaptureAction",
+            step: "enqueue_stamp",
+            userId: user.id,
+            videoId: repId,
+            errorCode: "VIDEO_DB_RECORD_FAILED",
+            message: enqueueStampError.message ?? "enqueue stamp failed",
+            internalCause: enqueueStampError,
+          });
+          throw new Error(enqueueStampError.message ?? "enqueue_stamp_failed");
+        }
+
+        scheduleRepVideoPipeline(repId);
+        return apiOk({ outcome: "triggered", repCaptureId: repId });
+      }
+      await runRepVideoPipelineWithClient(supabase, repId, {
+        expectedAthleteId: user.id,
+      });
+      const snapshot = await buildSubmitRepResultFromDb(supabase, repId);
+      return apiOk({
+        outcome: "triggered",
+        repCaptureId: repId,
+        repAnalysisId: snapshot.repAnalysisId,
+        totalScore: snapshot.totalScore,
+      });
+    }
+
+    await supabase.from("rep_captures").update({ analysis_status: "processing" }).eq("id", repId);
 
     const result = await runAnalysisForCaptureId(supabase, user.id, repId, {
       sessionId: data.session_id,
@@ -829,23 +1031,36 @@ export async function triggerRepAnalysisFromCaptureAction(
       cameraAngle: (data.camera_angle ?? "side") as AnalysisCameraAngle,
     });
 
-    return {
+    return apiOk({
       outcome: "triggered",
       repCaptureId: repId,
       repAnalysisId: result.repAnalysisId,
       totalScore: result.totalScore,
-    };
+    });
   } catch (err) {
+    const msg = (err instanceof Error ? err.message : "Analysis failed unexpectedly.").slice(
+      0,
+      2000
+    );
+    logServerFailure({
+      function: "triggerRepAnalysisFromCaptureAction",
+      step: "analysis_pipeline",
+      userId: user.id,
+      videoId: repId,
+      errorCode: "VIDEO_PROCESSING_FAILED",
+      message: msg,
+      internalCause: err,
+    });
     await supabase
       .from("rep_captures")
-      .update({ analysis_status: "failed" })
-      .eq("id", repId);
+      .update({
+        analysis_status: "failed",
+        upload_error: msg,
+      })
+      .eq("id", repId)
+      .eq("athlete_id", user.id);
 
-    return {
-      outcome: "failed",
-      repCaptureId: repId,
-      error: err instanceof Error ? err.message : "Analysis failed unexpectedly.",
-    };
+    return apiFail("VIDEO_PROCESSING_FAILED", FRIENDLY_MESSAGES.VIDEO_PROCESSING_FAILED);
   }
 }
 
@@ -911,6 +1126,57 @@ export interface RepResultData {
   hasComparisonRep: boolean;
   /** Coach feedback from `coach_reviews.notes` when published after review. */
   coachReviewNote: string | null;
+  /** Populated when `score_breakdown.videoGrade` exists on the analysis row. */
+  videoGrading: VideoGradingUi | null;
+}
+
+export interface VideoGradingUi {
+  sufficient: boolean;
+  overallScore: number | null;
+  movementQualityScore: number | null;
+  jointAlignmentScore: number | null;
+  velocityScore: number | null;
+  tempoSyncScore: number | null;
+  repConsistencyScore: number | null;
+  normalizedWeights: Record<string, number>;
+  coachingTips: string[];
+  strengths: string[];
+  improvements: string[];
+  insufficientReasons: string[];
+}
+
+function videoGradingFromScoreBreakdown(scoreBreakdown: unknown): VideoGradingUi | null {
+  const bd = (scoreBreakdown ?? {}) as Record<string, unknown>;
+  const vg = bd.videoGrade;
+  if (!vg || typeof vg !== "object") return null;
+  const o = vg as Record<string, unknown>;
+  const nwRaw = o.normalizedWeights;
+  const normalizedWeights: Record<string, number> = {};
+  if (nwRaw && typeof nwRaw === "object" && !Array.isArray(nwRaw)) {
+    for (const [k, val] of Object.entries(nwRaw as Record<string, unknown>)) {
+      if (typeof val === "number" && Number.isFinite(val)) {
+        normalizedWeights[k] = val;
+      }
+    }
+  }
+  const nums = (v: unknown): number | null =>
+    typeof v === "number" && Number.isFinite(v) ? v : null;
+  const strList = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  return {
+    sufficient: Boolean(o.sufficient),
+    overallScore: nums(o.overall_score),
+    movementQualityScore: nums(o.movement_quality_score),
+    jointAlignmentScore: nums(o.joint_alignment_score),
+    velocityScore: nums(o.velocity_score),
+    tempoSyncScore: nums(o.tempo_sync_score),
+    repConsistencyScore: nums(o.rep_consistency_score),
+    normalizedWeights,
+    coachingTips: strList(o.coaching_tips),
+    strengths: strList(o.strengths),
+    improvements: strList(o.improvements),
+    insufficientReasons: strList(o.insufficientReasons),
+  };
 }
 
 function mergePublishedCoachReviewIntoRepResult(
@@ -1018,7 +1284,7 @@ export async function getRepResultForAthleteAction(
       .select("id")
       .eq("session_id", capture.session_id)
       .eq("athlete_id", user.id)
-      .in("analysis_status", ["completed", "published"])
+      .in("analysis_status", ["completed", "published", "needs_review", "graded"])
       .neq("id", repId)
       .limit(1);
     hasComparisonRep = (others ?? []).length > 0;
@@ -1072,6 +1338,7 @@ export async function getRepResultForAthleteAction(
     analyzedAt: result.analyzedAt,
     hasComparisonRep,
     coachReviewNote: null,
+    videoGrading: videoGradingFromScoreBreakdown(bundle.analysis.score_breakdown),
   };
 
   if (publishedToAthlete) {
@@ -1173,7 +1440,7 @@ export async function getRepComparisonForAthleteAction(
       .select("id")
       .eq("session_id", currentCapture.session_id)
       .eq("athlete_id", user.id)
-      .in("analysis_status", ["completed", "published"])
+      .in("analysis_status", ["completed", "published", "needs_review", "graded"])
       .neq("id", repId)
       .order("captured_at", { ascending: false })
       .limit(1);
@@ -1186,7 +1453,7 @@ export async function getRepComparisonForAthleteAction(
       .select("id")
       .eq("movement_id", currentCapture.movement_id)
       .eq("athlete_id", user.id)
-      .in("analysis_status", ["completed", "published"])
+      .in("analysis_status", ["completed", "published", "needs_review", "graded"])
       .neq("id", repId)
       .order("captured_at", { ascending: false })
       .limit(1);
@@ -1308,7 +1575,7 @@ export async function getSessionSummaryForAthleteAction(
     .select("*")
     .eq("session_id", sessionId)
     .eq("athlete_id", user.id)
-    .in("analysis_status", ["completed", "published", "needs_review"])
+    .in("analysis_status", ["completed", "published", "needs_review", "graded"])
     .order("captured_at", { ascending: true });
 
   const captures = captureRows ?? [];
@@ -1917,6 +2184,27 @@ function parseOptionalMusicBankBpm(bpm: number | null): number | null {
   return Math.round(bpm * 10) / 10;
 }
 
+function parseSpotifyImportManualBpm(
+  bpm: number | null,
+  extremeConfirmed: boolean
+): number | null {
+  if (bpm == null) return null;
+  if (!Number.isFinite(bpm)) {
+    throw new Error("Invalid BPM.");
+  }
+  if (bpm < BPM_MIN || bpm > BPM_MAX) {
+    throw new Error(`BPM must be between ${BPM_MIN} and ${BPM_MAX}.`);
+  }
+  const rounded = Math.round(bpm * 10) / 10;
+  const outsideTrusted = rounded < BPM_TRUSTED_MIN || rounded > BPM_TRUSTED_MAX;
+  if (outsideTrusted && !extremeConfirmed) {
+    throw new Error(
+      `BPM ${rounded} is outside the typical training range (${BPM_TRUSTED_MIN}–${BPM_TRUSTED_MAX}). Confirm below to proceed.`
+    );
+  }
+  return rounded;
+}
+
 export async function importSoundCloudTrackAction(
   input: ImportSoundCloudTrackActionInput
 ): Promise<
@@ -1974,39 +2262,91 @@ export async function getSpotifyMusicBankStatusAction(): Promise<SpotifyReadines
   return getSpotifyReadiness();
 }
 
-export type SearchSpotifyTracksActionResult =
-  | { ok: true; tracks: SpotifyTrackSearchResult[] }
-  | { ok: false; error: string; code?: string };
+export type SearchSpotifyTracksActionResult = ApiResult<{
+  tracks: SpotifyTrackSearchResult[];
+  /** True when BPM enrichment failed but track search succeeded. */
+  bpmLookupDegraded?: boolean;
+}>;
 
 export async function searchSpotifyTracksAction(
   query: string
 ): Promise<SearchSpotifyTracksActionResult> {
-  try {
-    await getAuthenticatedUser();
-    const out = await searchSpotifyTracks(query);
-    if (!out.ok) {
-      return { ok: false, error: out.message, code: out.code };
-    }
-    return { ok: true, tracks: out.tracks };
-  } catch {
-    return { ok: false, error: "Unable to search Spotify." };
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user } = auth.data;
+
+  const out = await searchSpotifyTracks(query);
+  if (!out.ok) {
+    const code = out.code === "not_configured" ? "SPOTIFY_AUTH_FAILED" : "SPOTIFY_SEARCH_FAILED";
+    logServerFailure({
+      function: "searchSpotifyTracksAction",
+      step: "spotify_search",
+      userId: user.id,
+      videoId: null,
+      errorCode: code,
+      message: `spotify search outcome: ${out.code}`,
+    });
+    return apiFail(code, FRIENDLY_MESSAGES[code]);
   }
+
+  let bpmLookupDegraded = false;
+  const cfg = getSpotifyServerConfigOrNull();
+  const supabaseAdmin = hasSupabaseServiceRoleEnv()
+    ? getSupabaseAdminClient()
+    : null;
+  try {
+    await enrichSpotifySearchResultsWithBpm(out.tracks, { cfg, supabaseAdmin });
+  } catch (err) {
+    bpmLookupDegraded = true;
+    logServerFailure({
+      function: "searchSpotifyTracksAction",
+      step: "bpm_enrich",
+      userId: user.id,
+      videoId: null,
+      errorCode: "SPOTIFY_BPM_UNAVAILABLE",
+      message: "enrichSpotifySearchResultsWithBpm failed",
+      internalCause: err,
+    });
+  }
+
+  return apiOk({
+    tracks: out.tracks,
+    ...(bpmLookupDegraded ? { bpmLookupDegraded: true as const } : {}),
+  });
 }
 
 export type ImportSpotifyTrackActionInput = {
   result: SpotifyTrackSearchResult;
   bpm: number | null;
   playbackMode: SpotifyPlaybackMode;
+  /** When manual BPM is outside the typical 40–240 training band. */
+  bpmExtremeConfirmed?: boolean;
 };
 
 export async function importSpotifyTrackAction(
   input: ImportSpotifyTrackActionInput
-): Promise<
-  { ok: true; track: MusicTrackDto } | { ok: false; error: string; code?: string }
-> {
+): Promise<ApiResult<{ track: MusicTrackDto }>> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user, supabase } = auth.data;
+
   try {
-    const { user, supabase } = await getAuthenticatedUser();
-    const bpm = parseOptionalMusicBankBpm(input.bpm);
+    const manualBpm = parseSpotifyImportManualBpm(
+      input.bpm,
+      input.bpmExtremeConfirmed ?? false
+    );
+    const autoBpm =
+      input.result.bpm != null
+        ? parseOptionalMusicBankBpm(input.result.bpm)
+        : input.result.tempo != null
+          ? parseOptionalMusicBankBpm(input.result.tempo)
+          : null;
+    const bpm = manualBpm ?? autoBpm;
+
+    const bpmSource: SpotifyBpmSource | null =
+      manualBpm != null ? "manual" : input.result.bpmSource ?? null;
 
     const normalized = importSpotifyTrack({
       providerTrackId: input.result.providerTrackId,
@@ -2020,27 +2360,41 @@ export async function importSpotifyTrackAction(
       explicit: input.result.explicit,
       popularity: input.result.popularity,
       albumName: input.result.albumName ?? null,
+      bpmSource,
     });
 
     if (normalized.provider !== "spotify") {
-      return { ok: false, error: "Invalid import payload." };
+      return apiFail("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR);
     }
     if (normalized.previewUrl != null) {
-      return { ok: false, error: "Invalid track payload." };
+      return apiFail("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR);
     }
 
     const row = await createMusicTrack(supabase, user.id, normalized);
 
     if (row.preview_url) {
-      return { ok: false, error: "Import blocked: unexpected preview URL." };
+      return apiFail("VALIDATION_ERROR", "That track couldn’t be imported safely. Pick another.");
     }
 
-    return { ok: true, track: mapMusicTrackRecord(row) };
+    return apiOk({ track: mapMusicTrackRecord(row) });
   } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error ? error.message : "Unable to import Spotify track.",
-    };
+    const msg = error instanceof Error ? error.message : "import_failed";
+    logServerFailure({
+      function: "importSpotifyTrackAction",
+      step: "import",
+      userId: user.id,
+      videoId: null,
+      errorCode: "VALIDATION_ERROR",
+      message: msg,
+      internalCause: error,
+    });
+    const friendly =
+      msg === "Invalid BPM." ||
+      msg.startsWith("BPM must be between") ||
+      msg.includes("outside the typical training range")
+        ? msg
+        : FRIENDLY_MESSAGES.VALIDATION_ERROR;
+    return apiFail("VALIDATION_ERROR", friendly);
   }
 }
 

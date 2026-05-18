@@ -10,14 +10,14 @@
  *    whatever the caller provides. Confidence defaults to the mean of
  *    per-metric confidence scores, or `confidenceOverride`.
  *
- * 3. Neither — not enough information to score; routes directly to
- *    `manualReviewFallback` so a coach can assess the rep.
+ * 3. Neither — not enough information to score; returns an explicit insufficient-data
+ *    result (no fabricated metric rows).
  *
  * Confidence routing (handled inside `scoreRep` via `calculateConfidenceRating`):
  *   ≥ 80 → "high"   — result published to athlete automatically.
  *   55–79 → "medium" — result published, flagged for optional review.
  *   < 55 → "low"    — result created, NOT published, queued for coach review.
- *   < CONFIDENCE_ABORT_THRESHOLD (30) → manualReviewFallback, no scores emitted.
+ *   < CONFIDENCE_ABORT_THRESHOLD (30) → insufficient-data path (no fabricated scores).
  *
  * Demo mode is NOT handled here. Callers must use `mockAnalysisEngine` for demo.
  */
@@ -26,17 +26,11 @@ import type { AnalysisAdapter, AnalysisRequest, LandmarkFrame } from "./types";
 import type { MovementScoringResult } from "@/types/analysis";
 import { MOVEMENT_IDS } from "@/types/movements";
 import { scoreRep } from "@/modules/scoring";
-import { manualReviewFallback } from "./manual-review-fallback";
 import {
   extractMetricsFromFrames,
   CONFIDENCE_ABORT_THRESHOLD,
 } from "./landmark-extractor";
-
-function syncAnalyze(
-  fallbackRequest: AnalysisRequest
-): MovementScoringResult {
-  return manualReviewFallback.analyze(fallbackRequest) as MovementScoringResult;
-}
+import { buildInsufficientMovementResult } from "./insufficient-data-result";
 
 const ADAPTER_ID = "production-hybrid-v1";
 const PROVIDER = "vanta-rule-engine";
@@ -102,13 +96,13 @@ export const productionHybridAdapter = {
       );
 
       if (extraction === null) {
-        // Frame count below minimum — route to manual review
-        return syncAnalyze({
-          ...request,
-          confidenceOverride: 20,
-          rawPayload: {
-            reason: "Too few frames for automated analysis. Minimum required: 5.",
-          },
+        return buildInsufficientMovementResult({
+          repId: request.repId,
+          movementId: request.movementId,
+          cameraAngle: request.cameraAngle,
+          reasons: [
+            "Too few pose frames for automated analysis (minimum not reached).",
+          ],
         });
       }
 
@@ -118,9 +112,13 @@ export const productionHybridAdapter = {
       // Hard abort: if confidence is extremely low even before scoring,
       // route to manual review to avoid publishing meaningless scores.
       if (adapterConfidence < CONFIDENCE_ABORT_THRESHOLD) {
-        return syncAnalyze({
-          ...request,
-          confidenceOverride: adapterConfidence,
+        return buildInsufficientMovementResult({
+          repId: request.repId,
+          movementId: request.movementId,
+          cameraAngle: request.cameraAngle,
+          reasons: [
+            `Landmark visibility was too low (confidence ${Math.round(adapterConfidence)}; need ≥${CONFIDENCE_ABORT_THRESHOLD}) for a fair automated grade.`,
+          ],
         });
       }
 
@@ -144,9 +142,13 @@ export const productionHybridAdapter = {
         deriveConfidenceFromMetrics(request.metricObservations);
 
       if (adapterConfidence < CONFIDENCE_ABORT_THRESHOLD) {
-        return syncAnalyze({
-          ...request,
-          confidenceOverride: adapterConfidence,
+        return buildInsufficientMovementResult({
+          repId: request.repId,
+          movementId: request.movementId,
+          cameraAngle: request.cameraAngle,
+          reasons: [
+            `Metric confidence was too low (${Math.round(adapterConfidence)}; need ≥${CONFIDENCE_ABORT_THRESHOLD}) to publish an automated score.`,
+          ],
         });
       }
 
@@ -163,13 +165,14 @@ export const productionHybridAdapter = {
       });
     }
 
-    // ── Path 3: No analyzable input → manual review ─────────────────────────
-    return syncAnalyze({
-      ...request,
-      confidenceOverride: 20,
-      rawPayload: {
-        reason: "No pose frames or metric observations supplied. Rep queued for coach review.",
-      },
+    // ── Path 3: No analyzable input — honest insufficient-data result (no fabricated metrics)
+    return buildInsufficientMovementResult({
+      repId: request.repId,
+      movementId: request.movementId,
+      cameraAngle: request.cameraAngle,
+      reasons: [
+        "No pose frames or trusted metric observations were available for this clip.",
+      ],
     });
   },
 } satisfies AnalysisAdapter;

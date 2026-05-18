@@ -1,11 +1,14 @@
 import { UploadError } from "@/lib/supabase/upload-client";
 import { MAX_VIDEO_SIZE_LABEL } from "./upload-validation";
+import type { AppErrorCode } from "@/lib/server/api-result-types";
 
 export type UploadFailureReason =
   | "invalid_type"
   | "too_large"
   | "upload_failed"
   | "phase1_failed"
+  | "database_failed"
+  | "analysis_failed"
   | "missing_movement"
   | "record_failed"
   | "auth_expired"
@@ -16,6 +19,25 @@ export type UploadFailureReason =
 function normalizeErrorMessage(error: unknown): string {
   if (!(error instanceof Error)) return "";
   return error.message.toLowerCase();
+}
+
+/** Maps standardized server-action error codes to coarse UI upload buckets. */
+export function uploadFailureReasonFromApiCode(code: AppErrorCode): UploadFailureReason {
+  switch (code) {
+    case "VIDEO_DB_RECORD_FAILED":
+      return "database_failed";
+    case "VIDEO_PROCESSING_FAILED":
+    case "VIDEO_GRADING_FAILED":
+      return "analysis_failed";
+    case "UNAUTHORIZED":
+      return "auth_expired";
+    case "VALIDATION_ERROR":
+      return "phase1_failed";
+    case "VIDEO_UPLOAD_FAILED":
+    case "VIDEO_STORAGE_FAILED":
+    default:
+      return "upload_failed";
+  }
 }
 
 export function classifyUploadFailure(error: unknown): UploadFailureReason {
@@ -45,6 +67,19 @@ export function classifyUploadFailure(error: unknown): UploadFailureReason {
   if (message.includes("phase 1 failed") || message.includes("unable to create rep capture")) {
     return "phase1_failed";
   }
+  if (
+    message.includes("unable to save upload to database") ||
+    message.includes("unable to load rep capture") ||
+    message.includes("rep not found or access denied") ||
+    message.includes("unable to update rep capture") ||
+    message.includes("pgrst") ||
+    message.includes("violates foreign key")
+  ) {
+    return "database_failed";
+  }
+  if (message.includes("write rep analysis") || message.includes("rep analysis")) {
+    return "analysis_failed";
+  }
 
   return "upload_failed";
 }
@@ -70,6 +105,12 @@ export function getUploadFailureMessage(reason: UploadFailureReason): string {
   }
   if (reason === "phase1_failed") {
     return "Could not start the upload. Try again, then contact support if it repeats.";
+  }
+  if (reason === "database_failed") {
+    return "Could not save your upload. Try again, then contact support if it repeats.";
+  }
+  if (reason === "analysis_failed") {
+    return "Your clip uploaded, but scoring failed. Try again from the processing screen.";
   }
   if (reason === "record_failed") {
     return "Could not run a score without a clip. Try again or upload a video.";

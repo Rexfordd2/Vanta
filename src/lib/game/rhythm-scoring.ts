@@ -1,9 +1,32 @@
+import {
+  aggregateBeatSyncAccuracy,
+  averageBeatPhaseMissMs,
+  inferBeatSyncStartFromFirstRep,
+  sanitizeBeatSyncScoringMovement,
+  sanitizeBeatSyncSubdivision,
+  sanitizeTempoRelation,
+  effectiveBeatIntervalMs,
+  type BeatSyncConfig,
+  type BeatTempoRelation,
+  type BeatSyncScoringMovement,
+  type BeatSyncSubdivision,
+} from "./beat-sync";
+
 export type RhythmSource =
   | "pose"
   | "velocity"
   | "heuristic"
   | "demo"
   | "unavailable";
+
+/** Optional anchors for Lift-to-the-beat tempo scoring (manual BPM or streamed music). */
+export type RhythmBeatSyncInput = {
+  startTimestampMs?: number | null;
+  movementType?: BeatSyncScoringMovement | null;
+  offsetMs?: number | null;
+  subdivisionsPerBeat?: BeatSyncSubdivision | number | null;
+  tempoRelation?: BeatTempoRelation | null;
+};
 
 export type RhythmScoringInput = {
   targetBpm: number;
@@ -12,6 +35,11 @@ export type RhythmScoringInput = {
   movementScore?: number | null;
   confidence?: number;
   source?: RhythmSource;
+  /**
+   * Beat anchoring for Lift-to-the-beat. Omit to auto-use phase windows when only rep timestamps exist
+   * (no explicit `repDurationsMs`). Pass `null` to force legacy average-rep-duration scoring instead.
+   */
+  beatSync?: RhythmBeatSyncInput | null;
 };
 
 export type RhythmScore = {
@@ -110,6 +138,43 @@ const BPM_MIN = 20;
 const BPM_MAX = 240;
 const BPM_FALLBACK = 60;
 
+function buildBeatSyncConfig(
+  safeTargetBpm: number,
+  beatSyncInput: RhythmBeatSyncInput,
+  repTimestampsMs: number[],
+): BeatSyncConfig | null {
+  const stamps = repTimestampsMs.filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value)
+  );
+  if (stamps.length === 0) return null;
+
+  const tempoRelation = sanitizeTempoRelation(beatSyncInput.tempoRelation);
+  const beatLen = effectiveBeatIntervalMs(safeTargetBpm, tempoRelation);
+  const mv =
+    sanitizeBeatSyncScoringMovement(beatSyncInput.movementType) ?? ("full_rep" as BeatSyncScoringMovement);
+
+  const explicitStart =
+    typeof beatSyncInput.startTimestampMs === "number" &&
+    Number.isFinite(beatSyncInput.startTimestampMs)
+      ? beatSyncInput.startTimestampMs
+      : null;
+
+  const startTimestampMs =
+    explicitStart ?? inferBeatSyncStartFromFirstRep(stamps[0], mv, beatLen);
+
+  return {
+    bpm: safeTargetBpm,
+    startTimestampMs,
+    movementType: mv,
+    offsetMs:
+      typeof beatSyncInput.offsetMs === "number" && Number.isFinite(beatSyncInput.offsetMs)
+        ? beatSyncInput.offsetMs
+        : undefined,
+    subdivisionsPerBeat: sanitizeBeatSyncSubdivision(beatSyncInput.subdivisionsPerBeat),
+    tempoRelation,
+  };
+}
+
 export function computeRhythmScore(input: RhythmScoringInput): RhythmScore {
   const safeTargetBpm = isFinitePositiveNumber(input.targetBpm)
     ? clamp(input.targetBpm, BPM_MIN, BPM_MAX)
@@ -120,8 +185,32 @@ export function computeRhythmScore(input: RhythmScoringInput): RhythmScore {
   const timestampDurations =
     explicitDurations.length > 0 ? [] : toDurationsFromTimestamps(input.repTimestampsMs);
   const durations = explicitDurations.length > 0 ? explicitDurations : timestampDurations;
-  const hasTiming = durations.length > 0;
 
+  const finiteRepStamps = Array.isArray(input.repTimestampsMs)
+    ? input.repTimestampsMs.filter(
+        (value): value is number => typeof value === "number" && Number.isFinite(value)
+      )
+    : [];
+
+  const autoBeat =
+    input.beatSync === undefined &&
+    explicitDurations.length === 0 &&
+    finiteRepStamps.length >= 2;
+
+  const resolvedBeat =
+    input.beatSync === null
+      ? null
+      : input.beatSync ?? (autoBeat ? ({ movementType: "full_rep" } as const) : null);
+
+  const beatCfg =
+    resolvedBeat != null && finiteRepStamps.length >= 2
+      ? buildBeatSyncConfig(safeTargetBpm, resolvedBeat, finiteRepStamps)
+      : null;
+
+  const useBeatMarkers =
+    !!beatCfg && explicitDurations.length === 0 && finiteRepStamps.length >= 2;
+
+  const hasTiming = useBeatMarkers && beatCfg ? true : durations.length > 0;
   const source = inferSource(input.source, hasTiming);
   const confidence = clamp(
     typeof input.confidence === "number" && Number.isFinite(input.confidence)
@@ -156,10 +245,26 @@ export function computeRhythmScore(input: RhythmScoringInput): RhythmScore {
     };
   }
 
-  const avgRepDurationMs =
-    durations.reduce((sum, duration) => sum + duration, 0) / durations.length;
-  const timingMissMs = Math.abs(avgRepDurationMs - targetRepDurationMs);
-  const tempoAccuracy = clamp(100 - (timingMissMs / targetRepDurationMs) * 100, 0, 100);
+  let avgRepDurationMs: number;
+  let timingMissMs: number;
+  let tempoAccuracy: number;
+
+  if (useBeatMarkers && beatCfg) {
+    const stamps = finiteRepStamps;
+    tempoAccuracy = clamp(aggregateBeatSyncAccuracy(stamps, beatCfg), 0, 100);
+    const miss = averageBeatPhaseMissMs(stamps, beatCfg);
+    timingMissMs = miss ?? 0;
+    const durationSeries = toDurationsFromTimestamps(stamps);
+    avgRepDurationMs =
+      durationSeries.length > 0
+        ? durationSeries.reduce((s, d) => s + d, 0) / durationSeries.length
+        : targetRepDurationMs;
+  } else {
+    avgRepDurationMs =
+      durations.reduce((sum, duration) => sum + duration, 0) / durations.length;
+    timingMissMs = Math.abs(avgRepDurationMs - targetRepDurationMs);
+    tempoAccuracy = clamp(100 - (timingMissMs / targetRepDurationMs) * 100, 0, 100);
+  }
   const movementScore = normalizeMovementScore(input.movementScore);
 
   const rhythmScore =

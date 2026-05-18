@@ -15,7 +15,7 @@ describe("spotify-client", () => {
     vi.unstubAllEnvs();
   });
 
-  it("normalizeSpotifyTrack drops preview_url and maps metadata", () => {
+  it("normalizeSpotifyTrack maps preview_url, URI fields, and initial BPM state", () => {
     const n = normalizeSpotifyTrack({
       id: "6rqhFgwbK9XVGM28sp6Gxn",
       name: " Test ",
@@ -34,12 +34,17 @@ describe("spotify-client", () => {
     });
     expect(n).not.toBeNull();
     expect(n?.providerTrackId).toBe("6rqhFgwbK9XVGM28sp6Gxn");
+    expect(n?.trackId).toBe("6rqhFgwbK9XVGM28sp6Gxn");
+    expect(n?.spotifyUri).toBe("spotify:track:6rqhFgwbK9XVGM28sp6Gxn");
     expect(n?.title).toBe("Test");
     expect(n?.artist).toBe("Artist One, Artist Two");
     expect(n?.externalUrl).toContain("open.spotify.com/track/");
     expect(n?.durationMs).toBe(200000);
     expect(n?.albumName).toBe("Album");
-    expect(JSON.stringify(n)).not.toMatch(/preview/i);
+    expect(n?.previewUrl).toBe("https://p.scdn.co/mp3-preview/fake");
+    expect(n?.tempo).toBeNull();
+    expect(n?.bpm).toBeNull();
+    expect(n?.bpmAlternates).toEqual([]);
   });
 
   it("normalizeSpotifyTrack rejects non-Spotify external URLs", () => {
@@ -86,6 +91,7 @@ describe("spotify-client", () => {
       explicit: true,
       popularity: 50,
       albumName: "LP",
+      bpmSource: "spotify_audio_features",
     });
     expect(row.provider).toBe("spotify");
     expect(row.rightsStatus).toBe("restricted");
@@ -99,6 +105,7 @@ describe("spotify-client", () => {
       provider_track_id: "6rqhFgwbK9XVGM28sp6Gxn",
       explicit: true,
       popularity: 50,
+      bpm_source: "spotify_audio_features",
     });
     expect(row.rawMetadata.album).toEqual({ name: "LP" });
     expect(JSON.stringify(row.rawMetadata).toLowerCase()).not.toContain("preview");
@@ -192,6 +199,58 @@ describe("spotify-client", () => {
     const [, searchInit] = searchCall!;
     const sh = searchInit?.headers as Record<string, string>;
     expect(sh.Authorization).toBe("Bearer tok");
+  });
+
+  it("searchSpotifyTracks returns tracks without calling audio-features", async () => {
+    vi.resetModules();
+    const track = {
+      id: "6rqhFgwbK9XVGM28sp6Gxn",
+      name: "Lift",
+      duration_ms: 180000,
+      external_urls: {
+        spotify: "https://open.spotify.com/track/6rqhFgwbK9XVGM28sp6Gxn",
+      },
+    };
+
+    const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+      const u = url.toString();
+      if (u.includes("/api/token")) {
+        return new Response(JSON.stringify({ access_token: "tok3", expires_in: 3600 }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.includes("/v1/search")) {
+        return new Response(JSON.stringify({ tracks: { items: [track] } }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const cfgMod = await import("@/lib/spotify/spotify-config");
+    vi.spyOn(cfgMod, "getSpotifyServerConfigOrNull").mockReturnValue({
+      clientId: "cid",
+      clientSecret: "csecret",
+      redirectUri: null,
+      apiBaseUrl: "https://api.spotify.com",
+      tokenUrl: "https://accounts.spotify.com/api/token",
+      market: null,
+    });
+
+    const clientMod = await import("@/lib/spotify/spotify-client");
+    const out = await clientMod.searchSpotifyTracks("squat");
+
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(out.tracks.length).toBe(1);
+    expect(out.tracks[0]?.bpm).toBeNull();
+    expect(out.tracks[0]?.tempo).toBeNull();
+
+    const afCall = fetchMock.mock.calls.find(([u]) => String(u).includes("/v1/audio-features"));
+    expect(afCall).toBeUndefined();
   });
 
   it("reuses cached token for a second search (single token POST)", async () => {

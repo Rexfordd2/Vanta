@@ -9,6 +9,7 @@
  *   NEXT_PUBLIC_BILLING_ENABLED=true
  *   NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK=false
  *   NEXT_PUBLIC_ENABLE_GAME_MODE=true
+ *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -43,6 +44,13 @@ export interface FeatureFlags {
    * Default: false (kept out of closed-beta readiness requirements)
    */
   gameMode: boolean;
+
+  /**
+   * Run lightweight MediaPipe pose sampling in the athlete browser before grading.
+   * When false or when WASM fails, the server falls back to low-confidence/manual-review routing.
+   * Default: true
+   */
+  clientPoseExtraction: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -50,6 +58,7 @@ export const FLAGS: FeatureFlags = {
   manualReviewFallback: envBoolValue(process.env.NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK, true),
   billingEnabled: envBoolValue(process.env.NEXT_PUBLIC_BILLING_ENABLED, false),
   gameMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_GAME_MODE, false),
+  clientPoseExtraction: envBoolValue(process.env.NEXT_PUBLIC_CLIENT_POSE, true),
 };
 
 /**

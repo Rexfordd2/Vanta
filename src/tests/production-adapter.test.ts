@@ -365,7 +365,7 @@ describe("landmark ingestion path", () => {
     expect(result.metricScores).toHaveLength(8);
   });
 
-  it("zero-visibility landmarks route to manual review with confidence ≤ ABORT threshold", () => {
+  it("zero-visibility landmarks route to insufficient-data (no fabricated metrics)", () => {
     const frames = invisibleFrames(MIN_FRAMES_REQUIRED + 3);
     const result = productionHybridAdapter.analyze({
       repId: "zero-vis-fsa",
@@ -374,8 +374,9 @@ describe("landmark ingestion path", () => {
       rawPayload: withFrames(frames),
     });
 
-    expect(result.provider).toBe("manual-review");
-    expect(result.adapterId).toBe("manual-review-fallback");
+    expect(result.provider).toBe("vanta-insufficient-data");
+    expect(result.adapterId).toBe("insufficient-data-v1");
+    expect(result.metricScores).toHaveLength(0);
     expect(result.confidenceRating.level).toBe("low");
     expect(result.confidenceRating.requiresReview).toBe(true);
     expect(result.publishedToAthlete).toBe(false);
@@ -416,7 +417,7 @@ describe("landmark ingestion path", () => {
 });
 
 describe("frame count enforcement", () => {
-  it("below MIN_FRAMES_REQUIRED routes to manual review", () => {
+  it("below MIN_FRAMES_REQUIRED routes to insufficient-data", () => {
     const tooFewFrames = buildFrames(Array.from({ length: MIN_FRAMES_REQUIRED - 1 }, launchPose));
 
     const result = productionHybridAdapter.analyze({
@@ -425,7 +426,8 @@ describe("frame count enforcement", () => {
       rawPayload: withFrames(tooFewFrames),
     });
 
-    expect(result.provider).toBe("manual-review");
+    expect(result.provider).toBe("vanta-insufficient-data");
+    expect(result.metricScores).toHaveLength(0);
     expect(result.nextAction).toBe("review");
     expect(result.publishedToAthlete).toBe(false);
   });
@@ -440,7 +442,7 @@ describe("frame count enforcement", () => {
       rawPayload: withFrames(minFrames),
     });
 
-    // Should NOT be manual-review as long as visibility is good
+    // Should NOT be insufficient-data as long as visibility is good
     expect(result.provider).toBe("vanta-rule-engine");
   });
 });
@@ -458,7 +460,7 @@ describe("direct metric observation path", () => {
     expect(result.publishedToAthlete).toBe(true);
   });
 
-  it("pre-computed low-confidence metrics route to manual review", () => {
+  it("pre-computed low-confidence metrics route to insufficient-data", () => {
     const lowConfMetrics = SM_METRICS.map((metricId) => ({
       metricId,
       score: 50,
@@ -471,7 +473,8 @@ describe("direct metric observation path", () => {
       metricObservations: lowConfMetrics,
     });
 
-    expect(result.provider).toBe("manual-review");
+    expect(result.provider).toBe("vanta-insufficient-data");
+    expect(result.metricScores).toHaveLength(0);
     expect(result.nextAction).toBe("review");
   });
 
@@ -489,21 +492,22 @@ describe("direct metric observation path", () => {
   });
 });
 
-describe("manual fallback routing", () => {
-  it("no frames and no metric observations route to manual review", () => {
+describe("insufficient data routing", () => {
+  it("no frames and no metric observations return insufficient-data (no placeholder metrics)", () => {
     const result = productionHybridAdapter.analyze({
       repId: "empty-input",
       movementId: "landing-mechanics",
     });
 
-    expect(result.provider).toBe("manual-review");
-    expect(result.adapterId).toBe("manual-review-fallback");
+    expect(result.provider).toBe("vanta-insufficient-data");
+    expect(result.adapterId).toBe("insufficient-data-v1");
+    expect(result.metricScores).toHaveLength(0);
     expect(result.confidenceRating.requiresReview).toBe(true);
     expect(result.publishedToAthlete).toBe(false);
     expect(result.nextAction).toBe("review");
   });
 
-  it("manual review result still passes schema validation", () => {
+  it("insufficient-data result still passes schema validation", () => {
     const result = productionHybridAdapter.analyze({
       repId: "schema-check-manual",
       movementId: "landing-mechanics",
@@ -512,13 +516,13 @@ describe("manual fallback routing", () => {
     expect(() => MovementScoringResultSchema.parse(result)).not.toThrow();
   });
 
-  it("manual review result has 8 metric scores (fallback placeholders)", () => {
+  it("insufficient-data result has no fabricated metric rows", () => {
     const result = productionHybridAdapter.analyze({
       repId: "manual-metric-count",
       movementId: "basic-jump-takeoff",
     });
 
-    expect(result.metricScores).toHaveLength(8);
+    expect(result.metricScores).toHaveLength(0);
   });
 });
 

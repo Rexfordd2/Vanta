@@ -19,7 +19,17 @@
 
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+const { mockedRunVideoPipeline } = vi.hoisted(() => ({
+  mockedRunVideoPipeline: vi.fn().mockResolvedValue(undefined),
+}));
+
 // ─── Module mocks ─────────────────────────────────────────────────────────────
+
+vi.mock("@/modules/rep-processing/rep-video-pipeline", () => ({
+  runRepVideoPipelineWithClient: mockedRunVideoPipeline,
+  scheduleRepVideoPipeline: vi.fn(),
+  runRepVideoPipelineJob: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/ssr", () => ({
   createSupabaseServerComponentClient: vi.fn(),
@@ -70,6 +80,7 @@ vi.mock("@/lib/supabase/repositories/sessions", () => ({
   createRepCapture: vi.fn(),
   updateRepCapture: vi.fn(),
   insertPoseFrames: vi.fn().mockResolvedValue([]),
+  replacePoseFramesForRep: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@/lib/supabase/repositories/missions", () => ({
@@ -112,7 +123,10 @@ import {
   createRepCaptureAction,
   analyzeRepAction,
   startSessionAction,
+  stampRepVideoUploadAction,
 } from "@/app/app/actions";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
+import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import type { SupabaseTypedClient } from "@/lib/supabase/types";
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -214,8 +228,54 @@ function makeAuthClient(
   return client;
 }
 
+/** Supabase mock that satisfies `buildSubmitRepResultFromDb` after a mocked video pipeline. */
+function makeAuthClientForVideoAnalyzeResult(
+  userId = ATHLETE_ID,
+  primaryScore = 81,
+  analysisId = "analysis-uuid-b02"
+) {
+  return {
+    auth: {
+      getUser: vi.fn().mockResolvedValue({
+        data: { user: { id: userId, user_metadata: { role: "athlete" } } },
+        error: null,
+      }),
+    },
+    from: vi.fn().mockImplementation((table: string) => {
+      const row =
+        table === "rep_analyses"
+          ? {
+              id: analysisId,
+              confidence_summary: { level: "high" as const, requiresReview: false },
+            }
+          : table === "rep_captures"
+            ? { primary_score: primaryScore }
+            : null;
+
+      const chain: Record<string, unknown> = {};
+      const self = new Proxy(chain, {
+        get(_t, prop: string) {
+          if (prop === "then") {
+            return (resolve: (v: { data: unknown; error: null }) => void) =>
+              Promise.resolve({ data: row, error: null }).then(resolve);
+          }
+          if (prop === "maybeSingle" || prop === "single") {
+            return () => Promise.resolve({ data: row, error: null });
+          }
+          if (prop === "update") {
+            return () => self;
+          }
+          return () => self;
+        },
+      });
+      return self;
+    }),
+  };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockedRunVideoPipeline.mockResolvedValue(undefined);
 });
 
 // ─── 1. uploadRepVideo — success ──────────────────────────────────────────────
@@ -431,9 +491,11 @@ describe("createRepCaptureAction — rep creation", () => {
       cameraAngle: "side",
     });
 
-    expect(result.repCaptureId).toBe(REP_CAPTURE_ID);
-    expect(result.athleteId).toBe(ATHLETE_ID);
-    expect(result.sessionId).toBe(SESSION_ID);
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("unexpected");
+    expect(result.data.repCaptureId).toBe(REP_CAPTURE_ID);
+    expect(result.data.athleteId).toBe(ATHLETE_ID);
+    expect(result.data.sessionId).toBe(SESSION_ID);
 
     expect(authClient.insertSpy).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -447,14 +509,15 @@ describe("createRepCaptureAction — rep creation", () => {
   it("rejects an unknown movement ID before touching the DB", async () => {
     mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
 
-    await expect(
-      createRepCaptureAction({
-        sessionId: SESSION_ID,
-        movementId: "broad-jump" as never,
-        source: "upload",
-        cameraAngle: "side",
-      })
-    ).rejects.toThrow(/Invalid movement/i);
+    const bad = await createRepCaptureAction({
+      sessionId: SESSION_ID,
+      movementId: "broad-jump" as never,
+      source: "upload",
+      cameraAngle: "side",
+    });
+    expect(bad.success).toBe(false);
+    if (bad.success) throw new Error("unexpected");
+    expect(bad.error.code).toBe("VALIDATION_ERROR");
 
     expect(mockedCreateClient).not.toHaveBeenCalled();
   });
@@ -483,6 +546,38 @@ describe("createRepCaptureAction — rep creation", () => {
     );
   });
 
+  it("stores fileIntent in upload_metadata when provided", async () => {
+    const captureRow = makeRepCaptureRow();
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
+
+    await createRepCaptureAction({
+      sessionId: SESSION_ID,
+      movementId: "first-step-acceleration",
+      source: "upload",
+      cameraAngle: "side",
+      fileIntent: {
+        originalFilename: "workout.mp4",
+        fileSizeBytes: 4096,
+        mimeType: "video/mp4",
+      },
+    });
+
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        upload_metadata: expect.objectContaining({
+          originalFilename: "workout.mp4",
+          fileSizeBytes: 4096,
+          mimeType: "video/mp4",
+          uploadIntentAt: expect.any(String),
+        }),
+      })
+    );
+  });
+
   it("stores retryOfRepId in upload_metadata when provided", async () => {
     const captureRow = makeRepCaptureRow();
     const authClient = makeAuthClient(
@@ -507,15 +602,130 @@ describe("createRepCaptureAction — rep creation", () => {
   });
 });
 
+// ─── 4b. stampRepVideoUploadAction — post-upload DB pointer ────────────────────
+
+describe("stampRepVideoUploadAction", () => {
+  it("writes video_path, storage_bucket, merged metadata, clears upload_error", async () => {
+    const row = makeRepCaptureRow({
+      analysis_status: "queued",
+      upload_metadata: { source: "upload", cameraAngle: "side" },
+    });
+    const updatePayloads: unknown[] = [];
+
+    mockedCreateClient.mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: ATHLETE_ID, user_metadata: { role: "athlete" } } },
+          error: null,
+        }),
+      },
+      from: vi.fn().mockImplementation((table: string) => {
+        expect(table).toBe("rep_captures");
+        return {
+          select: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+              }),
+            }),
+          }),
+          update: vi.fn().mockImplementation((payload: unknown) => {
+            updatePayloads.push(payload);
+            return {
+              eq: vi.fn().mockReturnValue({
+                eq: vi.fn().mockResolvedValue({ error: null }),
+              }),
+            };
+          }),
+        };
+      }),
+    } as never);
+
+    const stamped = await stampRepVideoUploadAction({
+      repCaptureId: REP_CAPTURE_ID,
+      storageBucket: "rep-videos",
+      videoPath: "a/b/c/clip.mp4",
+      file: {
+        originalFilename: "clip.mp4",
+        fileSizeBytes: 1024,
+        mimeType: "video/mp4",
+      },
+    });
+
+    expect(stamped.success).toBe(true);
+    expect(updatePayloads).toHaveLength(1);
+    expect(updatePayloads[0]).toMatchObject({
+      video_path: "a/b/c/clip.mp4",
+      storage_bucket: "rep-videos",
+      upload_error: null,
+      analysis_status: "uploaded",
+    });
+    expect(
+      (updatePayloads[0] as { upload_metadata: Record<string, unknown> }).upload_metadata
+    ).toMatchObject({
+      source: "upload",
+      originalFilename: "clip.mp4",
+      fileSizeBytes: 1024,
+      mimeType: "video/mp4",
+      videoStoredAt: expect.any(String),
+    });
+  });
+
+  it("sets analysis_status to uploaded when rep was failed (retry path)", async () => {
+    const row = makeRepCaptureRow({
+      analysis_status: "failed",
+      upload_metadata: {},
+    });
+    const updatePayloads: unknown[] = [];
+
+    mockedCreateClient.mockResolvedValue({
+      auth: {
+        getUser: vi.fn().mockResolvedValue({
+          data: { user: { id: ATHLETE_ID, user_metadata: { role: "athlete" } } },
+          error: null,
+        }),
+      },
+      from: vi.fn().mockImplementation(() => ({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            eq: vi.fn().mockReturnValue({
+              maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
+            }),
+          }),
+        }),
+        update: vi.fn().mockImplementation((payload: unknown) => {
+          updatePayloads.push(payload);
+          return {
+            eq: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ error: null }),
+            }),
+          };
+        }),
+      })),
+    } as never);
+
+    const stamped = await stampRepVideoUploadAction({
+      repCaptureId: REP_CAPTURE_ID,
+      storageBucket: "rep-videos",
+      videoPath: "a/b/c/x.mp4",
+      file: {
+        originalFilename: "x.mp4",
+        fileSizeBytes: 512,
+        mimeType: "video/mp4",
+      },
+    });
+
+    expect(stamped.success).toBe(true);
+    expect(updatePayloads[0]).toMatchObject({ analysis_status: "uploaded" });
+  });
+});
+
 // ─── 5. analyzeRepAction — stamps storage coordinates ─────────────────────────
 
 describe("analyzeRepAction — storage coordinate stamping", () => {
-  it("updates rep_captures with video_path and storage_bucket before running analysis", async () => {
-    const captureRow = makeRepCaptureRow({ analysis_status: "queued" });
+  it("updates rep_captures with video_path and storage_bucket before running the video pipeline", async () => {
     mockedUpdateRepCapture.mockResolvedValue(undefined as never);
-    mockedCreateClient.mockResolvedValue(
-      makeAuthClient() as never
-    );
+    mockedCreateClient.mockResolvedValue(makeAuthClientForVideoAnalyzeResult() as never);
     mockedOrchestrate.mockReturnValue({
       repId: REP_CAPTURE_ID,
       movementId: "first-step-acceleration",
@@ -557,7 +767,16 @@ describe("analyzeRepAction — storage coordinate stamping", () => {
         storage_bucket: "rep-videos",
       })
     );
-    void captureRow; // referenced to suppress unused warning
+    expect(mockedUpdateRepCapture).not.toHaveBeenCalledWith(
+      expect.anything(),
+      REP_CAPTURE_ID,
+      expect.objectContaining({ analysis_status: "processing" })
+    );
+    expect(mockedRunVideoPipeline).toHaveBeenCalledWith(
+      expect.anything(),
+      REP_CAPTURE_ID,
+      expect.objectContaining({ expectedAthleteId: ATHLETE_ID })
+    );
   });
 
   it("runs without error when no videoPath is supplied (no-video analysis path)", async () => {
@@ -594,8 +813,95 @@ describe("analyzeRepAction — storage coordinate stamping", () => {
       cameraAngle: "side",
     });
 
-    expect(result.repCaptureId).toBe(REP_CAPTURE_ID);
-    expect(result.totalScore).toBe(70);
+    expect(result.success).toBe(true);
+    if (!result.success) throw new Error("unexpected");
+    expect(result.data.repCaptureId).toBe(REP_CAPTURE_ID);
+    expect(result.data.totalScore).toBe(70);
+  });
+});
+
+describe("analyzeRepAction — client pose frames", () => {
+  function makeDummyFrames(count: number): LandmarkFrame[] {
+    return Array.from({ length: count }, (_, i) => ({
+      frameIndex: i,
+      timestampMs: i * 33,
+      landmarks: { nose: { x: 0.5, y: 0.5, visibility: 0.99 } },
+    }));
+  }
+
+  const scoringResultTail = {
+    outputScore: null,
+    consistencyScore: null,
+    confidenceScore: 85,
+    confidenceRating: { score: 85, level: "high" as const, requiresReview: false, reasons: [] },
+    band: "elite" as const,
+    metricScores: [],
+    detectedFaults: [],
+    recommendedCues: [],
+    primaryFault: null,
+    primaryCue: null,
+    nextAction: "next_session" as const,
+    provider: "production" as const,
+    adapterId: "production-v1",
+    analyzedAt: new Date().toISOString(),
+    notes: [],
+    publishedToAthlete: true,
+  };
+
+  it("forwards client pose frames to the video pipeline when storage coordinates exist", async () => {
+    mockedUpdateRepCapture.mockResolvedValue(undefined as never);
+    mockedCreateClient.mockResolvedValue(makeAuthClientForVideoAnalyzeResult() as never);
+
+    const frames = makeDummyFrames(MIN_FRAMES_REQUIRED);
+
+    await analyzeRepAction({
+      repCaptureId: REP_CAPTURE_ID,
+      sessionId: SESSION_ID,
+      movementId: "first-step-acceleration",
+      source: "upload",
+      cameraAngle: "side",
+      videoPath: "a/b/c/clip.mp4",
+      storageBucket: "rep-videos",
+      poseFrames: frames,
+    });
+
+    expect(mockedRunVideoPipeline).toHaveBeenCalledWith(
+      expect.anything(),
+      REP_CAPTURE_ID,
+      expect.objectContaining({ poseFramesOverride: frames })
+    );
+  });
+
+  it("omits rawPayload when poseFrames are below the minimum threshold", async () => {
+    mockedUpdateRepCapture.mockResolvedValue(undefined as never);
+    mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
+    mockedOrchestrate.mockReturnValue({
+      repId: REP_CAPTURE_ID,
+      movementId: "first-step-acceleration",
+      totalScore: 71,
+      qualityScore: 70,
+      ...scoringResultTail,
+    } as never);
+
+    const frames = makeDummyFrames(MIN_FRAMES_REQUIRED - 1);
+
+    await analyzeRepAction({
+      repCaptureId: REP_CAPTURE_ID,
+      sessionId: SESSION_ID,
+      movementId: "first-step-acceleration",
+      source: "upload",
+      cameraAngle: "side",
+      poseFrames: frames,
+    });
+
+    expect(mockedOrchestrate).toHaveBeenCalledWith(
+      expect.not.objectContaining({ rawPayload: expect.anything() }),
+      { isDemoMode: false }
+    );
+    expect(mockedOrchestrate).toHaveBeenCalledWith(
+      expect.objectContaining({ repId: REP_CAPTURE_ID }),
+      { isDemoMode: false }
+    );
   });
 });
 
@@ -605,15 +911,16 @@ describe("analyzeRepAction — invalid movement rejection", () => {
   it("throws before touching DB when movement ID is invalid", async () => {
     mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
 
-    await expect(
-      analyzeRepAction({
-        repCaptureId: REP_CAPTURE_ID,
-        sessionId: SESSION_ID,
-        movementId: "squat" as never,
-        source: "upload",
-        cameraAngle: "side",
-      })
-    ).rejects.toThrow(/Invalid movement/i);
+    const bad = await analyzeRepAction({
+      repCaptureId: REP_CAPTURE_ID,
+      sessionId: SESSION_ID,
+      movementId: "squat" as never,
+      source: "upload",
+      cameraAngle: "side",
+    });
+    expect(bad.success).toBe(false);
+    if (bad.success) throw new Error("unexpected");
+    expect(bad.error.code).toBe("VALIDATION_ERROR");
 
     expect(mockedUpdateRepCapture).not.toHaveBeenCalled();
     expect(mockedOrchestrate).not.toHaveBeenCalled();
@@ -623,9 +930,9 @@ describe("analyzeRepAction — invalid movement rejection", () => {
 // ─── 7. Processing handoff — "processing" stamp before analysis ───────────────
 
 describe("analyzeRepAction — processing handoff", () => {
-  it("stamps analysis_status 'processing' on the rep_captures row before running orchestration", async () => {
+  it("runs the video pipeline (not a bare processing stamp) when storage coordinates exist", async () => {
     mockedUpdateRepCapture.mockResolvedValue(undefined as never);
-    mockedCreateClient.mockResolvedValue(makeAuthClient() as never);
+    mockedCreateClient.mockResolvedValue(makeAuthClientForVideoAnalyzeResult() as never);
     mockedOrchestrate.mockReturnValue({
       repId: REP_CAPTURE_ID,
       movementId: "basic-jump-takeoff",
@@ -659,19 +966,16 @@ describe("analyzeRepAction — processing handoff", () => {
       storageBucket: "rep-videos",
     });
 
-    // updateRepCapture must have been called with analysis_status: "processing"
-    // before orchestrateAnalysis was called
+    expect(mockedRunVideoPipeline).toHaveBeenCalledWith(
+      expect.anything(),
+      REP_CAPTURE_ID,
+      expect.objectContaining({ expectedAthleteId: ATHLETE_ID })
+    );
     const processingCall = mockedUpdateRepCapture.mock.calls.find(
       (args) =>
         (args[2] as Record<string, unknown>)?.analysis_status === "processing"
     );
-    expect(processingCall).toBeDefined();
-
-    // orchestrateAnalysis must have been called after updateRepCapture
-    expect(mockedOrchestrate).toHaveBeenCalled();
-    const updateOrder = mockedUpdateRepCapture.mock.invocationCallOrder[0];
-    const orchestrateOrder = mockedOrchestrate.mock.invocationCallOrder[0];
-    expect(updateOrder).toBeLessThan(orchestrateOrder);
+    expect(processingCall).toBeUndefined();
   });
 
   it("returns the correct outcome shape for use by the processing page", async () => {
@@ -709,11 +1013,14 @@ describe("analyzeRepAction — processing handoff", () => {
     });
 
     expect(result).toMatchObject({
-      repCaptureId: REP_CAPTURE_ID,
-      repAnalysisId: "analysis-uuid-b02",
-      totalScore: 77,
-      confidenceLevel: "high",
-      requiresReview: false,
+      success: true,
+      data: {
+        repCaptureId: REP_CAPTURE_ID,
+        repAnalysisId: "analysis-uuid-b02",
+        totalScore: 77,
+        confidenceLevel: "high",
+        requiresReview: false,
+      },
     });
   });
 });

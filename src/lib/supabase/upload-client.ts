@@ -9,6 +9,9 @@
  * the repCaptureId — the path is:
  *   {athleteId}/{sessionId}/{repCaptureId}/{sanitizedFilename}
  *
+ * Production flow: create rep row → XHR upload to `rep-videos` (workout clips
+ * bucket per ops) → stampRepVideoUploadAction persists path → analyzeRepAction.
+ *
  * For real upload-progress feedback use uploadRepVideoWithProgress, which
  * bypasses the Supabase SDK and issues a direct XHR POST to the Storage
  * REST endpoint so the upload.onprogress event fires correctly.
@@ -21,7 +24,12 @@
  */
 
 import { getSupabaseBrowserClient } from "./client";
-import { uploadRepVideo, uploadRepThumbnail, buildRepVideoPath } from "./storage";
+import {
+  uploadRepVideo,
+  uploadRepThumbnail,
+  buildRepVideoPath,
+  buildRepPoseSidecarPath,
+} from "./storage";
 import { getRepVideosBucket, getSupabaseAnonKey, getSupabaseUrl } from "./env";
 import { resolveVideoMimeType } from "@/lib/uploads/upload-validation";
 
@@ -269,7 +277,53 @@ export async function uploadRepVideoWithProgress(
     xhr.send(input.file);
   });
 
+  console.info("[uploadRepVideoWithProgress] bytes uploaded", {
+    repCaptureId: input.repCaptureId,
+    bucket,
+  });
+
   return { bucket, path };
+}
+
+/**
+ * Removes an object the athlete uploaded under `rep-videos` using their session.
+ * Use after a failed DB stamp so Storage does not retain bytes without a row pointer.
+ */
+export async function deleteRepVideoFromBrowser(bucket: string, path: string): Promise<void> {
+  const client = getSupabaseBrowserClient();
+  const { error } = await client.storage.from(bucket).remove([path]);
+  if (error) {
+    console.error("[deleteRepVideoFromBrowser] remove failed", {
+      bucket,
+      code: (error as { statusCode?: string }).statusCode ?? null,
+      message: error.message,
+    });
+    throw new UploadError(
+      "permission_denied",
+      `Could not remove orphaned upload from storage: ${error.message}`
+    );
+  }
+  console.info("[deleteRepVideoFromBrowser] removed object", { bucket });
+}
+
+/**
+ * Uploads a JSON pose sidecar next to the rep video (`{videoPath}.pose.json`) for the async pipeline.
+ */
+export async function uploadRepPoseSidecarFromClient(input: {
+  bucket: string;
+  videoStoragePath: string;
+  poseFrames: unknown[];
+}): Promise<void> {
+  const client = getSupabaseBrowserClient();
+  const path = buildRepPoseSidecarPath(input.videoStoragePath);
+  const body = JSON.stringify(input.poseFrames);
+  const { error } = await client.storage.from(input.bucket).upload(path, body, {
+    contentType: "application/json",
+    upsert: true,
+  });
+  if (error) {
+    throw new UploadError("server_error", error.message);
+  }
 }
 
 /**

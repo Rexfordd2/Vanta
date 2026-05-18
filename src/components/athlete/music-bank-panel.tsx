@@ -24,6 +24,8 @@ import {
 } from "@/app/app/actions";
 import type { SoundCloudTrackSearchResult } from "@/lib/soundcloud/soundcloud-types";
 import type { SpotifyTrackSearchResult } from "@/lib/spotify/spotify-types";
+import { beatIntervalMsFromBpm } from "@/lib/music/bpm-training";
+import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
 
 function parseTagInput(raw: string): string[] {
   return raw
@@ -74,8 +76,10 @@ export function MusicBankPanel({
   const [spResults, setSpResults] = useState<SpotifyTrackSearchResult[]>([]);
   const [spPicked, setSpPicked] = useState<SpotifyTrackSearchResult | null>(null);
   const [spImportBpm, setSpImportBpm] = useState("");
+  const [spBpmExtremeConfirmed, setSpBpmExtremeConfirmed] = useState(false);
   const [spPlaybackPref, setSpPlaybackPref] = useState<"embed" | "external">("embed");
   const [spSearchPending, setSpSearchPending] = useState(false);
+  const [spBpmNotice, setSpBpmNotice] = useState<string | null>(null);
   const [allowSpotifyEmbedPreview, setAllowSpotifyEmbedPreview] = useState(true);
 
   const [scConfigured, setScConfigured] = useState<boolean | null>(null);
@@ -99,7 +103,8 @@ export function MusicBankPanel({
       ]);
       setMyTracks(mine);
       setPresets(presetRows);
-    } catch {
+    } catch (err) {
+      console.warn("[MusicBankPanel] refreshLists failed", err);
       setLoadError("Could not load Music Bank.");
       setMyTracks([]);
       setPresets([]);
@@ -126,8 +131,9 @@ export function MusicBankPanel({
           setSpConfigured(sSp.configured);
           setSpMissing(sSp.missing);
         }
-      } catch {
+      } catch (err) {
         if (!cancelled) {
+          console.warn("[MusicBankPanel] catalog provider status probe failed", err);
           setScConfigured(false);
           setScMissing(["SOUNDCLOUD_CLIENT_ID", "SOUNDCLOUD_CLIENT_SECRET"]);
           setSpConfigured(false);
@@ -308,17 +314,21 @@ export function MusicBankPanel({
   async function handleSpotifySearch(e: React.FormEvent) {
     e.preventDefault();
     setFormError(null);
+    setSpBpmNotice(null);
     if (FLAGS.demoMode || !spConfigured) return;
     setSpSearchPending(true);
     try {
       const res = await searchSpotifyTracksAction(spQuery);
-      if (!res.ok) {
-        setFormError(res.error);
+      if (!res.success) {
+        setFormError(res.error.message);
         setSpResults([]);
         return;
       }
-      setSpResults(res.tracks);
+      setSpResults(res.data.tracks);
       setSpPicked(null);
+      if (res.data.bpmLookupDegraded) {
+        setSpBpmNotice(FRIENDLY_MESSAGES.SPOTIFY_BPM_UNAVAILABLE);
+      }
     } finally {
       setSpSearchPending(false);
     }
@@ -340,17 +350,19 @@ export function MusicBankPanel({
         result: spPicked,
         bpm,
         playbackMode: spPlaybackPref,
+        bpmExtremeConfirmed: spBpmExtremeConfirmed,
       });
-      if (!res.ok) {
-        setFormError(res.error);
+      if (!res.success) {
+        setFormError(res.error.message);
         return;
       }
       setSpPicked(null);
       setSpImportBpm("");
+      setSpBpmExtremeConfirmed(false);
       setSpResults([]);
       setSpQuery("");
       await refreshLists();
-      setSelectedId(res.track.id);
+      setSelectedId(res.data.track.id);
     } finally {
       setPending(false);
     }
@@ -420,6 +432,13 @@ export function MusicBankPanel({
       setPending(false);
     }
   }
+
+  const spManualParsed =
+    spImportBpm.trim() === "" ? null : Number.parseFloat(spImportBpm);
+  const spNeedsExtremeConfirm =
+    spManualParsed != null &&
+    Number.isFinite(spManualParsed) &&
+    (spManualParsed < 40 || spManualParsed > 240);
 
   const disableActions = disabled || pending || FLAGS.demoMode || !FLAGS.gameMode;
 
@@ -522,9 +541,10 @@ export function MusicBankPanel({
           <div className="flex flex-col gap-3 border-b border-edge/55 pb-4">
             <p className="text-vanta-white text-sm font-medium">Spotify</p>
             <p className="text-vanta-smoke text-xs">
-              Search to save track metadata in your Music Bank. Set BPM manually for Metronome / Just Lift.
-              Playback is only via Spotify&apos;s site or the official embed — preview URLs and streams are
-              never stored.
+              Search to save track metadata in your Music Bank. Tempo/BPM loads from Spotify
+              audio-analysis when possible; tweak the field below for Metronome / Just Lift.
+              Playback is only via Spotify&apos;s site or the official embed — preview URLs and
+              streams are never stored.
             </p>
             {spConfigured === null && (
               <p className="text-vanta-smoke text-xs">Checking Spotify connection…</p>
@@ -564,6 +584,9 @@ export function MusicBankPanel({
                     </div>
                   </label>
                 </form>
+                {spBpmNotice ? (
+                  <p className="text-amber-400/90 text-xs mt-1">{spBpmNotice}</p>
+                ) : null}
                 {spResults.length > 0 && (
                   <div className="flex flex-col gap-1 max-h-56 overflow-y-auto">
                     {spResults.map((r) => (
@@ -571,7 +594,15 @@ export function MusicBankPanel({
                         key={r.providerTrackId}
                         type="button"
                         disabled={disableActions}
-                        onClick={() => setSpPicked(r)}
+                        onClick={() => {
+                          setSpPicked(r);
+                          setSpBpmExtremeConfirmed(false);
+                          if (r.bpm != null) {
+                            setSpImportBpm(String(Math.round(r.bpm * 10) / 10));
+                          } else {
+                            setSpImportBpm("");
+                          }
+                        }}
                         className={`flex items-center gap-2 text-left text-xs px-2 py-1 rounded-sm border ${
                           spPicked?.providerTrackId === r.providerTrackId
                             ? "border-signal-red bg-depth text-fg"
@@ -594,26 +625,92 @@ export function MusicBankPanel({
                           {r.artist && (
                             <span className="block truncate text-vanta-smoke">{r.artist}</span>
                           )}
+                          {r.bpm != null ? (
+                            <span className="block truncate text-vanta-smoke/80 text-[10px] font-mono">
+                              {Math.round(r.bpm)} BPM
+                              {r.bpmSource ? ` · ${r.bpmSource.replace(/_/g, " ")}` : ""}
+                              {` · beat ${beatIntervalMsFromBpm(r.bpm)} ms`}
+                            </span>
+                          ) : (
+                            <span className="block truncate text-signal-amber/90 text-[10px]">
+                              BPM unavailable — tap row, then enter manually below
+                            </span>
+                          )}
                         </span>
                       </button>
                     ))}
                   </div>
                 )}
+                {spPicked && (
+                  <div className="rounded-sm border border-edge/80 bg-depth/40 p-2 flex flex-col gap-1">
+                    <p className="text-vanta-white text-xs font-medium truncate">{spPicked.title}</p>
+                    {spPicked.artist && (
+                      <p className="text-vanta-smoke text-[10px] truncate">{spPicked.artist}</p>
+                    )}
+                    {spPicked.bpm != null ? (
+                      <p className="text-vanta-smoke text-[10px] font-mono">
+                        {Math.round(spPicked.bpm * 10) / 10} BPM ({spPicked.bpmSource}) · beat{" "}
+                        {beatIntervalMsFromBpm(spPicked.bpm)} ms
+                      </p>
+                    ) : (
+                      <p className="text-signal-amber text-[10px]">
+                        BPM unavailable — tap to enter manually below.
+                      </p>
+                    )}
+                    {spPicked.bpmAlternates.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {spPicked.bpmAlternates.map((alt) => (
+                          <Button
+                            key={alt}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={disableActions}
+                            className="text-[10px] h-7 px-2"
+                            onClick={() => {
+                              setSpImportBpm(String(alt));
+                              setSpBpmExtremeConfirmed(false);
+                            }}
+                          >
+                            Train at {alt} BPM
+                          </Button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <div className="flex flex-col gap-2">
                   <label className="flex flex-col gap-1">
                     <span className="text-vanta-smoke text-xs font-mono uppercase tracking-widest">
-                      BPM (optional until you sync Metronome / Just Lift)
+                      BPM (auto-filled when available — override if needed)
                     </span>
                     <input
                       type="number"
                       value={spImportBpm}
-                      onChange={(e) => setSpImportBpm(e.target.value)}
+                      onChange={(e) => {
+                        setSpImportBpm(e.target.value);
+                        setSpBpmExtremeConfirmed(false);
+                      }}
                       disabled={disableActions}
                       min={20}
                       max={240}
                       className={cn("w-28", formControlInputCompactClasses("font-mono tabular-nums"))}
                     />
                   </label>
+                  {spNeedsExtremeConfirm && (
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={spBpmExtremeConfirmed}
+                        onChange={(e) => setSpBpmExtremeConfirmed(e.target.checked)}
+                        disabled={disableActions}
+                        className="mt-0.5"
+                      />
+                      <span className="text-vanta-smoke text-[10px] leading-snug">
+                        This BPM is outside the usual 40–240 training range. I confirm I want to use it.
+                      </span>
+                    </label>
+                  )}
                   <fieldset className="flex flex-col gap-1 border-0 p-0 m-0">
                     <legend className="text-vanta-smoke text-xs font-mono uppercase tracking-widest mb-1">
                       Saved playback hint
@@ -906,7 +1003,10 @@ export function MusicBankPanel({
               <p className="text-vanta-smoke text-xs">
                 Selected: <span className="text-vanta-white">{selectedTrack.title}</span>
                 {selectedTrack.bpm != null && (
-                  <span className="font-mono text-vanta-ash"> · {selectedTrack.bpm} BPM</span>
+                  <span className="font-mono text-vanta-ash">
+                    {" "}
+                    · {selectedTrack.bpm} BPM · beat {beatIntervalMsFromBpm(selectedTrack.bpm)} ms
+                  </span>
                 )}
               </p>
               {selectedTrack.bpm == null && (

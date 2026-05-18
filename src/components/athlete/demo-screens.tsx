@@ -54,9 +54,16 @@ import {
   type PersonalLeaderboardEntryDto,
   type MusicTrackDto,
   createRepCaptureAction,
-  analyzeRepAction,
+  stampRepVideoUploadAction,
+  triggerRepAnalysisFromCaptureAction,
 } from "@/app/app/actions";
-import { uploadRepVideoWithProgress } from "@/lib/supabase/upload-client";
+import { extractClientPoseFramesFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
+import {
+  deleteRepVideoFromBrowser,
+  uploadRepVideoWithProgress,
+  uploadRepPoseSidecarFromClient,
+} from "@/lib/supabase/upload-client";
 import { FLAGS } from "@/config/feature-flags";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
@@ -74,6 +81,7 @@ import {
 import {
   classifyUploadFailure,
   getUploadFailureMessage,
+  uploadFailureReasonFromApiCode,
   type UploadFailureReason,
 } from "@/lib/uploads/upload-errors";
 import {
@@ -511,7 +519,7 @@ export function AthleteCaptureScreen() {
         cameraAngle,
         retryOfRepId: retryOfRepId ?? null,
       });
-      const { repCaptureId, athleteId } = await createRepCaptureAction({
+      const created = await createRepCaptureAction({
         sessionId: sessionId!,
         movementId,
         source: "upload",
@@ -519,7 +527,20 @@ export function AthleteCaptureScreen() {
         retryOfRepId: retryOfRepId ?? null,
         exerciseType,
         loadInput: normalizedLoadInput,
+        fileIntent: {
+          originalFilename: file.name,
+          fileSizeBytes: file.size,
+          mimeType: resolvedMime,
+        },
       });
+      if (!created.success) {
+        setUploadError(uploadFailureReasonFromApiCode(created.error.code));
+        setBusy(false);
+        setUploadProgress(null);
+        setIsGrading(false);
+        return;
+      }
+      const { repCaptureId, athleteId } = created.data;
       console.info("[AthleteCaptureScreen] phase 1 created rep capture", {
         repCaptureId,
         athleteId,
@@ -527,26 +548,73 @@ export function AthleteCaptureScreen() {
       });
 
       // Phase 2 — upload file to Storage with real XHR progress
+      console.info("[AthleteCaptureScreen] phase 2 storage upload", { repCaptureId });
       const { bucket, path } = await uploadRepVideoWithProgress(
         { athleteId, sessionId: sessionId!, repCaptureId, file, resolvedMime },
         (percent) => setUploadProgress(percent)
       );
 
-      // Phase 3 — stamp storage coords onto the row, then run analysis
-      setIsGrading(true);
-      const result = await analyzeRepAction({
+      // Phase 3 — persist storage coordinates on the row (before analysis)
+      console.info("[AthleteCaptureScreen] phase 3 stamp DB", { repCaptureId });
+      const stamped = await stampRepVideoUploadAction({
         repCaptureId,
-        sessionId: sessionId!,
-        movementId,
-        source: "upload",
-        cameraAngle,
-        retryOfRepId: retryOfRepId ?? null,
-        videoPath: path,
         storageBucket: bucket,
-        exerciseType,
-        loadInput: normalizedLoadInput,
+        videoPath: path,
+        file: {
+          originalFilename: file.name,
+          fileSizeBytes: file.size,
+          mimeType: resolvedMime,
+        },
       });
+      if (!stamped.success) {
+        console.error("[AthleteCaptureScreen] stamp failed, removing storage object", {
+          repCaptureId,
+          error: stamped.error,
+        });
+        try {
+          await deleteRepVideoFromBrowser(bucket, path);
+        } catch (removeErr) {
+          console.error("[AthleteCaptureScreen] storage cleanup after failed stamp", {
+            repCaptureId,
+            error: removeErr,
+          });
+        }
+        setUploadError(uploadFailureReasonFromApiCode(stamped.error.code));
+        setBusy(false);
+        setUploadProgress(null);
+        setIsGrading(false);
+        return;
+      }
 
+      // Phase 4 — server-side pipeline (optional client pose sidecar)
+      setIsGrading(true);
+
+      if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
+        try {
+          const frames = await extractClientPoseFramesFromVideoFile(file);
+          if (frames.length >= MIN_FRAMES_REQUIRED) {
+            await uploadRepPoseSidecarFromClient({
+              bucket,
+              videoStoragePath: path,
+              poseFrames: frames,
+            });
+          }
+        } catch (poseErr) {
+          console.warn("[AthleteCaptureScreen] pose sidecar skipped", {
+            repCaptureId,
+            error: poseErr,
+          });
+        }
+      }
+
+      const handoff = await triggerRepAnalysisFromCaptureAction(repCaptureId);
+      if (!handoff.success) {
+        setUploadError(uploadFailureReasonFromApiCode(handoff.error.code));
+        setBusy(false);
+        setUploadProgress(null);
+        setIsGrading(false);
+        return;
+      }
       // Refresh local state so the processing screen can find the rep record
       await refreshFromServer();
 
@@ -565,18 +633,21 @@ export function AthleteCaptureScreen() {
         });
       }
       track("analysis_completed", {
-        repId: result.repCaptureId,
+        repId: repCaptureId,
         movementId,
-        score: result.totalScore,
-        confidenceLevel: result.confidenceLevel,
-        requiresReview: result.requiresReview,
+        score:
+          handoff.data.outcome === "triggered" ? handoff.data.totalScore ?? 0 : 0,
+        confidenceLevel: "medium",
+        requiresReview: false,
         provider: "production",
       });
       if (retryOfRepId) {
         const previousRep = getRepRecord(state, retryOfRepId);
-        const delta = result.totalScore - (previousRep?.result.totalScore ?? 0);
+        const delta =
+          (handoff.data.outcome === "triggered" ? handoff.data.totalScore ?? 0 : 0) -
+          (previousRep?.result.totalScore ?? 0);
         track("retry_completed", {
-          newRepId: result.repCaptureId,
+          newRepId: repCaptureId,
           originalRepId: retryOfRepId,
           movementId,
           scoreDelta: delta,
@@ -584,7 +655,7 @@ export function AthleteCaptureScreen() {
         });
       }
 
-      router.push(`/app/processing/${result.repCaptureId}`);
+      router.push(`/app/processing/${repCaptureId}`);
     } catch (err) {
       setUploadError(classifyUploadFailure(err));
       console.error("[AthleteCaptureScreen] upload flow failed before completion", {
