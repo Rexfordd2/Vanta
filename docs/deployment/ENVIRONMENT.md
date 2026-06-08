@@ -4,9 +4,11 @@
 > `process.env` call in `src/` or `scripts/`. Variables not found in code are not listed.
 >
 > Quick-start template: `.env.example` (repo root)  
+> **Deployment checklist:** [DEPLOYMENT_ENV_CHECKLIST.md](./DEPLOYMENT_ENV_CHECKLIST.md)  
 > Ship checklist: `SHIP_CHECKLIST.md §A`  
 > Preflight: `npm run preflight:closed-beta`  
-> Runbook: `docs/closed-beta-launch-runbook.md`
+> Runbook: `docs/closed-beta-launch-runbook.md`  
+> Secret rotation: [SECRET_ROTATION_CHECKLIST.md](./SECRET_ROTATION_CHECKLIST.md)
 
 ---
 
@@ -180,6 +182,7 @@ All have safe in-code defaults in `src/config/feature-flags.ts`. Set only to ove
 |----------|---------|---------|----------------|
 | `NEXT_PUBLIC_BILLING_ENABLED` | `false` | Client + Server | Gates paid-plan UI features. `false` means all features accessible. |
 | `NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK` | `true` | Client + Server | `true` = low-confidence reps routed to coach review queue (production-safe). |
+| `NEXT_PUBLIC_ENABLE_GAME_MODE` | `false` | Client + Server | Enables the game-modes beta surface (`/app/game-modes`, related nav/routes). Keep `false` outside beta rollout. |
 | `NEXT_PUBLIC_CLIENT_POSE` | `true` (when unset / empty) | Client + Server | `false` skips browser MediaPipe pose sampling before `analyzeRepAction`; scoring falls back to paths without frame data. |
 | `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE` | pinned jsDelivr default in code | Client | Optional CDN prefix for Mediapipe WASM assets; set if your CSP blocks the default origin. |
 | `ENABLE_DEBUG_LOGGING` | `false` | Server-only | No debug logs emitted. |

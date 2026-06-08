@@ -1,12 +1,12 @@
-import { createClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 import type { Database } from "./database.types";
 
-let browserClient: ReturnType<typeof createClient<Database>> | undefined;
+let browserClient: ReturnType<typeof createBrowserClient<Database>> | undefined;
 
 export function getSupabaseBrowserClient() {
   if (!browserClient) {
-    browserClient = createClient<Database>(
+    browserClient = createBrowserClient<Database>(
       getSupabaseUrl(),
       getSupabaseAnonKey()
     );

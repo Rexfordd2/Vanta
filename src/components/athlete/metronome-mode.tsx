@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { Route } from "next";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -465,7 +466,7 @@ export function MetronomeModeScreen() {
       <>
         <AthleteHeader
           title="Metronome"
-          back={{ href: "/app/trials", label: "Just Lift" }}
+          back={{ href: "/app/game-modes/just-lift" as Route, label: "Just Lift" }}
         />
         <main className={athleteMainSpaced()}>
           <EmptyState
@@ -496,7 +497,7 @@ export function MetronomeModeScreen() {
     <>
       <AthleteHeader
         title="Metronome"
-        back={{ href: "/app/trials", label: "Just Lift" }}
+          back={{ href: "/app/game-modes/just-lift" as Route, label: "Just Lift" }}
       />
       <main className={athleteMainStack()}>
         {/* Header card */}

@@ -1,19 +1,56 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
+const AUTH_USER_ID = "550e8400-e29b-41d4-a716-446655440003";
 const mockAuthGetUser = vi.fn();
 const mockWriteRepAnalysis = vi.fn();
+const mockRepLookupRow = vi.fn();
+const mockRepLookupError = vi.fn();
+const mockRepUpdate = vi.fn();
+const mockRepUpdateEq = vi.fn();
+const mockRepUpdateEqAthlete = vi.fn();
 
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: vi.fn(() => ({
     auth: {
       getUser: mockAuthGetUser,
     },
-    from: vi.fn(() => ({
-      update: vi.fn(() => ({
-        eq: vi.fn(() => Promise.resolve({ error: null })),
-      })),
-    })),
+    from: vi.fn((table: string) => {
+      if (table !== "rep_captures") {
+        return {
+          update: vi.fn(() => ({
+            eq: vi.fn(() => Promise.resolve({ error: null })),
+          })),
+        };
+      }
+
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({
+                data: await mockRepLookupRow(),
+                error: await mockRepLookupError(),
+              })),
+            })),
+          })),
+        })),
+        update: (...args: unknown[]) => {
+          mockRepUpdate(...args);
+          return {
+            eq: (...eqArgs: unknown[]) => {
+              mockRepUpdateEq(...eqArgs);
+              return {
+                eq: (...athleteEqArgs: unknown[]) => {
+                  mockRepUpdateEqAthlete(...athleteEqArgs);
+                  return Promise.resolve({ error: null });
+                },
+              };
+            },
+          };
+        },
+      };
+    }),
   })),
 }));
 
@@ -84,7 +121,7 @@ describe("POST /api/analyze — success path", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
+      data: { user: { id: AUTH_USER_ID } },
       error: null,
     });
     mockWriteRepAnalysis.mockResolvedValue({
@@ -93,6 +130,13 @@ describe("POST /api/analyze — success path", () => {
       detectedFaults: [],
       recommendedCues: [],
     });
+    mockRepLookupRow.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440001",
+      athlete_id: AUTH_USER_ID,
+      session_id: "550e8400-e29b-41d4-a716-446655440002",
+      movement_id: "first-step-acceleration",
+    });
+    mockRepLookupError.mockResolvedValue(null);
   });
 
   const validPayload = () => ({
@@ -120,6 +164,7 @@ describe("POST /api/analyze — success path", () => {
       totalScore: 50,
     });
     expect(mockWriteRepAnalysis).toHaveBeenCalledTimes(1);
+    expect(mockRepUpdateEqAthlete).toHaveBeenCalledWith("athlete_id", AUTH_USER_ID);
     expect(JSON.stringify(json)).not.toMatch(/at\s+\w+\.\w+/);
     expect(json.stack).toBeUndefined();
   });
@@ -129,7 +174,7 @@ describe("POST /api/analyze — failure envelope", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthGetUser.mockResolvedValue({
-      data: { user: { id: "user-1" } },
+      data: { user: { id: AUTH_USER_ID } },
       error: null,
     });
     mockWriteRepAnalysis.mockResolvedValue({
@@ -138,6 +183,13 @@ describe("POST /api/analyze — failure envelope", () => {
       detectedFaults: [],
       recommendedCues: [],
     });
+    mockRepLookupRow.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440001",
+      athlete_id: AUTH_USER_ID,
+      session_id: "550e8400-e29b-41d4-a716-446655440002",
+      movement_id: "first-step-acceleration",
+    });
+    mockRepLookupError.mockResolvedValue(null);
   });
 
   it("returns UNAUTHORIZED when Authorization header is missing", async () => {
@@ -198,5 +250,43 @@ describe("POST /api/analyze — failure envelope", () => {
     expect(json.error.code).toBe("VIDEO_DB_RECORD_FAILED");
     expect(json.error.message).not.toMatch(/secret_db_detail_xyz/);
     expect(JSON.stringify(json)).not.toMatch(/secret_db_detail_xyz/);
+  });
+
+  it("returns UNAUTHORIZED when rep capture is not owned by authenticated user", async () => {
+    mockRepLookupRow.mockResolvedValueOnce(null);
+
+    const req = new NextRequest("http://localhost/api/analyze", {
+      method: "POST",
+      headers: { Authorization: "Bearer token" },
+      body: JSON.stringify({
+        repCaptureId: "550e8400-e29b-41d4-a716-446655440001",
+        sessionId: "550e8400-e29b-41d4-a716-446655440002",
+        athleteId: "550e8400-e29b-41d4-a716-446655440004",
+        movementId: "first-step-acceleration",
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(403);
+    const json = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("returns VALIDATION_ERROR when payload athleteId doesn't match auth user", async () => {
+    const req = new NextRequest("http://localhost/api/analyze", {
+      method: "POST",
+      headers: { Authorization: "Bearer token" },
+      body: JSON.stringify({
+        repCaptureId: "550e8400-e29b-41d4-a716-446655440001",
+        sessionId: "550e8400-e29b-41d4-a716-446655440002",
+        athleteId: "550e8400-e29b-41d4-a716-446655440004",
+        movementId: "first-step-acceleration",
+      }),
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.success).toBe(false);
+    expect(json.error.code).toBe("VALIDATION_ERROR");
   });
 });

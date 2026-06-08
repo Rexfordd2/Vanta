@@ -3,7 +3,6 @@ import { getScoringModel } from "@/modules/scoring-models";
 import { assignMissionFromRep, evaluateTrialCompletion } from "@/modules/missions";
 import {
   writeRepAnalysis,
-  listAthleteSessions,
 } from "@/lib/supabase/repositories/sessions";
 import { mapScoringResultToWritePayload } from "@/lib/supabase/repositories/analysis-mapper";
 import { buildPoseSupplementaryRawPayload } from "@/lib/analysis/pose-analysis-supplement";
@@ -48,11 +47,36 @@ export async function runAnalysisForCaptureId(
   const { sessionId, movementId, cameraAngle, poseFrames } = opts;
 
   try {
-    const sessions = await listAthleteSessions(supabase, userId);
-    const priorResults = sessions
-      .filter((s) => s.movement_id === movementId)
-      .slice(-2)
-      .map(() => ({ totalScore: 0 }));
+    const { data: recentCaptures } = await supabase
+      .from("rep_captures")
+      .select("id")
+      .eq("athlete_id", userId)
+      .eq("movement_id", movementId)
+      .neq("id", captureId)
+      .in("analysis_status", ["completed", "published", "needs_review", "graded"])
+      .order("captured_at", { ascending: false })
+      .limit(12);
+
+    const recentCaptureRows = Array.isArray(recentCaptures)
+      ? recentCaptures
+      : recentCaptures
+        ? [recentCaptures]
+        : [];
+    const recentCaptureIds = recentCaptureRows.map((row) => row.id);
+    let priorResults: Array<{ totalScore: number }> = [];
+    if (recentCaptureIds.length > 0) {
+      const { data: priorAnalyses } = await supabase
+        .from("rep_analyses")
+        .select("primary_score, analyzed_at")
+        .in("rep_capture_id", recentCaptureIds)
+        .order("analyzed_at", { ascending: false });
+
+      priorResults = (priorAnalyses ?? [])
+        .map((row) => Number(row.primary_score))
+        .filter((score) => Number.isFinite(score))
+        .slice(0, 2)
+        .map((score) => ({ totalScore: Math.round(score) }));
+    }
 
     const scoringModel = getScoringModel(movementId);
     const hasPoseFrames = poseFrames != null && poseFrames.length >= MIN_FRAMES_REQUIRED;
@@ -76,11 +100,18 @@ export async function runAnalysisForCaptureId(
       poseFrames
     );
 
+    const scoringModelId =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        scoringModel.id
+      )
+        ? scoringModel.id
+        : null;
+
     const payload = mapScoringResultToWritePayload(result, {
       repCaptureId: captureId,
       sessionId,
       athleteId: userId,
-      scoringModelId: scoringModel.id,
+      scoringModelId,
       supplementaryRawPayload,
       videoGrade,
     });

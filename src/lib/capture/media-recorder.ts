@@ -46,6 +46,10 @@ export interface LiveCaptureSession {
   release(): void;
 }
 
+export interface LiveCaptureOptions {
+  includeAudio?: boolean;
+}
+
 /**
  * Picks the first supported MIME type from the preference list.
  * Returns "video/webm" as a safe fallback when the browser doesn't
@@ -66,7 +70,9 @@ function pickMimeType(): string {
  * Errors are thrown as LiveCaptureError so the caller can map them to
  * readable athlete-facing messages without inspecting raw DOMException names.
  */
-export async function requestLiveCaptureSession(): Promise<LiveCaptureSession> {
+export async function requestLiveCaptureSession(
+  options: LiveCaptureOptions = {}
+): Promise<LiveCaptureSession> {
   if (typeof MediaRecorder === "undefined" || typeof navigator === "undefined") {
     throw new LiveCaptureError(
       "media_recorder_unsupported",
@@ -76,7 +82,10 @@ export async function requestLiveCaptureSession(): Promise<LiveCaptureSession> {
 
   let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: options.includeAudio === true,
+    });
   } catch (err) {
     const name = err instanceof Error ? (err as { name?: string }).name ?? "" : "";
     if (name === "NotAllowedError" || name === "PermissionDeniedError") {

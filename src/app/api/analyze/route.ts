@@ -172,9 +172,60 @@ export async function POST(req: NextRequest) {
   }
 
   const userId = authUser.id;
+  const { data: ownedCapture, error: ownedCaptureError } = await supabase
+    .from("rep_captures")
+    .select("id, athlete_id, session_id, movement_id")
+    .eq("id", body.repCaptureId)
+    .eq("athlete_id", userId)
+    .maybeSingle();
+
+  if (ownedCaptureError) {
+    logServerFailure({
+      route,
+      step: "load_owned_rep_capture",
+      userId,
+      videoId: body.repCaptureId,
+      errorCode: "VIDEO_DB_RECORD_FAILED",
+      message: ownedCaptureError.message ?? "owned rep lookup failed",
+      internalCause: ownedCaptureError,
+    });
+    return jsonApiError(
+      "VIDEO_DB_RECORD_FAILED",
+      FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED,
+      500
+    );
+  }
+
+  if (!ownedCapture) {
+    logServerFailure({
+      route,
+      step: "authorize_rep_capture",
+      userId,
+      videoId: body.repCaptureId,
+      errorCode: "UNAUTHORIZED",
+      message: "rep capture not found for authenticated athlete",
+    });
+    return jsonApiError("UNAUTHORIZED", FRIENDLY_MESSAGES.UNAUTHORIZED, 403);
+  }
+
+  if (
+    body.athleteId !== userId ||
+    body.sessionId !== ownedCapture.session_id ||
+    body.movementId !== ownedCapture.movement_id
+  ) {
+    logServerFailure({
+      route,
+      step: "validate_payload_ownership_binding",
+      userId,
+      videoId: body.repCaptureId,
+      errorCode: "VALIDATION_ERROR",
+      message: "payload identifiers do not match owned rep capture",
+    });
+    return jsonApiError("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR, 400);
+  }
 
   const resolvedScoringModelId =
-    body.scoringModelId ?? getScoringModel(body.movementId).id;
+    body.scoringModelId ?? getScoringModel(ownedCapture.movement_id).id;
 
   const supplementaryRawPayload = buildPoseSupplementaryRawPayload(body.poseFrames);
   const hasPoseFrames =
@@ -217,7 +268,7 @@ export async function POST(req: NextRequest) {
     videoGrade = await computeVideoGradeForRepCapture(
       supabase,
       body.repCaptureId,
-      body.sessionId,
+      ownedCapture.session_id,
       result,
       body.poseFrames
     );
@@ -240,8 +291,8 @@ export async function POST(req: NextRequest) {
 
   const payload = mapScoringResultToWritePayload(result, {
     repCaptureId: body.repCaptureId,
-    sessionId: body.sessionId,
-    athleteId: body.athleteId,
+    sessionId: ownedCapture.session_id,
+    athleteId: userId,
     scoringModelId: resolvedScoringModelId,
     supplementaryRawPayload,
     videoGrade,
@@ -259,7 +310,8 @@ export async function POST(req: NextRequest) {
         primary_score: payload.analysis.primary_score,
         rep_band: payload.analysis.rep_band,
       })
-      .eq("id", body.repCaptureId);
+      .eq("id", body.repCaptureId)
+      .eq("athlete_id", userId);
   } catch (err) {
     logServerFailure({
       route,

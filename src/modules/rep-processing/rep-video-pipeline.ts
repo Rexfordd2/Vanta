@@ -91,17 +91,24 @@ async function fetchVideoHeadForProbe(
     return null;
   }
 
-  const res = await fetch(data.signedUrl, {
-    headers: { Range: "bytes=0-8388607" },
-  });
+  try {
+    const res = await fetch(data.signedUrl, {
+      headers: { Range: "bytes=0-8388607" },
+    });
 
-  if (!res.ok) {
-    logStep(repCaptureId, "video_probe_fetch_failed", { status: res.status });
+    if (!res.ok) {
+      logStep(repCaptureId, "video_probe_fetch_failed", { status: res.status });
+      return null;
+    }
+
+    const ab = await res.arrayBuffer();
+    return new Uint8Array(ab);
+  } catch (err) {
+    logStep(repCaptureId, "video_probe_fetch_exception", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return null;
   }
-
-  const ab = await res.arrayBuffer();
-  return new Uint8Array(ab);
 }
 
 async function loadPoseFramesFromDb(

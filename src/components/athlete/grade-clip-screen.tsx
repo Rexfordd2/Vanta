@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { GradeUploadTimeline, type GradeUploadPhaseUi } from "@/components/athlete/rep-pipeline-timeline";
 import { saveInflightRep, clearInflightRep, readInflightRep } from "@/lib/athlete/inflight-rep";
 import type { Route } from "next";
@@ -41,6 +41,10 @@ import {
   type LiveCaptureErrorCode,
 } from "@/lib/capture/media-recorder";
 import {
+  initialCaptureSessionState,
+  reduceCaptureSessionState,
+} from "@/lib/capture/capture-session-machine";
+import {
   createRepCaptureAction,
   getRepCaptureForAthleteAction,
   stampRepVideoUploadAction,
@@ -50,6 +54,7 @@ import {
   triggerRepAnalysisFromCaptureAction,
   type AthleteHistoryItem,
 } from "@/app/app/actions";
+import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFramesFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import {
@@ -92,12 +97,7 @@ type UploadPhase =
   | { phase: "error"; reason: UploadFailureReason }
   | { phase: "capture_error"; code: LiveCaptureErrorCode };
 
-type CapturePhase =
-  | { phase: "idle" }
-  | { phase: "requesting" }
-  | { phase: "ready"; session: LiveCaptureSession }
-  | { phase: "recording"; session: LiveCaptureSession }
-  | { phase: "stopped" };
+type UploadSource = "record" | "upload";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -258,12 +258,18 @@ function LiveCapturePanel({
   onFile,
   busy,
 }: {
-  onFile: (file: File) => void;
+  onFile: (file: File, meta: { source: UploadSource; durationMs?: number }) => void;
   busy: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [capture, setCapture] = useState<CapturePhase>({ phase: "idle" });
+  const activeSessionRef = useRef<LiveCaptureSession | null>(null);
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [capture, dispatchCapture] = useReducer(
+    reduceCaptureSessionState,
+    initialCaptureSessionState
+  );
   const [captureError, setCaptureError] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState<number | null>(null);
 
   // Attach stream to video element for preview
   useEffect(() => {
@@ -272,59 +278,87 @@ function LiveCapturePanel({
       videoRef.current
     ) {
       videoRef.current.srcObject = capture.session.stream;
+      activeSessionRef.current = capture.session;
+      return;
     }
+    activeSessionRef.current = null;
   }, [capture]);
 
   // Cleanup on unmount
   useEffect(() => {
     return () => {
-      if (capture.phase === "ready" || capture.phase === "recording") {
-        capture.session.release();
+      if (countdownTimerRef.current) {
+        clearInterval(countdownTimerRef.current);
+      }
+      if (activeSessionRef.current) {
+        activeSessionRef.current.release();
       }
     };
-    // only run on unmount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function handleStart() {
     setCaptureError(null);
-    setCapture({ phase: "requesting" });
+    dispatchCapture({ type: "request" });
     try {
       const session = await requestLiveCaptureSession();
-      setCapture({ phase: "ready", session });
+      dispatchCapture({ type: "ready", session });
     } catch (err) {
       const code = (err as { code?: LiveCaptureErrorCode }).code ?? "camera_unavailable";
       setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
-      setCapture({ phase: "idle" });
+      dispatchCapture({ type: "reset" });
     }
   }
 
   function handleRecord() {
     if (capture.phase !== "ready") return;
-    const session = capture.session;
-    session.start();
-    setCapture({ phase: "recording", session });
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+    }
+
+    let remaining = 3;
+    setCountdown(remaining);
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (countdownTimerRef.current) {
+          clearInterval(countdownTimerRef.current);
+          countdownTimerRef.current = null;
+        }
+        setCountdown(null);
+        capture.session.start();
+        dispatchCapture({ type: "start_recording", atMs: Date.now() });
+        return;
+      }
+      setCountdown(remaining);
+    }, 750);
   }
 
   async function handleStop() {
     if (capture.phase !== "recording") return;
     const session = capture.session;
-    setCapture({ phase: "stopped" });
+    const startedAtMs = capture.startedAtMs;
+    dispatchCapture({ type: "stop" });
     try {
       const file = await session.stop();
-      onFile(file);
+      const durationMs = Math.max(Date.now() - startedAtMs, 0);
+      onFile(file, { source: "record", durationMs });
     } catch (err) {
       const code = (err as { code?: LiveCaptureErrorCode }).code ?? "record_failed";
       setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
-      setCapture({ phase: "idle" });
+      dispatchCapture({ type: "reset" });
     }
   }
 
   function handleCancel() {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+    setCountdown(null);
     if (capture.phase === "ready" || capture.phase === "recording") {
       capture.session.release();
     }
-    setCapture({ phase: "idle" });
+    dispatchCapture({ type: "reset" });
     setCaptureError(null);
   }
 
@@ -368,8 +402,14 @@ function LiveCapturePanel({
 
       {capture.phase === "ready" && (
         <div className="flex gap-2">
-          <Button variant="primary" size="lg" fullWidth onClick={handleRecord}>
-            Start Recording
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            disabled={countdown != null}
+            onClick={handleRecord}
+          >
+            {countdown != null ? `Starting in ${countdown}…` : "Start Recording"}
           </Button>
           <Button variant="ghost" size="lg" onClick={handleCancel}>
             Cancel
@@ -408,6 +448,17 @@ export function GradeClipScreen() {
   const resumeCheckedRef = useRef(false);
 
   const movementParam = searchParams.get("movement");
+  const gameModeIdParam = searchParams.get("gameModeId");
+  const challengeIdParam = searchParams.get("challengeId");
+  const attemptIdParam = searchParams.get("attemptId");
+  const gameContext =
+    gameModeIdParam && challengeIdParam && attemptIdParam
+      ? {
+          gameModeId: gameModeIdParam,
+          challengeId: challengeIdParam,
+          attemptId: attemptIdParam,
+        }
+      : null;
   const [movementId, setMovementId] = useState<MovementId>(
     (resolveMovement(movementParam).id) as MovementId
   );
@@ -461,7 +512,10 @@ export function GradeClipScreen() {
     return startSessionAction(mId);
   }
 
-  async function runUploadPipeline(file: File) {
+  async function runUploadPipeline(
+    file: File,
+    opts: { source: UploadSource; durationMs?: number | null }
+  ) {
     setUploadPhase({ phase: "uploading", percent: 0 });
 
     const resolved = resolveVideoMimeType(file) ?? (file.type || "video/mp4");
@@ -474,9 +528,11 @@ export function GradeClipScreen() {
       const created = await createRepCaptureAction({
         sessionId,
         movementId,
-        source: "upload",
+        source: opts.source,
         cameraAngle,
+        durationMs: opts.durationMs ?? null,
         exerciseType,
+        gameContext,
         fileIntent: {
           originalFilename: file.name,
           fileSizeBytes: file.size,
@@ -491,6 +547,17 @@ export function GradeClipScreen() {
         return;
       }
       const { repCaptureId, athleteId } = created.data;
+
+      if (gameContext && !FLAGS.demoMode) {
+        const linked = await attachTrainingGameAttemptToRepAction({
+          attemptId: gameContext.attemptId,
+          repCaptureId,
+        });
+        if (!linked.ok) {
+          setUploadPhase({ phase: "error", reason: "upload_failed" });
+          return;
+        }
+      }
 
       console.info("[GradeClipScreen] phase 2 storage upload", { repCaptureId });
       const { bucket, path } = await uploadRepVideoWithProgress(
@@ -562,7 +629,7 @@ export function GradeClipScreen() {
         return;
       }
 
-      track("clip_upload", { movementId, source: "upload", cameraAngle, sessionId });
+      track("clip_upload", { movementId, source: opts.source, cameraAngle, sessionId });
       track("analysis_completed", {
         repId: repCaptureId,
         movementId,
@@ -583,7 +650,10 @@ export function GradeClipScreen() {
     }
   }
 
-  async function handleFileSelected(file: File) {
+  async function handleFileSelected(
+    file: File,
+    opts: { source: UploadSource; durationMs?: number } = { source: "upload" }
+  ) {
     if (pipelineLockRef.current) return;
     pipelineLockRef.current = true;
 
@@ -610,7 +680,11 @@ export function GradeClipScreen() {
           setUploadPhase({ phase: "idle" });
           return;
         }
-        const result = submitDemoRep(state, { movementId, source: "upload", cameraAngle });
+        const result = submitDemoRep(state, {
+          movementId,
+          source: opts.source,
+          cameraAngle,
+        });
         saveDemoAthleteState(result.state);
         setUploadPhase({ phase: "idle" });
         router.push(`/app/processing/${result.rep.repId}` as Route);
@@ -618,7 +692,7 @@ export function GradeClipScreen() {
       }
 
       clearInflightRep();
-      await runUploadPipeline(file);
+      await runUploadPipeline(file, opts);
     } finally {
       pipelineLockRef.current = false;
     }
@@ -771,7 +845,7 @@ export function GradeClipScreen() {
                   const file = e.target.files?.[0];
                   e.target.value = "";
                   if (!file) return;
-                  void handleFileSelected(file);
+                  void handleFileSelected(file, { source: "upload" });
                 }}
               />
               <Button

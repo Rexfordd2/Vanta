@@ -21,6 +21,7 @@ export function getAthleteTabHub(
   if (
     gameMode &&
     (pathname.startsWith("/app/trials") ||
+      pathname.startsWith("/app/game-modes") ||
       pathname.startsWith("/app/session") ||
       pathname.startsWith("/app/metronome"))
   ) {
@@ -40,7 +41,7 @@ export function athleteNavHrefToHub(
   if (href === "/app") return "home";
   if (href === "/app/grade") return "grade";
   if (href === "/app/progress") return "progress";
-  if (gameMode && href === "/app/trials") return "trials";
+  if (gameMode && (href === "/app/trials" || href === "/app/game-modes")) return "trials";
   return null;
 }
 

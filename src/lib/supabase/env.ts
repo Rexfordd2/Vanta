@@ -19,7 +19,15 @@ const ENV_VAR_HINTS: Partial<Record<string, string>> = {
 };
 
 function getRequiredEnv(name: string): string {
-  const value = process.env[name];
+  // In Next.js client bundles, dynamic env access (`process.env[name]`) does not
+  // reliably expose NEXT_PUBLIC_* vars. Read known public keys explicitly so
+  // browser-side upload code can resolve runtime config.
+  const value =
+    name === "NEXT_PUBLIC_SUPABASE_URL"
+      ? process.env.NEXT_PUBLIC_SUPABASE_URL
+      : name === "NEXT_PUBLIC_SUPABASE_ANON_KEY"
+        ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+        : process.env[name];
   if (!value) {
     if (isDemoMode()) {
       // In demo mode the Supabase env vars are intentionally absent.

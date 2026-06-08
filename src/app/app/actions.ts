@@ -33,7 +33,7 @@ import { readAthleteStateFromDb } from "@/lib/supabase/repositories/athlete-stat
 import { isStoredConfidenceSummaryComplete } from "@/lib/confidence-summary";
 import type { DemoAthleteState } from "@/lib/demo-athlete-session";
 import { MovementIdSchema, type MovementId } from "@/types/movements";
-import type { AnalysisStatus } from "@/lib/supabase/database.types";
+import type { AnalysisStatus, CameraAngle } from "@/lib/supabase/database.types";
 import type { AnalysisCameraAngle, MovementScoringResult } from "@/types/analysis";
 import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
@@ -106,6 +106,11 @@ import {
   type ApiResult,
 } from "@/lib/server/api-result-types";
 import { logServerFailure } from "@/lib/server/server-observability";
+import {
+  adaptRepCaptureSnapshotToTrainingGameScore,
+  adaptRepResultToTrainingGameScore,
+} from "@/lib/scoring/training-game-score-adapter";
+import type { TrainingGameScore } from "@/types/training-game-score";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -248,6 +253,11 @@ export interface CreateRepCaptureInput {
     fileSizeBytes: number;
     mimeType: string;
   } | null;
+  gameContext?: {
+    gameModeId: string;
+    challengeId: string;
+    attemptId: string;
+  } | null;
 }
 
 export interface CreateRepCaptureResult {
@@ -339,7 +349,7 @@ export async function submitRepAction(
     session_id: input.sessionId,
     athlete_id: user.id,
     movement_id: input.movementId,
-    camera_angle: input.cameraAngle as "front" | "side" | "rear" | "three_quarter",
+    camera_angle: input.cameraAngle as CameraAngle,
     analysis_status: "processing",
     captured_at: new Date().toISOString(),
     upload_metadata: {
@@ -390,7 +400,7 @@ export async function createRepCaptureAction(
     session_id: input.sessionId,
     athlete_id: user.id,
     movement_id: input.movementId,
-    camera_angle: input.cameraAngle as "front" | "side" | "rear" | "three_quarter",
+    camera_angle: input.cameraAngle as CameraAngle,
     analysis_status: "queued" as const,
     captured_at: new Date().toISOString(),
     duration_ms: input.durationMs ?? null,
@@ -400,6 +410,15 @@ export async function createRepCaptureAction(
       retryOfRepId: input.retryOfRepId ?? null,
       clipLabel: input.clipLabel ?? null,
       frameRate: input.frameRate ?? null,
+      ...(input.gameContext
+        ? {
+            trainingGame: {
+              gameModeId: input.gameContext.gameModeId,
+              challengeId: input.gameContext.challengeId,
+              attemptId: input.gameContext.attemptId,
+            },
+          }
+        : {}),
       ...(input.fileIntent
         ? {
             originalFilename: input.fileIntent.originalFilename,
@@ -1023,7 +1042,11 @@ export async function triggerRepAnalysisFromCaptureAction(
       });
     }
 
-    await supabase.from("rep_captures").update({ analysis_status: "processing" }).eq("id", repId);
+    await supabase
+      .from("rep_captures")
+      .update({ analysis_status: "processing" })
+      .eq("id", repId)
+      .eq("athlete_id", user.id);
 
     const result = await runAnalysisForCaptureId(supabase, user.id, repId, {
       sessionId: data.session_id,
@@ -1361,6 +1384,26 @@ export async function getRepResultForAthleteAction(
   }
 
   return base;
+}
+
+/**
+ * Unified game-consumable score contract for any rep state.
+ * Returns a processing/failure snapshot until grading completes, then emits the
+ * full normalized TrainingGameScore payload.
+ */
+export async function getTrainingGameScoreForAthleteAction(
+  repId: string
+): Promise<TrainingGameScore | null> {
+  const { user } = await getAuthenticatedUser();
+  const result = await getRepResultForAthleteAction(repId);
+  if (result) {
+    return adaptRepResultToTrainingGameScore(user.id, result);
+  }
+
+  const capture = await getRepCaptureForAthleteAction(repId);
+  if (!capture) return null;
+
+  return adaptRepCaptureSnapshotToTrainingGameScore(user.id, capture);
 }
 
 // ─── Rep comparison ───────────────────────────────────────────────────────────

@@ -21,6 +21,7 @@
 # misc
 .DS_Store
 *.pem
+tmp/
 
 # debug
 npm-debug.log*
@@ -34,6 +35,8 @@ yarn-error.log*
 .env.staging
 .env.production
 .env.preview
+.env.preview.runtime
+.env.*.runtime
 .env*.secure
 .env.*.secure
 *.secure

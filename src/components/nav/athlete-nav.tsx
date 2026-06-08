@@ -13,7 +13,7 @@ import { focusRingClass } from "@/components/ui/button";
 
 interface NavItem {
   label: string;
-  href: Route;
+  href: string;
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -51,7 +51,7 @@ export function AthleteNav() {
         BASE_NAV_ITEMS[1],
         {
           label: BRAND.nav.athlete.trials,
-          href: "/app/trials",
+          href: "/app/game-modes",
           icon: Target,
         } satisfies NavItem,
         BASE_NAV_ITEMS[2],
@@ -71,7 +71,7 @@ export function AthleteNav() {
             return (
               <Link
                 key={item.href}
-                href={item.href}
+                href={item.href as Route}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "relative flex min-h-[52px] min-w-0 max-w-[6.75rem] flex-1 flex-col items-center justify-center gap-1.5 rounded-sm px-2 py-2",

@@ -317,7 +317,21 @@ export function RealProcessingScreen() {
   // ── Redirect on success ───────────────────────────────────────────────────────
   useEffect(() => {
     if (screen.phase === "done") {
-      router.replace(`/app/result/${screen.repId}`);
+      void getRepCaptureForAthleteAction(screen.repId).then((snapshot) => {
+        const trainingGame = snapshot?.uploadMetadata?.trainingGame;
+        const attemptId =
+          trainingGame &&
+          typeof trainingGame === "object" &&
+          "attemptId" in trainingGame &&
+          typeof (trainingGame as { attemptId?: unknown }).attemptId === "string"
+            ? (trainingGame as { attemptId: string }).attemptId
+            : null;
+        if (attemptId) {
+          router.replace(`/app/game-modes/result/${attemptId}` as Route);
+          return;
+        }
+        router.replace(`/app/result/${screen.repId}` as Route);
+      });
     }
   }, [screen, router]);
 

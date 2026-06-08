@@ -201,7 +201,7 @@ export function AthleteHomeScreen() {
     : "Start capture";
 
   const secondaryCtas = FLAGS.gameMode
-    ? [{ label: "All trials", href: "/app/trials" as Route }]
+    ? [{ label: "Game modes", href: "/app/game-modes" as Route }]
     : [
         { label: "Capture", href: "/app/capture" as Route },
         { label: "Progress", href: "/app/progress" as Route },
@@ -301,13 +301,13 @@ export function AthleteHomeScreen() {
                 ))}
                 {FLAGS.gameMode ? (
                   <Link
-                    href={"/app/progress" as Route}
+                    href={"/app/game-modes" as Route}
                     className={cn(
                       "rounded-sm px-1 py-1 font-mono text-[11px] uppercase tracking-[0.12em] text-fg-subtle underline-offset-4 transition-colors hover:text-fg-muted hover:underline",
                       focusRingClass
                     )}
                   >
-                    History
+                    Explore modes
                   </Link>
                 ) : null}
               </div>

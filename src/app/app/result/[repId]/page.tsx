@@ -2,13 +2,21 @@ import { FLAGS } from "@/config/feature-flags";
 import { AthleteRepResultScreen } from "@/components/athlete/demo-screens";
 import { AthleteFlowErrorBoundary } from "@/components/athlete/athlete-flow-error-boundary";
 import { RealRepResultScreen } from "@/components/athlete/result-screen";
+import { requireAthleteRepAccessOr404 } from "@/lib/server/athlete-rep-access";
 
 export const metadata = { title: "Rep Result" };
 
-export default function RepResultPage() {
+interface Props {
+  params: Promise<{ repId: string }>;
+}
+
+export default async function RepResultPage({ params }: Props) {
   if (FLAGS.demoMode) {
     return <AthleteRepResultScreen />;
   }
+
+  const { repId } = await params;
+  await requireAthleteRepAccessOr404(repId, `/app/result/${repId}`);
 
   return (
     <AthleteFlowErrorBoundary context="result">
