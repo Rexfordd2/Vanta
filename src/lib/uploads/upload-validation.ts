@@ -43,21 +43,38 @@ function fileExtension(name: string): string {
   return parts.length > 1 ? (parts.pop() ?? "").toLowerCase() : "";
 }
 
+/** Strips codec/profile parameters (e.g. `video/webm;codecs=vp9` → `video/webm`). */
+export function stripVideoMimeParameters(mime: string): string {
+  return mime.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+/**
+ * Maps a declared MIME type (with optional parameters) to a bucket-accepted
+ * canonical type, or null when unsupported.
+ */
+export function normalizeAcceptedVideoMimeType(
+  mime: string | null | undefined
+): string | null {
+  if (!mime) return null;
+  const base = stripVideoMimeParameters(mime);
+  const allAccepted = [...ACCEPTED_VIDEO_MIME_TYPES] as string[];
+  return allAccepted.includes(base) ? base : null;
+}
+
 /**
  * Resolves the effective MIME type for a file.
  *
  * Priority:
- *   1. file.type if non-empty and in the accept list.
+ *   1. file.type if non-empty and in the accept list (codec params stripped).
  *   2. Extension-derived MIME if file.type is empty / unreliable.
  *   3. null when neither can be resolved to an accepted type.
  */
 export function resolveVideoMimeType(file: File): string | null {
-  const declared = file.type.trim().toLowerCase();
-
+  const declared = file.type.trim();
   if (declared) {
-    const allAccepted = [...ACCEPTED_VIDEO_MIME_TYPES] as string[];
-    if (allAccepted.includes(declared)) return declared;
-    return null;
+    const normalized = normalizeAcceptedVideoMimeType(declared);
+    if (normalized) return normalized;
+    if (declared.length > 0) return null;
   }
 
   const ext = fileExtension(file.name);
@@ -65,10 +82,7 @@ export function resolveVideoMimeType(file: File): string | null {
 }
 
 export function isAcceptedVideoMimeType(mime: string | null | undefined): boolean {
-  if (!mime) return false;
-  const normalized = mime.trim().toLowerCase();
-  const allAccepted = [...ACCEPTED_VIDEO_MIME_TYPES] as string[];
-  return allAccepted.includes(normalized);
+  return normalizeAcceptedVideoMimeType(mime) != null;
 }
 
 export function validateVideoUploadFile(file: File | null | undefined): VideoUploadValidationResult {

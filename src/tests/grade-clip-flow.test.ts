@@ -284,6 +284,18 @@ describe("isAcceptedVideoMimeType", () => {
     expect(isAcceptedVideoMimeType("  video/webm  ")).toBe(true);
   });
 
+  it("accepts codec-qualified WebM MIME types", () => {
+    expect(isAcceptedVideoMimeType("video/webm;codecs=vp9")).toBe(true);
+    const file = new File(["x"], "live-capture.webm", {
+      type: "video/webm;codecs=vp8",
+    });
+    const result = validateVideoUploadFile(file);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.resolvedMime).toBe("video/webm");
+    }
+  });
+
   it("returns true case-insensitively", () => {
     expect(isAcceptedVideoMimeType("VIDEO/MP4")).toBe(true);
   });

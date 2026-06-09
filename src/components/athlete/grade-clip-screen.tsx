@@ -15,6 +15,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
+import { CaptureRhythmPanel } from "@/components/athlete/capture-rhythm-panel";
+import {
+  GRADE_CAMERA_OPTIONS,
+  GRADE_METRICS,
+  PENDING_GAME_ATTEMPT_STORAGE_KEY,
+} from "@/lib/capture/grade-clip-config";
+import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
+import {
+  getTrainingGameChallenge,
+  getTrainingGameMode,
+} from "@/lib/game/training-game-config";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { FLAGS } from "@/config/feature-flags";
 import { track } from "@/lib/analytics";
@@ -68,23 +79,6 @@ import {
   submitDemoRep,
 } from "@/lib/demo-athlete-session";
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-const CAMERA_OPTIONS: Array<{ id: AnalysisCameraAngle; label: string }> = [
-  { id: "side", label: "Side" },
-  { id: "rear_45", label: "Rear 45°" },
-  { id: "front", label: "Front" },
-];
-
-const GRADE_METRICS = [
-  "Form",
-  "Control",
-  "Rhythm",
-  "Velocity",
-  "Consistency",
-] as const;
-
-// ─── Types ────────────────────────────────────────────────────────────────────
 
 type UploadPhase =
   | { phase: "idle" }
@@ -98,6 +92,11 @@ type UploadPhase =
   | { phase: "capture_error"; code: LiveCaptureErrorCode };
 
 type UploadSource = "record" | "upload";
+
+type CaptureRhythmMeta = {
+  targetBpm: number;
+  metronomeStartTimestampMs: number | null;
+};
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -257,19 +256,31 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 function LiveCapturePanel({
   onFile,
   busy,
+  targetBpm,
 }: {
-  onFile: (file: File, meta: { source: UploadSource; durationMs?: number }) => void;
+  onFile: (
+    file: File,
+    meta: { source: UploadSource; durationMs?: number; rhythm?: CaptureRhythmMeta }
+  ) => void;
   busy: boolean;
+  targetBpm?: number | null;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<LiveCaptureSession | null>(null);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const metronomeStartWallMsRef = useRef<number | null>(null);
+  const captureBpmRef = useRef<number>(sanitizeMetronomeBpm(targetBpm ?? 60));
   const [capture, dispatchCapture] = useReducer(
     reduceCaptureSessionState,
     initialCaptureSessionState
   );
   const [captureError, setCaptureError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const isRecording = capture.phase === "recording";
+
+  useEffect(() => {
+    captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
+  }, [targetBpm]);
 
   // Attach stream to video element for preview
   useEffect(() => {
@@ -341,7 +352,14 @@ function LiveCapturePanel({
     try {
       const file = await session.stop();
       const durationMs = Math.max(Date.now() - startedAtMs, 0);
-      onFile(file, { source: "record", durationMs });
+      onFile(file, {
+        source: "record",
+        durationMs,
+        rhythm: {
+          targetBpm: captureBpmRef.current,
+          metronomeStartTimestampMs: metronomeStartWallMsRef.current,
+        },
+      });
     } catch (err) {
       const code = (err as { code?: LiveCaptureErrorCode }).code ?? "record_failed";
       setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
@@ -355,6 +373,7 @@ function LiveCapturePanel({
       countdownTimerRef.current = null;
     }
     setCountdown(null);
+    metronomeStartWallMsRef.current = null;
     if (capture.phase === "ready" || capture.phase === "recording") {
       capture.session.release();
     }
@@ -364,6 +383,18 @@ function LiveCapturePanel({
 
   return (
     <div className="flex flex-col gap-3">
+      <CaptureRhythmPanel
+        targetBpm={targetBpm}
+        disabled={busy || capture.phase === "requesting"}
+        autoStart={isRecording}
+        onBpmChange={(bpm) => {
+          captureBpmRef.current = bpm;
+        }}
+        onMetronomeStartWallMs={(ms) => {
+          metronomeStartWallMsRef.current = ms;
+        }}
+      />
+
       {captureError && (
         <FeedbackBanner tone="error" role="alert">
           <p className="font-medium">{captureError}</p>
@@ -459,9 +490,17 @@ export function GradeClipScreen() {
           attemptId: attemptIdParam,
         }
       : null;
-  const [movementId, setMovementId] = useState<MovementId>(
+  const [movementId] = useState<MovementId>(
     (resolveMovement(movementParam).id) as MovementId
   );
+  const [pendingGameAttemptId, setPendingGameAttemptId] = useState<string | null>(null);
+  const gameChallenge =
+    gameContext != null
+      ? getTrainingGameChallenge(gameContext.gameModeId, gameContext.challengeId)
+      : null;
+  const gameMode =
+    gameContext != null ? getTrainingGameMode(gameContext.gameModeId) : null;
+  const gameTargetBpm = gameChallenge?.targetBpm ?? null;
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
   const [resultRefreshKey, setResultRefreshKey] = useState(0);
@@ -470,6 +509,16 @@ export function GradeClipScreen() {
     uploadPhase.phase !== "idle" &&
     uploadPhase.phase !== "error" &&
     uploadPhase.phase !== "capture_error";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (gameContext?.attemptId) {
+      sessionStorage.setItem(PENDING_GAME_ATTEMPT_STORAGE_KEY, gameContext.attemptId);
+      setPendingGameAttemptId(gameContext.attemptId);
+      return;
+    }
+    setPendingGameAttemptId(sessionStorage.getItem(PENDING_GAME_ATTEMPT_STORAGE_KEY));
+  }, [gameContext?.attemptId]);
 
   useEffect(() => {
     if (FLAGS.demoMode || resumeCheckedRef.current) return;
@@ -514,7 +563,11 @@ export function GradeClipScreen() {
 
   async function runUploadPipeline(
     file: File,
-    opts: { source: UploadSource; durationMs?: number | null }
+    opts: {
+      source: UploadSource;
+      durationMs?: number | null;
+      rhythm?: CaptureRhythmMeta;
+    }
   ) {
     setUploadPhase({ phase: "uploading", percent: 0 });
 
@@ -533,6 +586,15 @@ export function GradeClipScreen() {
         durationMs: opts.durationMs ?? null,
         exerciseType,
         gameContext,
+        rhythmCapture:
+          opts.rhythm?.targetBpm != null
+            ? {
+                targetBpm: opts.rhythm.targetBpm,
+                metronomeStartTimestampMs: opts.rhythm.metronomeStartTimestampMs,
+              }
+            : gameTargetBpm != null
+              ? { targetBpm: gameTargetBpm }
+              : null,
         fileIntent: {
           originalFilename: file.name,
           fileSizeBytes: file.size,
@@ -652,7 +714,11 @@ export function GradeClipScreen() {
 
   async function handleFileSelected(
     file: File,
-    opts: { source: UploadSource; durationMs?: number } = { source: "upload" }
+    opts: {
+      source: UploadSource;
+      durationMs?: number;
+      rhythm?: CaptureRhythmMeta;
+    } = { source: "upload" }
   ) {
     if (pipelineLockRef.current) return;
     pipelineLockRef.current = true;
@@ -711,45 +777,45 @@ export function GradeClipScreen() {
       <AthleteHeader title={BRAND.nav.athlete.grade} back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }} />
       <main className={athleteMainStack()}>
 
+        {gameContext && gameChallenge && gameMode ? (
+          <Card accent="blue" flush className="overflow-hidden">
+            <div className="space-y-2 p-5 sm:p-6">
+              <p className="label">{gameMode.name}</p>
+              <h2 className="text-lg font-semibold text-fg">{gameChallenge.name}</h2>
+              <p className="text-sm text-fg-subtle">{gameChallenge.summary}</p>
+              {gameTargetBpm != null ? (
+                <p className="font-mono text-xs uppercase tracking-[0.12em] text-fg-muted">
+                  Target rhythm: {gameTargetBpm} BPM
+                </p>
+              ) : null}
+              <p className="text-xs text-fg-subtle">
+                Record or upload your clip with metronome feedback, then return to your game result
+                after processing.
+              </p>
+            </div>
+          </Card>
+        ) : null}
+
         {/* Setup + capture pipeline */}
         <Card flush className="overflow-hidden">
           <div className="space-y-5 border-b border-edge/55 p-5 sm:p-6">
             <div>
               <p className="label mb-1">Grade</p>
-              <h2 className="text-lg font-semibold text-fg">Clip setup</h2>
+              <h2 className="text-lg font-semibold text-fg">Capture your clip</h2>
               <p className="text-caption mt-2 max-w-prose">
-                Upload or record a short set. Pose sampling runs in your browser (MediaPipe-lite)
-                when enabled, then scores form, control, rhythm, and velocity where data allows.
+                Choose your camera angle, then record live with BPM feedback or upload from your
+                camera roll. Video is processed after capture — not scored in real time.
               </p>
               <p className="mt-2 text-xs italic text-fg-subtle">
                 Beta score — useful for practice, not final measurement.
               </p>
-            </div>
-            <div role="group" aria-labelledby="grade-movement-label">
-              <p id="grade-movement-label" className="label mb-2">
-                Movement
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {ACTIVE_MOVEMENTS.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    aria-pressed={movementId === m.id}
-                    disabled={busy}
-                    onClick={() => setMovementId(m.id as MovementId)}
-                    className={pillClasses(movementId === m.id)}
-                  >
-                    {m.name}
-                  </button>
-                ))}
-              </div>
             </div>
             <div role="group" aria-labelledby="grade-camera-label">
               <p id="grade-camera-label" className="label mb-2">
                 Camera angle
               </p>
               <div className="flex flex-wrap gap-2">
-                {CAMERA_OPTIONS.map((opt) => (
+                {GRADE_CAMERA_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
@@ -762,6 +828,9 @@ export function GradeClipScreen() {
                   </button>
                 ))}
               </div>
+              <p className="mt-2 text-xs text-fg-subtle">
+                Not sure? Use side angle for most lifts and sprints.
+              </p>
             </div>
           </div>
 
@@ -834,7 +903,16 @@ export function GradeClipScreen() {
             ) : null}
 
             <div>
-              <p className="label mb-3">Upload video</p>
+              <p className="label mb-3">Record live video</p>
+              <LiveCapturePanel
+                onFile={handleFileSelected}
+                busy={busy}
+                targetBpm={gameTargetBpm}
+              />
+            </div>
+
+            <div className="border-t border-edge/55 pt-6">
+              <p className="label mb-3">Upload from camera roll</p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -849,7 +927,7 @@ export function GradeClipScreen() {
                 }}
               />
               <Button
-                variant="primary"
+                variant="secondary"
                 size="lg"
                 fullWidth
                 disabled={busy}
@@ -868,11 +946,6 @@ export function GradeClipScreen() {
               <p className="text-caption mt-2 text-center">
                 MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}
               </p>
-            </div>
-
-            <div className="border-t border-edge/55 pt-6">
-              <p className="label mb-3">Record live</p>
-              <LiveCapturePanel onFile={handleFileSelected} busy={busy} />
             </div>
           </div>
         </Card>
@@ -908,23 +981,57 @@ export function GradeClipScreen() {
         </section>
 
         {FLAGS.gameMode ? (
-          <Card accent="blue" flush className="overflow-hidden">
-            <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-fg">Use results in Just Lift</p>
-                <p className="mt-1 text-xs text-fg-muted">
-                  Grade a clip, then beat your last attempt.
-                </p>
-              </div>
+          <Card flush className="overflow-hidden">
+            <div className="flex flex-col gap-3 p-5 sm:p-6">
+              <p className="label">Next steps</p>
+              {pendingGameAttemptId && !gameContext ? (
+                <Link
+                  href={`/app/game-modes/attempt/${pendingGameAttemptId}` as Route}
+                  className={linkButtonClasses({ variant: "primary", size: "sm", className: "w-full justify-center" })}
+                >
+                  Continue previous game attempt
+                </Link>
+              ) : null}
               <Link
-                href="/app/trials"
-                className={linkButtonClasses({ variant: "secondary", size: "sm", className: "shrink-0" })}
+                href="/app/game-modes"
+                className={linkButtonClasses({ variant: "secondary", size: "sm", className: "w-full justify-center" })}
               >
-                Just Lift
+                Try another game mode
               </Link>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                fullWidth
+                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  fileInputRef.current?.click();
+                }}
+              >
+                Submit another clip
+              </Button>
             </div>
           </Card>
-        ) : null}
+        ) : (
+          <Card flush className="overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                fullWidth
+                disabled={busy}
+                onClick={() => {
+                  if (busy) return;
+                  fileInputRef.current?.click();
+                }}
+              >
+                Submit another clip
+              </Button>
+            </div>
+          </Card>
+        )}
 
       </main>
     </>

@@ -258,6 +258,11 @@ export interface CreateRepCaptureInput {
     challengeId: string;
     attemptId: string;
   } | null;
+  /** Optional rhythm cues captured during live recording (metronome start, target BPM). */
+  rhythmCapture?: {
+    targetBpm?: number | null;
+    metronomeStartTimestampMs?: number | null;
+  } | null;
 }
 
 export interface CreateRepCaptureResult {
@@ -418,6 +423,15 @@ export async function createRepCaptureAction(
               attemptId: input.gameContext.attemptId,
             },
           }
+        : {}),
+      ...(input.rhythmCapture?.targetBpm != null
+        ? { targetBpm: input.rhythmCapture.targetBpm }
+        : {}),
+      ...(input.rhythmCapture?.metronomeStartTimestampMs != null
+        ? { metronomeStartTimestampMs: input.rhythmCapture.metronomeStartTimestampMs }
+        : {}),
+      ...(input.rhythmCapture?.targetBpm != null
+        ? { metronomeSettings: { bpm: input.rhythmCapture.targetBpm } }
         : {}),
       ...(input.fileIntent
         ? {

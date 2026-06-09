@@ -9,6 +9,11 @@
  * error code rather than a silent failure.
  */
 
+import {
+  normalizeAcceptedVideoMimeType,
+  stripVideoMimeParameters,
+} from "@/lib/uploads/upload-validation";
+
 /** Preferred MIME types in priority order. */
 const PREFERRED_MIME_TYPES = [
   "video/webm;codecs=vp9",
@@ -16,6 +21,29 @@ const PREFERRED_MIME_TYPES = [
   "video/webm",
   "video/mp4",
 ];
+
+/** Canonical MIME stored on uploads (codec parameters stripped). */
+export function canonicalizeRecordedVideoMime(mimeType: string): string {
+  return (
+    normalizeAcceptedVideoMimeType(mimeType) ??
+    normalizeAcceptedVideoMimeType(stripVideoMimeParameters(mimeType)) ??
+    "video/webm"
+  );
+}
+
+/** File extension for a recorded clip, aligned with Supabase bucket accept list. */
+export function recordedVideoFileExtension(mimeType: string): "webm" | "mp4" {
+  const canonical = canonicalizeRecordedVideoMime(mimeType);
+  return canonical === "video/mp4" ? "mp4" : "webm";
+}
+
+/** Builds a processing-compatible File from MediaRecorder chunks. */
+export function buildLiveCaptureFile(chunks: Blob[], mimeType: string): File {
+  const uploadMime = canonicalizeRecordedVideoMime(mimeType);
+  const ext = recordedVideoFileExtension(uploadMime);
+  const blob = new Blob(chunks, { type: uploadMime });
+  return new File([blob], `live-capture.${ext}`, { type: uploadMime });
+}
 
 export type LiveCaptureErrorCode =
   | "media_recorder_unsupported"
@@ -146,11 +174,7 @@ export async function requestLiveCaptureSession(
             );
             return;
           }
-          const blob = new Blob(chunks, { type: mimeType });
-          // Use a stable filename; the upload path is determined server-side.
-          const ext = mimeType.startsWith("video/mp4") ? "mp4" : "webm";
-          const file = new File([blob], `live-capture.${ext}`, { type: mimeType });
-          resolve(file);
+          resolve(buildLiveCaptureFile(chunks, mimeType));
         };
 
         recorder.onerror = () => {
