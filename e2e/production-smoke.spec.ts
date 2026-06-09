@@ -1,0 +1,587 @@
+import { expect, test } from "@playwright/test";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import fs from "node:fs";
+import path from "node:path";
+import type { Database } from "@/lib/supabase/database.types";
+import {
+  getPreviewEnv,
+  loadPreviewEnvFiles,
+  resolveProductionBaseUrl,
+} from "./helpers/load-preview-env";
+
+const mergedEnv = loadPreviewEnvFiles();
+const productionURL = resolveProductionBaseUrl(mergedEnv);
+
+const supabaseUrl = getPreviewEnv(mergedEnv, "NEXT_PUBLIC_SUPABASE_URL");
+const serviceRoleKey = getPreviewEnv(mergedEnv, "SUPABASE_SERVICE_ROLE_KEY");
+const readinessSecret = getPreviewEnv(mergedEnv, "INTERNAL_READINESS_SECRET");
+const validVideoPath = path.resolve(process.cwd(), "tmp/e2e-valid-short.mp4");
+const resultPath = path.resolve(process.cwd(), "tmp/production-smoke-result.json");
+
+type StepResult = "PASS" | "FAIL" | "BLOCKED" | "SKIP";
+type StepRecord = { step: string; result: StepResult; detail?: string };
+
+const report = {
+  productionURL,
+  startedAt: new Date().toISOString(),
+  steps: [] as StepRecord[],
+  consoleErrors: [] as string[],
+  pageErrors: [] as string[],
+  networkFailures: [] as string[],
+  testUser: null as null | { email: string; userId?: string; role?: string },
+  repId: null as string | null,
+  crossUserRepId: null as string | null,
+  serverLogs: {
+    vercelReadiness: null as unknown,
+    spotifyProbe: null as unknown,
+    launchStatus: null as unknown,
+  },
+  mobileChecklist: {
+    owner: "user",
+    status: "PENDING_USER_RUN" as "PENDING_USER_RUN" | "PASS" | "FAIL",
+    instructions: [
+      "Login on iPhone Safari or Chrome with the same smoke test account.",
+      "Navigate to /app/grade and upload a short clip (<30s).",
+      "Confirm upload progress appears, then processing completes to result.",
+      "Report pass/fail with screenshot and any error text.",
+    ],
+  },
+  finishedAt: undefined as string | undefined,
+  smokeTest: "FAIL" as "PASS" | "FAIL",
+  rollbackNeeded: "NO" as "YES" | "NO",
+  bugsFound: [] as Array<{ severity: string; title: string; repro: string; impact: string }>,
+};
+
+function record(step: string, result: StepResult, detail?: string) {
+  report.steps.push({ step, result, detail });
+}
+
+function addBug(severity: string, title: string, repro: string, impact: string) {
+  report.bugsFound.push({ severity, title, repro, impact });
+}
+
+function repIdFromUrl(url: string): string | null {
+  const match = /\/app\/(?:processing|result)\/([a-f0-9-]+)/i.exec(url);
+  return match?.[1] ?? null;
+}
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function bootstrapAthleteUserForSmoke(
+  admin: SupabaseClient<Database>,
+  email: string,
+  password: string,
+  firstName: string,
+  lastName: string
+) {
+  const fullName = `${firstName} ${lastName}`.trim();
+  const { data: created, error: createError } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { role: "athlete" },
+    user_metadata: {
+      role: "athlete",
+      full_name: fullName,
+      first_name: firstName,
+      last_name: lastName,
+    },
+  });
+  if (createError || !created.user?.id) {
+    throw new Error(`createUser failed: ${createError?.message ?? "missing user id"}`);
+  }
+
+  const userId = created.user.id;
+  const { error: profileError } = await admin.from("profiles").upsert(
+    {
+      id: userId,
+      role: "athlete",
+      email,
+      full_name: fullName,
+      onboarding_completed: false,
+    },
+    { onConflict: "id" }
+  );
+  if (profileError) {
+    throw new Error(`profiles upsert failed: ${profileError.message}`);
+  }
+
+  const { error: athleteProfileError } = await admin.from("athlete_profiles").upsert(
+    {
+      id: userId,
+      display_name: fullName,
+      first_name: firstName,
+      last_name: lastName,
+    },
+    { onConflict: "id" }
+  );
+  if (athleteProfileError) {
+    throw new Error(`athlete_profiles upsert failed: ${athleteProfileError.message}`);
+  }
+
+  return userId;
+}
+
+async function pollRep(
+  admin: SupabaseClient<Database>,
+  repId: string,
+  timeoutMs = 240_000
+) {
+  const statuses: string[] = [];
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const { data, error } = await admin
+      .from("rep_captures")
+      .select("id,analysis_status,upload_error,primary_score,rep_band,athlete_id")
+      .eq("id", repId)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) {
+      if (!statuses.includes(data.analysis_status)) statuses.push(data.analysis_status);
+      if (
+        ["graded", "failed", "grading_failed", "completed", "published", "needs_review"].includes(
+          data.analysis_status
+        )
+      ) {
+        return { row: data, statuses };
+      }
+    }
+    await sleep(1000);
+  }
+  throw new Error(`Timed out polling rep ${repId}`);
+}
+
+async function findForeignRepId(
+  admin: SupabaseClient<Database>,
+  excludeAthleteId: string
+): Promise<string | null> {
+  const { data, error } = await admin
+    .from("rep_captures")
+    .select("id,athlete_id")
+    .neq("athlete_id", excludeAthleteId)
+    .not("video_path", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id ?? null;
+}
+
+function finalizeReport() {
+  const criticalSteps = [
+    "preflight_health",
+    "non_admin_account",
+    "sign_in",
+    "upload_progress",
+    "processing_starts",
+    "grading_completes",
+    "result_displays",
+    "refresh_preserves_state",
+    "cross_user_access_denied",
+  ];
+  const criticalFailed = criticalSteps.some((step) => {
+    const row = report.steps.find((s) => s.step === step);
+    return !row || row.result === "FAIL";
+  });
+  report.smokeTest = criticalFailed ? "FAIL" : "PASS";
+
+  const hasCriticalBug = report.bugsFound.some((b) =>
+    ["critical", "high", "security"].includes(b.severity.toLowerCase())
+  );
+  const coreBlocked = report.steps.some(
+    (s) =>
+      ["upload_progress", "grading_completes", "cross_user_access_denied"].includes(s.step) &&
+      s.result === "FAIL"
+  );
+  report.rollbackNeeded = hasCriticalBug || coreBlocked ? "YES" : "NO";
+}
+
+test.describe("@production-smoke real production athlete flow", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test.beforeAll(async () => {
+    try {
+      const res = await fetch(`${productionURL}/api/health`);
+      const json = await res.json().catch(() => null);
+      record(
+        "preflight_health",
+        res.ok && json?.status === "ok" ? "PASS" : "FAIL",
+        `status=${res.status}; appVersion=${json?.appVersion ?? "unknown"}`
+      );
+    } catch (err) {
+      record("preflight_health", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    try {
+      const res = await fetch(`${productionURL}/api/launch/status`);
+      const json = await res.json().catch(() => null);
+      report.serverLogs.launchStatus = json;
+      const demoOff = json?.deployment?.demoMode === false;
+      record(
+        "preflight_demo_mode",
+        demoOff ? "PASS" : "FAIL",
+        demoOff ? "demoMode=false" : `demoMode=${json?.deployment?.demoMode}`
+      );
+    } catch (err) {
+      record("preflight_demo_mode", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    if (readinessSecret) {
+      try {
+        const res = await fetch(`${productionURL}/api/internal/readiness`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${readinessSecret}`,
+          },
+        });
+        const json = await res.json().catch(() => null);
+        report.serverLogs.vercelReadiness = { status: res.status, body: json };
+        record("server_logs_readiness", res.ok ? "PASS" : "FAIL", `status=${res.status}`);
+      } catch (err) {
+        record("server_logs_readiness", "FAIL", err instanceof Error ? err.message : String(err));
+      }
+
+      try {
+        const res = await fetch(`${productionURL}/api/internal/spotify-probe`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${readinessSecret}`,
+          },
+        });
+        const json = await res.json().catch(() => null);
+        report.serverLogs.spotifyProbe = { status: res.status, body: json };
+        record(
+          "server_logs_spotify_probe",
+          res.ok && json?.ok === true ? "PASS" : "FAIL",
+          `status=${res.status}; ok=${json?.ok}`
+        );
+      } catch (err) {
+        record(
+          "server_logs_spotify_probe",
+          "FAIL",
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+    } else {
+      record("server_logs_readiness", "BLOCKED", "INTERNAL_READINESS_SECRET missing");
+      record("server_logs_spotify_probe", "BLOCKED", "INTERNAL_READINESS_SECRET missing");
+    }
+  });
+
+  test.afterAll(async () => {
+    finalizeReport();
+    report.finishedAt = new Date().toISOString();
+    await fs.promises.mkdir(path.dirname(resultPath), { recursive: true });
+    await fs.promises.writeFile(resultPath, JSON.stringify(report, null, 2), "utf8");
+  });
+
+  test("full production smoke checklist", async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+
+    page.on("console", (msg) => {
+      if (msg.type() === "error") report.consoleErrors.push(msg.text());
+    });
+    page.on("pageerror", (err) => report.pageErrors.push(err.message));
+    page.on("response", (res) => {
+      if (res.status() >= 500) {
+        report.networkFailures.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    if (!fs.existsSync(validVideoPath)) {
+      record("upload_progress", "BLOCKED", `Missing fixture ${validVideoPath}`);
+      test.skip(true, "Missing video fixture.");
+    }
+
+    if (!supabaseUrl || !serviceRoleKey) {
+      record("sign_in", "BLOCKED", "Supabase service role env missing.");
+      test.skip(true, "Missing Supabase credentials.");
+    }
+
+    const admin = createClient<Database>(supabaseUrl!, serviceRoleKey!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+
+    const seed = Date.now();
+    const email = `prod.smoke.${seed}@example.com`;
+    const password = `VantaProd!${String(seed).slice(-6)}`;
+    let userId: string;
+
+    try {
+      userId = await bootstrapAthleteUserForSmoke(admin, email, password, "Prod", "Smoke");
+      report.testUser = { email, userId, role: "athlete" };
+      const { data: userRow } = await admin.auth.admin.getUserById(userId);
+      const role = userRow.user?.app_metadata?.role;
+      const isAdmin = role === "admin" || role === "coach";
+      record(
+        "non_admin_account",
+        !isAdmin ? "PASS" : "FAIL",
+        `app_metadata.role=${role ?? "unknown"}`
+      );
+    } catch (err) {
+      record("non_admin_account", "FAIL", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+
+    try {
+      await page.goto("/login");
+      await page.getByLabel("Email").fill(email);
+      await page.getByLabel("Password").fill(password);
+      await page.getByRole("button", { name: /sign in/i }).click();
+      await page.waitForURL(/\/app/, { timeout: 45_000 });
+      record("sign_in", "PASS", "Logged in as seeded athlete.");
+    } catch (err) {
+      record("sign_in", "FAIL", err instanceof Error ? err.message : String(err));
+      addBug(
+        "critical",
+        "Athlete login failed on production",
+        "Seed athlete via service role, login at /login",
+        "Blocks all athlete flows"
+      );
+      throw err;
+    }
+
+    let repId: string | null = null;
+    let sawProgress = false;
+
+    try {
+      await page.goto("/app/grade");
+      await page.getByLabel("Choose a video file to upload").setInputFiles(validVideoPath);
+
+      await expect
+        .poll(
+          async () => {
+            const progressText = await page.getByText(/Uploading \d+%|Uploading video/i).isVisible().catch(() => false);
+            if (progressText) sawProgress = true;
+            return sawProgress;
+          },
+          { timeout: 30_000, message: "upload progress UI" }
+        )
+        .toBe(true);
+
+      record("upload_progress", "PASS", "Upload progress UI appeared.");
+
+      await page.waitForURL(/\/app\/(?:processing|result)\/[a-f0-9-]+/, { timeout: 120_000 });
+      repId = repIdFromUrl(page.url());
+      report.repId = repId;
+      record(
+        "processing_starts",
+        repId ? "PASS" : "FAIL",
+        repId ? page.url() : "Missing rep id after upload"
+      );
+    } catch (err) {
+      record("upload_progress", sawProgress ? "PASS" : "FAIL", err instanceof Error ? err.message : String(err));
+      record("processing_starts", "FAIL", err instanceof Error ? err.message : String(err));
+      addBug(
+        "critical",
+        "Upload pipeline did not reach processing",
+        "Login athlete, upload short mp4 at /app/grade",
+        "Core product loop blocked"
+      );
+    }
+
+    if (repId) {
+      try {
+        const polled = await pollRep(admin, repId);
+        const ok = ["graded", "completed", "published", "needs_review"].includes(
+          polled.row.analysis_status
+        );
+        record(
+          "grading_completes",
+          ok ? "PASS" : "FAIL",
+          `status=${polled.row.analysis_status}; seen=${polled.statuses.join("→")}`
+        );
+        if (!ok) {
+          addBug(
+            "high",
+            "Grading did not complete",
+            `Upload rep ${repId} and poll rep_captures`,
+            `Terminal status=${polled.row.analysis_status}`
+          );
+        }
+      } catch (err) {
+        record("grading_completes", "FAIL", err instanceof Error ? err.message : String(err));
+      }
+    }
+
+    try {
+      if (repId) {
+        await page.goto(`/app/result/${repId}`);
+      }
+      await page.waitForURL(/\/app\/result\/[a-f0-9-]+/, { timeout: 180_000 });
+      await expect(page.getByRole("heading", { name: "Rep Result", exact: true })).toBeVisible();
+      record("result_displays", "PASS", page.url());
+    } catch (err) {
+      record("result_displays", "FAIL", err instanceof Error ? err.message : String(err));
+      addBug(
+        "high",
+        "Result page did not render",
+        "Complete upload and open /app/result/{repId}",
+        "Athlete cannot view graded rep"
+      );
+    }
+
+    try {
+      const resultUrl = page.url();
+      await page.reload();
+      await expect(page.getByRole("heading", { name: "Rep Result", exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
+      expect(page.url()).toBe(resultUrl);
+      record("refresh_preserves_state", "PASS");
+    } catch (err) {
+      record("refresh_preserves_state", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    const spotifyQueries = ["workout", "eye of the tiger", "classical piano"];
+    let bpmAvailable = false;
+    let bpmUnavailable = false;
+
+    try {
+      await page.goto("/app/metronome");
+      if (!/\/app\/metronome/.test(page.url())) {
+        record("spotify_search_3", "BLOCKED", "Metronome route unavailable (game mode off).");
+        record("spotify_bpm_available", "BLOCKED");
+        record("spotify_bpm_manual_fallback", "BLOCKED");
+        record("lift_to_beat_timing", "BLOCKED");
+      } else {
+        for (let i = 0; i < spotifyQueries.length; i++) {
+          const q = spotifyQueries[i];
+          await page.getByLabel("Search tracks").first().fill(q);
+          await page.getByRole("button", { name: "Search" }).first().click();
+          await page.waitForTimeout(1500);
+          const hasAnyResult = await page
+            .getByText(/BPM unavailable|Import selected|Spotify import is not connected|\d+\s*BPM/i)
+            .first()
+            .isVisible()
+            .catch(() => false);
+          record(
+            `spotify_search_${i + 1}`,
+            hasAnyResult ? "PASS" : "FAIL",
+            `query="${q}"`
+          );
+        }
+        record("spotify_search_3", "PASS", `Ran ${spotifyQueries.length} searches.`);
+
+        await page.getByLabel("Search tracks").first().fill("workout");
+        await page.getByRole("button", { name: "Search" }).first().click();
+        await page.waitForTimeout(2500);
+
+        const bpmRow = page.getByText(/\d+\s*BPM/).first();
+        if (await bpmRow.isVisible().catch(() => false)) {
+          bpmAvailable = true;
+          await bpmRow.click();
+          const importBtn = page.getByRole("button", { name: "Import selected to Music Bank" });
+          if (await importBtn.isVisible().catch(() => false)) {
+            await importBtn.click();
+            await page.waitForTimeout(1500);
+          }
+          record("spotify_bpm_available", "PASS", "Selected track with BPM.");
+        } else {
+          record("spotify_bpm_available", "FAIL", "No BPM-bearing search result.");
+        }
+
+        await page.getByLabel("Search tracks").first().fill("ambient drone experimental");
+        await page.getByRole("button", { name: "Search" }).first().click();
+        await page.waitForTimeout(2500);
+        const unavailableRow = page.getByText(/BPM unavailable/i).first();
+        if (await unavailableRow.isVisible().catch(() => false)) {
+          bpmUnavailable = true;
+          await unavailableRow.click();
+          await page.getByLabel(/BPM \(auto-filled when available/i).fill("72");
+          record("spotify_bpm_manual_fallback", "PASS", "Manual BPM override entered.");
+        } else {
+          const fallbackInput = page.getByLabel(/BPM \(auto-filled when available/i);
+          await fallbackInput.fill("72");
+          record(
+            "spotify_bpm_manual_fallback",
+            "PASS",
+            "Manual BPM field available (no explicit unavailable row)."
+          );
+          bpmUnavailable = true;
+        }
+
+        const useBpmButton = page.getByRole("button", { name: "Use BPM for Metronome" });
+        if (await useBpmButton.isEnabled().catch(() => false)) {
+          await useBpmButton.click();
+          const startBtn = page.getByRole("button", { name: /^Start$/i });
+          if (await startBtn.isVisible().catch(() => false)) {
+            await startBtn.click();
+            await page.waitForTimeout(1200);
+            const beatCounter = page.getByText(/Beat \d+/i);
+            const beatVisible = await beatCounter.isVisible().catch(() => false);
+            record(
+              "lift_to_beat_timing",
+              beatVisible ? "PASS" : "FAIL",
+              beatVisible ? "Beat counter advanced after Start." : "Beat counter not observed."
+            );
+          } else {
+            record("lift_to_beat_timing", "FAIL", "Start button not found on metronome.");
+          }
+        } else {
+          record("lift_to_beat_timing", "FAIL", "Use BPM for Metronome unavailable.");
+        }
+      }
+    } catch (err) {
+      record("spotify_search_3", "FAIL", err instanceof Error ? err.message : String(err));
+      if (!bpmAvailable) record("spotify_bpm_available", "FAIL", String(err));
+      if (!bpmUnavailable) record("spotify_bpm_manual_fallback", "FAIL", String(err));
+      record("lift_to_beat_timing", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    try {
+      const foreignRepId = await findForeignRepId(admin, userId);
+      report.crossUserRepId = foreignRepId;
+      if (!foreignRepId) {
+        record("cross_user_access_denied", "SKIP", "No foreign rep found to test.");
+      } else {
+        await page.goto(`/app/result/${foreignRepId}`);
+        await page.waitForTimeout(2000);
+        const denied =
+          (await page.getByRole("heading", { name: "Rep Result", exact: true }).isVisible().catch(() => false)) ===
+            false ||
+          /not found|access denied|unavailable|couldn't find/i.test(await page.content());
+        record(
+          "cross_user_access_denied",
+          denied ? "PASS" : "FAIL",
+          denied ? `Blocked foreign rep ${foreignRepId}` : `Foreign rep content may be visible`
+        );
+        if (!denied) {
+          addBug(
+            "security",
+            "Cross-athlete rep access not denied",
+            `Login as athlete A, open /app/result/${foreignRepId}`,
+            "Potential data leak across athletes"
+          );
+        }
+      }
+    } catch (err) {
+      record("cross_user_access_denied", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    const appConsoleErrors = report.consoleErrors.filter(
+      (line) => !/favicon|ResizeObserver|Download the React DevTools/i.test(line)
+    );
+    record(
+      "browser_console_checked",
+      appConsoleErrors.length === 0 ? "PASS" : "FAIL",
+      appConsoleErrors.slice(0, 8).join(" | ") || "No app console errors."
+    );
+    if (appConsoleErrors.length > 0) {
+      addBug(
+        "medium",
+        "Browser console errors during smoke",
+        "Run production smoke in DevTools console",
+        appConsoleErrors.slice(0, 3).join("; ")
+      );
+    }
+
+    record(
+      "mobile_upload_iphone",
+      "BLOCKED",
+      "Pending user-run iPhone Safari/Chrome checklist (see report.mobileChecklist)."
+    );
+  });
+});

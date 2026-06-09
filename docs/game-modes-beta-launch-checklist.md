@@ -10,8 +10,14 @@
 
 ## Supabase migration step
 
-1. Apply: `supabase/migrations/20260601173000_training_games_beta_schema.sql`
-2. Confirm table and security in beta DB:
+1. **Preferred:** apply via linked CLI once DB access works:
+   ```bash
+   supabase link --project-ref <ref>
+   supabase db push --linked
+   ```
+   Migration file: `supabase/migrations/20260601173000_training_games_beta_schema.sql`
+
+2. **Verify** table and security in beta DB (SQL Editor or `node scripts/challenge-attempts-rls-smoke.mjs`):
    - table exists: `public.challenge_attempts`
    - RLS enabled
    - policies exist: `challenge_attempts_select`, `challenge_attempts_insert_self`, `challenge_attempts_update_self`
@@ -19,6 +25,17 @@
      - `challenge_attempts_athlete_created_idx`
      - `challenge_attempts_athlete_slug_idx`
      - `challenge_attempts_rep_analysis_idx`
+
+### Migration history (CLI vs SQL Editor)
+
+- **SQL Editor** can verify schema or manually run migration SQL, but it does **not** record entries in Supabase CLI migration history (`supabase_migrations.schema_migrations`).
+- **Do not** treat SQL Editor as the way to keep CLI migration history in sync.
+- **Preferred path:** `supabase db push --linked` once linked project credentials and network access work.
+- **If schema already exists but CLI history is out of sync** (e.g. table present after SQL Editor apply, but `db push` wants to re-apply):
+  1. Confirm objects match the migration file (no drift).
+  2. Use Supabase migration repair: `supabase migration repair --status applied <version>` for the applied migration timestamp, then `supabase db push --linked` for any newer pending migrations.
+  3. Document the repair in operator notes; do not re-run destructive DDL blindly.
+- **Connection timeout / missing DB password locally** does not mean production schema is wrong — verify live DB via SQL Editor or smoke scripts, then fix local `supabase link` / pooler credentials separately.
 
 ## Required environment variables
 
@@ -44,6 +61,23 @@
 3. Apply migration file in the beta Supabase project.
 4. Trigger deployment.
 5. Run post-deploy smoke test checklist below.
+
+## Post-deploy smoke test (automated)
+
+With `.env.production.secure` populated from `.env.production.secure.example` (gitignored):
+
+```powershell
+$env:PRODUCTION_BASE_URL = "https://vanta-beta.vercel.app"
+npm run test:e2e:production
+```
+
+Game modes routes + full attempt flow (local operator script when available):
+
+```powershell
+node tmp/game-modes-beta-smoke.mjs
+```
+
+See `docs/game-modes-post-launch-monitoring.md` for commands, artifacts, and daily checks.
 
 ## Post-deploy smoke test (manual)
 

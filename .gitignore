@@ -45,6 +45,8 @@ yarn-error.log*
 !.env.example
 !.env.local.example
 !.env.staging.example
+!.env.preview.secure.example
+!.env.production.secure.example
 
 # supabase
 /supabase/.temp/
