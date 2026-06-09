@@ -33,6 +33,16 @@ export function loadPreviewEnvFiles(): Record<string, string> {
   return merged;
 }
 
+/** Production smoke — overlay `.env.production.secure` so it wins over `.env.local`. */
+export function loadProductionEnvFiles(): Record<string, string> {
+  const merged = loadPreviewEnvFiles();
+  const productionOnly = parseEnvFile(path.resolve(process.cwd(), ".env.production.secure"));
+  for (const [key, value] of Object.entries(productionOnly)) {
+    if (value.trim()) merged[key] = value;
+  }
+  return merged;
+}
+
 export function getPreviewEnv(
   mergedEnv: Record<string, string>,
   key: string

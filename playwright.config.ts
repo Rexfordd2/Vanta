@@ -3,16 +3,23 @@ import {
   buildVercelBypassHeaders,
   isRemotePreviewUrl,
   loadPreviewEnvFiles,
+  loadProductionEnvFiles,
   resolvePreviewBaseUrl,
   resolveProductionBaseUrl,
 } from "./e2e/helpers/load-preview-env";
 
 const mergedEnv = loadPreviewEnvFiles();
 const isProductionSmoke = process.argv.some((arg) => arg.includes("production-smoke"));
+const productionEnv = isProductionSmoke ? loadProductionEnvFiles() : mergedEnv;
 const baseURL = isProductionSmoke
-  ? resolveProductionBaseUrl(mergedEnv)
+  ? resolveProductionBaseUrl(productionEnv)
   : resolvePreviewBaseUrl(mergedEnv);
-const bypassHeaders = buildVercelBypassHeaders(mergedEnv);
+/** Public beta host — bypass header breaks CDN fetches (jsdelivr CORS). */
+const isPublicProductionBeta =
+  isProductionSmoke && baseURL.replace(/\/$/, "") === "https://vanta-beta.vercel.app";
+const bypassHeaders = isPublicProductionBeta
+  ? undefined
+  : buildVercelBypassHeaders(mergedEnv);
 const previewTarget = isRemotePreviewUrl(baseURL);
 
 export default defineConfig({
