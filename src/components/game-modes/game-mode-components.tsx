@@ -165,7 +165,10 @@ export function GameCaptureLauncher({
         <p className="text-sm text-fg-subtle">
           Launch capture/upload for this attempt. You’ll return to game results after processing.
         </p>
-        <Link href={captureHref as Route} className={linkButtonClasses({ variant: "primary", size: "lg", className: "w-full justify-center" })}>
+        <Link
+          href={`${captureHref}${captureHref.includes("?") ? "&" : "?"}capture=open` as Route}
+          className={linkButtonClasses({ variant: "primary", size: "lg", className: "w-full justify-center" })}
+        >
           Launch Capture
         </Link>
         {repCaptureId ? (

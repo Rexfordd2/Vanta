@@ -41,13 +41,18 @@ describe("Grade tab UX config", () => {
   });
 
   it("passes live-record source and rhythm metadata into the upload pipeline", () => {
-    expect(gradeScreenSource).toContain('source: "record"');
+    const liveCaptureSource = readFileSync(
+      resolve(process.cwd(), "src/components/athlete/live-capture-panel.tsx"),
+      "utf8"
+    );
+    expect(liveCaptureSource).toContain('source: "record"');
     expect(gradeScreenSource).toContain("rhythmCapture");
     expect(gradeScreenSource).toContain("durationMs");
   });
 
-  it("includes capture setup readiness overlay on live preview", () => {
-    expect(gradeScreenSource).toContain("CaptureReadinessOverlay");
-    expect(gradeScreenSource).toContain("CaptureReadinessConfirm");
+  it("launches full-screen live capture with readiness overlay wiring", () => {
+    expect(gradeScreenSource).toContain("FullScreenCaptureViewer");
+    expect(gradeScreenSource).toContain("LiveCapturePanel");
+    expect(gradeScreenSource).toContain("setCaptureOpen(true)");
   });
 });

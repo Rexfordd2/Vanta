@@ -27,6 +27,7 @@ class MockAudioContext {
       connect: vi.fn(),
       gain: {
         setValueAtTime: vi.fn(),
+        linearRampToValueAtTime: vi.fn(),
         exponentialRampToValueAtTime: vi.fn(),
       },
     };

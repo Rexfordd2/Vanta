@@ -8,10 +8,6 @@ const overlaySource = readFileSync(
   resolve(process.cwd(), "src/components/athlete/capture-readiness-overlay.tsx"),
   "utf8"
 );
-const gradeScreenSource = readFileSync(
-  resolve(process.cwd(), "src/components/athlete/grade-clip-screen.tsx"),
-  "utf8"
-);
 const guidanceSource = readFileSync(
   resolve(process.cwd(), "src/components/athlete/unconfident-clip-guidance.tsx"),
   "utf8"
@@ -46,10 +42,14 @@ describe("capture-readiness overlay module", () => {
     expect(overlaySource).toContain("Upload instead");
   });
 
-  it("grade screen wires overlay and poor-setup confirm flow", () => {
-    expect(gradeScreenSource).toContain("CaptureReadinessOverlay");
-    expect(gradeScreenSource).toContain("CaptureReadinessConfirm");
-    expect(gradeScreenSource).toContain("readinessSnapshot");
+  it("live capture wires overlay and poor-setup confirm flow", () => {
+    const liveCaptureSource = readFileSync(
+      resolve(process.cwd(), "src/components/athlete/live-capture-panel.tsx"),
+      "utf8"
+    );
+    expect(liveCaptureSource).toContain("CaptureReadinessOverlay");
+    expect(liveCaptureSource).toContain("CaptureReadinessConfirm");
+    expect(liveCaptureSource).toContain("readinessSnapshot");
   });
 
   it("assessment includes core setup indicators", () => {

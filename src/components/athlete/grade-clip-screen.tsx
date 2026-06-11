@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { GradeUploadTimeline, type GradeUploadPhaseUi } from "@/components/athlete/rep-pipeline-timeline";
 import { saveInflightRep, clearInflightRep, readInflightRep } from "@/lib/athlete/inflight-rep";
 import type { Route } from "next";
@@ -15,18 +15,14 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
-import { CaptureRhythmPanel } from "@/components/athlete/capture-rhythm-panel";
-import {
-  CaptureReadinessConfirm,
-  CaptureReadinessOverlay,
-} from "@/components/athlete/capture-readiness-overlay";
-import type { CaptureReadinessSnapshot } from "@/lib/capture/capture-readiness";
+import { FullScreenCaptureViewer } from "@/components/athlete/full-screen-capture-viewer";
+import { LiveCapturePanel } from "@/components/athlete/live-capture-panel";
+import type { CaptureMetronomeSoundStatus } from "@/lib/capture/capture-metronome";
 import {
   GRADE_CAMERA_OPTIONS,
   GRADE_METRICS,
   PENDING_GAME_ATTEMPT_STORAGE_KEY,
 } from "@/lib/capture/grade-clip-config";
-import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 import {
   getTrainingGameChallenge,
   getTrainingGameMode,
@@ -37,6 +33,7 @@ import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/config/brand";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
+import type { LiveCaptureErrorCode } from "@/lib/capture/media-recorder";
 import {
   MAX_VIDEO_SIZE_LABEL,
   validateVideoUploadFile,
@@ -50,16 +47,6 @@ import {
   type UploadFailureReason,
 } from "@/lib/uploads/upload-errors";
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
-import {
-  requestLiveCaptureSession,
-  getLiveCaptureErrorMessage,
-  type LiveCaptureSession,
-  type LiveCaptureErrorCode,
-} from "@/lib/capture/media-recorder";
-import {
-  initialCaptureSessionState,
-  reduceCaptureSessionState,
-} from "@/lib/capture/capture-session-machine";
 import {
   createRepCaptureAction,
   getRepCaptureForAthleteAction,
@@ -102,6 +89,10 @@ type CaptureRhythmMeta = {
   targetBpm: number;
   metronomeStartTimestampMs: number | null;
 };
+
+function cameraAngleLabel(angle: AnalysisCameraAngle): string {
+  return GRADE_CAMERA_OPTIONS.find((opt) => opt.id === angle)?.label ?? angle;
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -256,283 +247,6 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
   );
 }
 
-// ─── Live Capture panel ───────────────────────────────────────────────────────
-
-function LiveCapturePanel({
-  onFile,
-  busy,
-  targetBpm,
-  cameraAngle,
-  onUploadInstead,
-}: {
-  onFile: (
-    file: File,
-    meta: { source: UploadSource; durationMs?: number; rhythm?: CaptureRhythmMeta }
-  ) => void;
-  busy: boolean;
-  targetBpm?: number | null;
-  cameraAngle: AnalysisCameraAngle;
-  onUploadInstead: () => void;
-}) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const activeSessionRef = useRef<LiveCaptureSession | null>(null);
-  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const metronomeStartWallMsRef = useRef<number | null>(null);
-  const captureBpmRef = useRef<number>(sanitizeMetronomeBpm(targetBpm ?? 60));
-  const [capture, dispatchCapture] = useReducer(
-    reduceCaptureSessionState,
-    initialCaptureSessionState
-  );
-  const [captureError, setCaptureError] = useState<string | null>(null);
-  const [countdown, setCountdown] = useState<number | null>(null);
-  const [readinessSnapshot, setReadinessSnapshot] = useState<CaptureReadinessSnapshot | null>(
-    null
-  );
-  const [pendingSubmit, setPendingSubmit] = useState<{
-    file: File;
-    durationMs: number;
-  } | null>(null);
-  const [rhythmActive, setRhythmActive] = useState(false);
-  const isRecording = capture.phase === "recording";
-  const previewActive = capture.phase === "ready" || capture.phase === "recording";
-
-  useEffect(() => {
-    captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
-  }, [targetBpm]);
-
-  // Attach stream to video element for preview
-  useEffect(() => {
-    if (
-      (capture.phase === "ready" || capture.phase === "recording") &&
-      videoRef.current
-    ) {
-      videoRef.current.srcObject = capture.session.stream;
-      activeSessionRef.current = capture.session;
-      return;
-    }
-    activeSessionRef.current = null;
-  }, [capture]);
-
-  // Cleanup on unmount
-  useEffect(() => {
-    return () => {
-      if (countdownTimerRef.current) {
-        clearInterval(countdownTimerRef.current);
-      }
-      if (activeSessionRef.current) {
-        activeSessionRef.current.release();
-      }
-    };
-  }, []);
-
-  async function handleStart() {
-    setCaptureError(null);
-    dispatchCapture({ type: "request" });
-    try {
-      const session = await requestLiveCaptureSession();
-      dispatchCapture({ type: "ready", session });
-    } catch (err) {
-      const code = (err as { code?: LiveCaptureErrorCode }).code ?? "camera_unavailable";
-      setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
-      dispatchCapture({ type: "reset" });
-    }
-  }
-
-  function handleRecord() {
-    if (capture.phase !== "ready") return;
-    if (countdownTimerRef.current) {
-      clearInterval(countdownTimerRef.current);
-    }
-
-    let remaining = 3;
-    setCountdown(remaining);
-    countdownTimerRef.current = setInterval(() => {
-      remaining -= 1;
-      if (remaining <= 0) {
-        if (countdownTimerRef.current) {
-          clearInterval(countdownTimerRef.current);
-          countdownTimerRef.current = null;
-        }
-        setCountdown(null);
-        capture.session.start();
-        dispatchCapture({ type: "start_recording", atMs: Date.now() });
-        return;
-      }
-      setCountdown(remaining);
-    }, 750);
-  }
-
-  function submitRecordedFile(file: File, durationMs: number) {
-    onFile(file, {
-      source: "record",
-      durationMs,
-      rhythm: {
-        targetBpm: captureBpmRef.current,
-        metronomeStartTimestampMs: metronomeStartWallMsRef.current,
-      },
-    });
-  }
-
-  async function handleStop() {
-    if (capture.phase !== "recording") return;
-    const session = capture.session;
-    const startedAtMs = capture.startedAtMs;
-    dispatchCapture({ type: "stop" });
-    try {
-      const file = await session.stop();
-      const durationMs = Math.max(Date.now() - startedAtMs, 0);
-      const shouldConfirm =
-        readinessSnapshot != null &&
-        (readinessSnapshot.overall === "bad" ||
-          (readinessSnapshot.overall === "warning" &&
-            readinessSnapshot.poorReasons.length >= 2));
-      if (shouldConfirm) {
-        setPendingSubmit({ file, durationMs });
-        return;
-      }
-      submitRecordedFile(file, durationMs);
-    } catch (err) {
-      const code = (err as { code?: LiveCaptureErrorCode }).code ?? "record_failed";
-      setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
-      dispatchCapture({ type: "reset" });
-    }
-  }
-
-  function handleCancel() {
-    if (countdownTimerRef.current) {
-      clearInterval(countdownTimerRef.current);
-      countdownTimerRef.current = null;
-    }
-    setCountdown(null);
-    setPendingSubmit(null);
-    setReadinessSnapshot(null);
-    metronomeStartWallMsRef.current = null;
-    if (capture.phase === "ready" || capture.phase === "recording") {
-      capture.session.release();
-    }
-    dispatchCapture({ type: "reset" });
-    setCaptureError(null);
-  }
-
-  return (
-    <div className="flex flex-col gap-3">
-      <CaptureRhythmPanel
-        targetBpm={targetBpm}
-        disabled={busy || capture.phase === "requesting"}
-        autoStart={isRecording}
-        rhythmEnabled
-        onRhythmActiveChange={setRhythmActive}
-        onBpmChange={(bpm) => {
-          captureBpmRef.current = bpm;
-        }}
-        onMetronomeStartWallMs={(ms) => {
-          metronomeStartWallMsRef.current = ms;
-        }}
-      />
-
-      {pendingSubmit && readinessSnapshot ? (
-        <CaptureReadinessConfirm
-          snapshot={readinessSnapshot}
-          onReRecord={() => {
-            setPendingSubmit(null);
-            dispatchCapture({ type: "reset" });
-          }}
-          onSubmitAnyway={() => {
-            const pending = pendingSubmit;
-            setPendingSubmit(null);
-            if (pending) submitRecordedFile(pending.file, pending.durationMs);
-          }}
-          onUploadInstead={() => {
-            setPendingSubmit(null);
-            dispatchCapture({ type: "reset" });
-            onUploadInstead();
-          }}
-        />
-      ) : null}
-
-      {captureError && (
-        <FeedbackBanner tone="error" role="alert">
-          <p className="font-medium">{captureError}</p>
-        </FeedbackBanner>
-      )}
-
-      {previewActive && (
-        <div className="relative aspect-video w-full overflow-hidden rounded-sm border border-edge bg-edge/40">
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            playsInline
-            className="h-full w-full object-cover"
-          />
-          <CaptureReadinessOverlay
-            videoRef={videoRef}
-            cameraAngle={cameraAngle}
-            isRecording={isRecording}
-            rhythmEnabled
-            rhythmActive={rhythmActive}
-            compact={isRecording}
-            onSnapshotChange={setReadinessSnapshot}
-          />
-        </div>
-      )}
-
-      {capture.phase === "idle" && (
-        <Button
-          variant="secondary"
-          size="lg"
-          fullWidth
-          disabled={busy}
-          onClick={handleStart}
-        >
-          Open Camera
-        </Button>
-      )}
-
-      {capture.phase === "requesting" && (
-        <Button variant="secondary" size="lg" fullWidth disabled>
-          Requesting camera…
-        </Button>
-      )}
-
-      {capture.phase === "ready" && (
-        <div className="flex gap-2">
-          <Button
-            variant="primary"
-            size="lg"
-            fullWidth
-            disabled={countdown != null}
-            onClick={handleRecord}
-          >
-            {countdown != null ? `Starting in ${countdown}…` : "Start Recording"}
-          </Button>
-          <Button variant="ghost" size="lg" onClick={handleCancel}>
-            Cancel
-          </Button>
-        </div>
-      )}
-
-      {capture.phase === "recording" && (
-        <div className="flex gap-2">
-          <Button variant="primary" size="lg" fullWidth onClick={handleStop}>
-            <span className="inline-block w-2 h-2 rounded-full bg-signal-red animate-pulse mr-2" />
-            Stop &amp; Grade
-          </Button>
-          <Button variant="ghost" size="lg" onClick={handleCancel}>
-            Cancel
-          </Button>
-        </div>
-      )}
-
-      {capture.phase === "stopped" && (
-        <Button variant="secondary" size="lg" fullWidth disabled>
-          Submitting…
-        </Button>
-      )}
-    </div>
-  );
-}
-
 // ─── Main GradeClipScreen ─────────────────────────────────────────────────────
 
 export function GradeClipScreen() {
@@ -546,14 +260,17 @@ export function GradeClipScreen() {
   const gameModeIdParam = searchParams.get("gameModeId");
   const challengeIdParam = searchParams.get("challengeId");
   const attemptIdParam = searchParams.get("attemptId");
-  const gameContext =
-    gameModeIdParam && challengeIdParam && attemptIdParam
-      ? {
-          gameModeId: gameModeIdParam,
-          challengeId: challengeIdParam,
-          attemptId: attemptIdParam,
-        }
-      : null;
+  const gameContext = useMemo(
+    () =>
+      gameModeIdParam && challengeIdParam && attemptIdParam
+        ? {
+            gameModeId: gameModeIdParam,
+            challengeId: challengeIdParam,
+            attemptId: attemptIdParam,
+          }
+        : null,
+    [gameModeIdParam, challengeIdParam, attemptIdParam]
+  );
   const [movementId] = useState<MovementId>(
     (resolveMovement(movementParam).id) as MovementId
   );
@@ -568,11 +285,25 @@ export function GradeClipScreen() {
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
   const [resultRefreshKey, setResultRefreshKey] = useState(0);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureSoundStatus, setCaptureSoundStatus] =
+    useState<CaptureMetronomeSoundStatus>("tap_to_enable");
+  const captureAutoOpenedRef = useRef(false);
 
   const busy =
     uploadPhase.phase !== "idle" &&
     uploadPhase.phase !== "error" &&
     uploadPhase.phase !== "capture_error";
+
+  useEffect(() => {
+    const shouldAutoOpen =
+      searchParams.get("capture") === "open" ||
+      (gameContext != null && !captureAutoOpenedRef.current);
+    if (shouldAutoOpen && !busy) {
+      captureAutoOpenedRef.current = true;
+      setCaptureOpen(true);
+    }
+  }, [gameContext, searchParams, busy]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -968,13 +699,18 @@ export function GradeClipScreen() {
 
             <div>
               <p className="label mb-3">Record live video</p>
-              <LiveCapturePanel
-                onFile={handleFileSelected}
-                busy={busy}
-                targetBpm={gameTargetBpm}
-                cameraAngle={cameraAngle}
-                onUploadInstead={() => fileInputRef.current?.click()}
-              />
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                disabled={busy}
+                onClick={() => setCaptureOpen(true)}
+              >
+                Record live video
+              </Button>
+              <p className="text-caption mt-2 text-center">
+                Opens full-screen capture with BPM cues and setup guide.
+              </p>
             </div>
 
             <div className="border-t border-edge/55 pt-6">
@@ -1100,6 +836,33 @@ export function GradeClipScreen() {
         )}
 
       </main>
+
+      <FullScreenCaptureViewer
+        open={captureOpen}
+        onClose={() => setCaptureOpen(false)}
+        title={gameChallenge?.name ?? "Grade Clip"}
+        subtitle={
+          gameMode && gameChallenge
+            ? `${gameMode.name} · ${gameTargetBpm != null ? `${gameTargetBpm} BPM` : "No target BPM"}`
+            : undefined
+        }
+        cameraAngleLabel={cameraAngleLabel(cameraAngle)}
+        soundStatus={captureSoundStatus}
+      >
+        <LiveCapturePanel
+          onFile={(file, meta) => {
+            setCaptureOpen(false);
+            void handleFileSelected(file, meta);
+          }}
+          busy={busy}
+          targetBpm={gameTargetBpm}
+          cameraAngle={cameraAngle}
+          cameraAngleLabel={cameraAngleLabel(cameraAngle)}
+          onUploadInstead={() => fileInputRef.current?.click()}
+          onClose={() => setCaptureOpen(false)}
+          onSoundStatusChange={setCaptureSoundStatus}
+        />
+      </FullScreenCaptureViewer>
     </>
   );
 }
