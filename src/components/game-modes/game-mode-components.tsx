@@ -178,6 +178,43 @@ export function GameCaptureLauncher({
   );
 }
 
+export function GameLowConfidenceResultCard({
+  challengeName,
+  message,
+  captureHref,
+}: {
+  challengeName: string;
+  message: string;
+  captureHref: string;
+}) {
+  return (
+    <Card flush className="border border-signal-amber/25">
+      <div className="space-y-4 p-5">
+        <div>
+          <p className="label mb-1 text-signal-amber">Could not confidently grade this clip</p>
+          <h3 className="text-lg font-semibold text-fg">{challengeName}</h3>
+          <p className="mt-2 text-sm text-fg-subtle">{message}</p>
+          <p className="mt-2 text-xs text-fg-subtle">
+            Fix setup — full body in frame, side angle, good lighting — then re-record.
+          </p>
+        </div>
+        <Link
+          href={captureHref as Route}
+          className={linkButtonClasses({ variant: "primary", size: "lg", className: "w-full justify-center" })}
+        >
+          Re-record with setup guide
+        </Link>
+        <Link
+          href={"/app/grade" as Route}
+          className={linkButtonClasses({ variant: "secondary", size: "sm", className: "w-full justify-center" })}
+        >
+          Upload another clip
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
 export function GameResultSummary({ result }: { result: TrainingGameResultViewModel }) {
   return (
     <Card flush>

@@ -3,7 +3,7 @@ import { CaptureMetronome } from "@/lib/capture/capture-metronome";
 
 class MockAudioContext {
   currentTime = 0;
-  state: AudioContextState = "running";
+  state: AudioContextState = "suspended";
   destination = {};
 
   resume = vi.fn(async () => {
@@ -16,6 +16,7 @@ class MockAudioContext {
     return {
       connect: vi.fn(),
       frequency: { value: 0 },
+      type: "square",
       start: vi.fn(),
       stop: vi.fn(),
     };
@@ -70,5 +71,30 @@ describe("CaptureMetronome cleanup", () => {
     metronome.start();
     metronome.dispose();
     expect(() => vi.runOnlyPendingTimers()).not.toThrow();
+  });
+
+  it("unlockAudio resumes AudioContext on user gesture", async () => {
+    const metronome = new CaptureMetronome(60);
+    const ok = await metronome.unlockAudio();
+    expect(ok).toBe(true);
+    expect(metronome.audioUnlocked).toBe(true);
+  });
+
+  it("playTestBeep triggers tone without leaving scheduler running after dispose", async () => {
+    vi.useFakeTimers();
+    const metronome = new CaptureMetronome(60, undefined, "beep");
+    await metronome.unlockAudio();
+    const played = await metronome.playTestBeep();
+    expect(played).toBe(true);
+    metronome.dispose();
+    expect(() => vi.runOnlyPendingTimers()).not.toThrow();
+  });
+
+  it("light-only mode skips audio but still pulses beats", () => {
+    const metronome = new CaptureMetronome(60, undefined, "light");
+    expect(metronome.getSoundStatus()).toBe("off");
+    metronome.start();
+    expect(metronome.isRunning).toBe(true);
+    metronome.stop();
   });
 });

@@ -1,0 +1,232 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { AnalysisCameraAngle } from "@/types/analysis";
+import {
+  assessCaptureReadiness,
+  estimateMotionFromImageData,
+  estimateStabilityFromMotion,
+  sampleVideoFrame,
+  type CaptureReadinessSnapshot,
+  type ReadinessIndicator,
+  type ReadinessStatus,
+} from "@/lib/capture/capture-readiness";
+import { cn } from "@/lib/utils";
+
+const STATUS_STYLES: Record<ReadinessStatus, string> = {
+  good: "border-signal-green/40 bg-signal-green/10 text-signal-green",
+  warning: "border-signal-amber/40 bg-signal-amber/10 text-signal-amber",
+  bad: "border-signal-red/40 bg-signal-red/10 text-signal-red",
+  checking: "border-edge/60 bg-depth/50 text-fg-muted",
+};
+
+const STATUS_DOT: Record<ReadinessStatus, string> = {
+  good: "bg-signal-green",
+  warning: "bg-signal-amber",
+  bad: "bg-signal-red",
+  checking: "bg-fg-muted animate-pulse",
+};
+
+function IndicatorPill({ indicator, compact }: { indicator: ReadinessIndicator; compact?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-1.5 rounded-full border px-2 py-1",
+        STATUS_STYLES[indicator.status],
+        compact ? "text-[10px]" : "text-xs"
+      )}
+      title={indicator.helperText}
+    >
+      <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", STATUS_DOT[indicator.status])} />
+      <span className="truncate font-medium">{indicator.label}</span>
+    </div>
+  );
+}
+
+export interface CaptureReadinessOverlayProps {
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  cameraAngle: AnalysisCameraAngle;
+  isRecording: boolean;
+  rhythmEnabled?: boolean;
+  rhythmActive?: boolean;
+  compact?: boolean;
+  className?: string;
+  onSnapshotChange?: (snapshot: CaptureReadinessSnapshot) => void;
+}
+
+/**
+ * Live setup-readiness overlay for camera preview.
+ * Preflight guidance only — not real-time AI grading.
+ */
+export function CaptureReadinessOverlay({
+  videoRef,
+  cameraAngle,
+  isRecording,
+  rhythmEnabled = false,
+  rhythmActive = false,
+  compact = false,
+  className,
+  onSnapshotChange,
+}: CaptureReadinessOverlayProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const prevFrameRef = useRef<ImageData | null>(null);
+  const [snapshot, setSnapshot] = useState<CaptureReadinessSnapshot | null>(null);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (!canvasRef.current) {
+      canvasRef.current = document.createElement("canvas");
+    }
+  }, []);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let rafId = 0;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
+    const tick = () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const sample = sampleVideoFrame(video, canvas);
+      if (!sample) return;
+
+      let motionLevel: number | null = null;
+      if (prevFrameRef.current) {
+        motionLevel = estimateMotionFromImageData(prevFrameRef.current, sample.imageData);
+      }
+      prevFrameRef.current = sample.imageData;
+
+      const stability =
+        motionLevel != null ? estimateStabilityFromMotion(motionLevel) : null;
+
+      const next = assessCaptureReadiness({
+        cameraAngle,
+        isRecording,
+        brightness: sample.brightness,
+        motionLevel,
+        stability,
+        rhythmEnabled,
+        rhythmActive,
+        videoReady: true,
+      });
+
+      setSnapshot(next);
+      onSnapshotChange?.(next);
+    };
+
+    intervalId = setInterval(() => {
+      rafId = requestAnimationFrame(tick);
+    }, isRecording ? 200 : 400);
+
+    return () => {
+      if (intervalId) clearInterval(intervalId);
+      if (rafId) cancelAnimationFrame(rafId);
+      prevFrameRef.current = null;
+    };
+  }, [
+    videoRef,
+    cameraAngle,
+    isRecording,
+    rhythmEnabled,
+    rhythmActive,
+    onSnapshotChange,
+  ]);
+
+  if (!snapshot) return null;
+
+  const visibleIndicators = compact
+    ? snapshot.indicators.filter((i) => i.status !== "good")
+    : snapshot.indicators;
+
+  return (
+    <div
+      className={cn(
+        "pointer-events-none absolute inset-x-0 top-0 z-10 flex flex-col gap-2 p-2 sm:p-3",
+        className
+      )}
+      aria-label="Setup check"
+      role="status"
+    >
+      {!compact ? (
+        <p className="w-fit rounded-sm bg-depth/80 px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.14em] text-fg-muted backdrop-blur-sm">
+          Setup check
+        </p>
+      ) : null}
+      <div
+        className={cn(
+          "flex flex-wrap gap-1.5",
+          compact ? "max-h-16 overflow-hidden" : ""
+        )}
+      >
+        {(compact && visibleIndicators.length === 0
+          ? snapshot.indicators.slice(0, 3)
+          : visibleIndicators
+        ).map((indicator) => (
+          <IndicatorPill key={indicator.id} indicator={indicator} compact={compact} />
+        ))}
+      </div>
+      {!compact && snapshot.overall === "warning" && snapshot.poorReasons[0] ? (
+        <p className="max-w-[90%] rounded-sm bg-depth/85 px-2 py-1 text-xs text-fg-subtle backdrop-blur-sm">
+          {snapshot.poorReasons[0]}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export interface CaptureReadinessConfirmProps {
+  snapshot: CaptureReadinessSnapshot;
+  onReRecord: () => void;
+  onSubmitAnyway: () => void;
+  onUploadInstead: () => void;
+}
+
+/** Shown after stop when setup quality was poor. */
+export function CaptureReadinessConfirm({
+  snapshot,
+  onReRecord,
+  onSubmitAnyway,
+  onUploadInstead,
+}: CaptureReadinessConfirmProps) {
+  const reason =
+    snapshot.poorReasons.slice(0, 2).join(" ") ||
+    "setup quality looked weak for reliable grading";
+
+  return (
+    <div
+      className="rounded-sm border border-signal-amber/30 bg-signal-amber/5 p-4"
+      role="alertdialog"
+      aria-labelledby="readiness-confirm-title"
+    >
+      <p id="readiness-confirm-title" className="text-sm font-medium text-fg">
+        This clip may grade low-confidence because {reason}
+      </p>
+      <p className="mt-1 text-xs text-fg-subtle">Submit anyway or re-record?</p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className="rounded-sm border border-edge bg-depth px-3 py-2 text-xs font-medium text-fg hover:border-edge-strong"
+          onClick={onReRecord}
+        >
+          Re-record
+        </button>
+        <button
+          type="button"
+          className="rounded-sm border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs font-medium text-fg hover:bg-signal-red/20"
+          onClick={onSubmitAnyway}
+        >
+          Submit anyway
+        </button>
+        <button
+          type="button"
+          className="rounded-sm border border-edge px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg"
+          onClick={onUploadInstead}
+        >
+          Upload instead
+        </button>
+      </div>
+    </div>
+  );
+}

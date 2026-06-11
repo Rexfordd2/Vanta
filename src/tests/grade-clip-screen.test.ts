@@ -45,4 +45,9 @@ describe("Grade tab UX config", () => {
     expect(gradeScreenSource).toContain("rhythmCapture");
     expect(gradeScreenSource).toContain("durationMs");
   });
+
+  it("includes capture setup readiness overlay on live preview", () => {
+    expect(gradeScreenSource).toContain("CaptureReadinessOverlay");
+    expect(gradeScreenSource).toContain("CaptureReadinessConfirm");
+  });
 });

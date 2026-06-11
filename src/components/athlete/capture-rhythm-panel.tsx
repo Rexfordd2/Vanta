@@ -3,11 +3,20 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { useCaptureMetronome } from "@/lib/capture/capture-metronome";
+import {
+  useCaptureMetronome,
+  type CaptureMetronomeSoundMode,
+} from "@/lib/capture/capture-metronome";
 import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 
 const BPM_MIN = 20;
 const BPM_MAX = 240;
+
+const SOUND_MODE_OPTIONS: Array<{ id: CaptureMetronomeSoundMode; label: string }> = [
+  { id: "light", label: "Light only" },
+  { id: "beep", label: "Beep" },
+  { id: "tone", label: "Soft tone" },
+];
 
 export interface CaptureRhythmPanelProps {
   initialBpm?: number;
@@ -16,6 +25,18 @@ export interface CaptureRhythmPanelProps {
   autoStart?: boolean;
   onMetronomeStartWallMs?: (ms: number | null) => void;
   onBpmChange?: (bpm: number) => void;
+  onRhythmActiveChange?: (active: boolean) => void;
+  /** When true, show rhythm/BPM readiness indicator on capture overlay. */
+  rhythmEnabled?: boolean;
+}
+
+function soundStatusLabel(
+  soundMode: CaptureMetronomeSoundMode,
+  soundStatus: "off" | "on" | "tap_to_enable"
+): string {
+  if (soundMode === "light") return "Sound off (light only)";
+  if (soundStatus === "on") return "Sound on";
+  return "Tap to enable sound";
 }
 
 /**
@@ -29,21 +50,29 @@ export function CaptureRhythmPanel({
   autoStart = false,
   onMetronomeStartWallMs,
   onBpmChange,
+  onRhythmActiveChange,
+  rhythmEnabled = true,
 }: CaptureRhythmPanelProps) {
   const resolvedInitial = sanitizeMetronomeBpm(targetBpm ?? initialBpm);
-  const rhythm = useCaptureMetronome(resolvedInitial);
+  const rhythm = useCaptureMetronome(resolvedInitial, "beep");
   const {
     bpm,
     setBpm,
+    soundMode,
+    setSoundMode,
+    soundStatus,
     status,
     beatCount,
     isPulsing,
     metronomeStartWallMs,
+    unlockAudio,
+    playTestBeep,
     start,
     stop,
     reset,
   } = rhythm;
   const [bpmInput, setBpmInput] = useState(String(bpm));
+  const [unlockPending, setUnlockPending] = useState(false);
 
   useEffect(() => {
     setBpmInput(String(bpm));
@@ -62,6 +91,10 @@ export function CaptureRhythmPanel({
   useEffect(() => {
     onMetronomeStartWallMs?.(metronomeStartWallMs);
   }, [metronomeStartWallMs, onMetronomeStartWallMs]);
+
+  useEffect(() => {
+    onRhythmActiveChange?.(status === "running" && rhythmEnabled);
+  }, [status, rhythmEnabled, onRhythmActiveChange]);
 
   useEffect(() => {
     if (autoStart && !disabled) {
@@ -83,6 +116,16 @@ export function CaptureRhythmPanel({
   }, [reset]);
 
   const isRunning = status === "running";
+  const showSoundUnlock = soundMode !== "light" && soundStatus === "tap_to_enable";
+
+  async function handleEnableSound() {
+    setUnlockPending(true);
+    try {
+      await unlockAudio();
+    } finally {
+      setUnlockPending(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-3 rounded-sm border border-edge/60 bg-depth/30 p-4">
@@ -95,9 +138,10 @@ export function CaptureRhythmPanel({
           )}
         />
         <div className="min-w-0 flex-1">
+          <p className="font-mono text-xs uppercase tracking-[0.12em] text-fg-muted">Metronome</p>
           <p className="font-mono text-2xl font-bold tabular-nums text-fg">{bpm}</p>
           <p className="text-xs text-fg-subtle">
-            BPM metronome · beat feedback for your set
+            BPM · beat feedback for your set
             {targetBpm != null ? ` · target ${targetBpm}` : ""}
           </p>
         </div>
@@ -153,9 +197,63 @@ export function CaptureRhythmPanel({
         </Button>
       </div>
 
+      <div className="space-y-2">
+        <p className="text-xs uppercase tracking-[0.12em] text-fg-subtle">Sound</p>
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Metronome sound mode">
+          {SOUND_MODE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={disabled || isRunning}
+              aria-pressed={soundMode === opt.id}
+              onClick={() => setSoundMode(opt.id)}
+              className={cn(
+                "rounded-sm border px-2 py-1 text-xs transition-colors",
+                soundMode === opt.id
+                  ? "border-signal-red bg-signal-red/10 text-fg"
+                  : "border-edge bg-depth text-fg-subtle hover:border-edge-strong"
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-fg-muted" aria-live="polite">
+          {soundStatusLabel(soundMode, soundStatus)}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {showSoundUnlock ? (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              disabled={disabled || unlockPending}
+              onClick={() => void handleEnableSound()}
+            >
+              {unlockPending ? "Enabling…" : "Tap to enable sound"}
+            </Button>
+          ) : null}
+          {soundMode !== "light" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              onClick={() => void playTestBeep()}
+            >
+              Test beep
+            </Button>
+          ) : null}
+        </div>
+      </div>
+
       <p className="text-xs text-fg-subtle">
-        Metronome plays live while you move. Protected Spotify or external music may not be
-        embedded in the recorded clip; analysis uses your video movement.
+        Metronome cues play live during recording. External music may not be saved into the
+        recorded clip.
+      </p>
+      <p className="text-xs text-fg-subtle">
+        Start your song in Spotify, then return here and enable metronome cues. Both can play
+        together when your device allows.
       </p>
     </div>
   );

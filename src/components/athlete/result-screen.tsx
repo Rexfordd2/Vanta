@@ -22,6 +22,10 @@ import {
   ConfidenceIncompleteBanner,
   LowConfidenceBanner,
 } from "@/components/ui/low-confidence-banner";
+import {
+  isRepUnconfident,
+  UnconfidentClipGuidance,
+} from "@/components/athlete/unconfident-clip-guidance";
 import { MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import Link from "next/link";
@@ -404,14 +408,16 @@ export function RealRepResultScreen() {
     .sort((a, b) => a.score - b.score)
     .slice(0, 3);
   const displayOverall = resolveDisplayOverall(data);
+  const unconfident = isRepUnconfident(data);
 
   return (
     <>
       <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
       <main className={athleteMainDenseFlow()}>
         <CoachReviewStatusAnnouncer data={data} />
-        <BetaScoreBanner data={data} />
-        <RepConfidenceCallouts data={data} />
+        <UnconfidentClipGuidance data={data} />
+        {!unconfident ? <BetaScoreBanner data={data} /> : null}
+        {!unconfident ? <RepConfidenceCallouts data={data} /> : null}
 
         {data.coachReviewNote && (
           <Card flush className="border border-signal-blue/25">
@@ -428,18 +434,26 @@ export function RealRepResultScreen() {
           <div className="p-4 flex items-start justify-between gap-4">
             <div>
               <p className="label mb-2">{movementName}</p>
-              <ConfidenceBadge
-                confidence={
-                  data.confidenceKnown ? data.confidenceLevel : "unknown"
-                }
-              />
-              <p className="text-vanta-smoke text-xs mt-2">
-                {data.confidenceKnown
-                  ? `Confidence score ${data.confidenceScore}`
-                  : "Confidence score wasn’t saved for this rep. Use the cues as guidance and retry if the read doesn’t match what you felt."}
-              </p>
+              {!unconfident ? (
+                <>
+                  <ConfidenceBadge
+                    confidence={
+                      data.confidenceKnown ? data.confidenceLevel : "unknown"
+                    }
+                  />
+                  <p className="text-vanta-smoke text-xs mt-2">
+                    {data.confidenceKnown
+                      ? `Confidence score ${data.confidenceScore}`
+                      : "Confidence score wasn’t saved for this rep. Use the cues as guidance and retry if the read doesn’t match what you felt."}
+                  </p>
+                </>
+              ) : (
+                <p className="text-vanta-smoke text-xs mt-1">
+                  No reliable overall grade for this capture.
+                </p>
+              )}
             </div>
-            {displayOverall != null ? (
+            {!unconfident && displayOverall != null ? (
               <ScoreChip score={displayOverall} size="xl" showBand />
             ) : (
               <div
@@ -447,13 +461,16 @@ export function RealRepResultScreen() {
                 aria-label="No overall score available"
               >
                 <span className="text-2xl font-bold">—</span>
-                <span className="text-xs mt-1">No overall grade</span>
+                <span className="text-xs mt-1">
+                  {unconfident ? "Ungraded" : "No overall grade"}
+                </span>
               </div>
             )}
           </div>
         </Card>
 
-        <VideoPerformanceCard data={data} />
+        {!unconfident ? <VideoPerformanceCard data={data} /> : null}
+        {!unconfident ? (
         <Card
           accent={
             data.primaryFaultSeverity === "critical" ? "red" : "amber"
@@ -484,8 +501,9 @@ export function RealRepResultScreen() {
             </div>
           </div>
         </Card>
+        ) : null}
 
-        {weakestMetrics.length > 0 && (
+        {!unconfident && weakestMetrics.length > 0 && (
           <Card flush>
             <div className="p-4">
               <p className="label mb-3">Top 3 metrics</p>

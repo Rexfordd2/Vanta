@@ -10,6 +10,7 @@ import {
   ChallengeDetailPanel,
   ChallengeFriendCTA,
   ErrorState,
+  GameLowConfidenceResultCard,
   GameCaptureLauncher,
   GameLeaderboard,
   GameModeHero,
@@ -302,11 +303,37 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
     );
   }
 
+  const failedAttempt = pendingAttempt;
+  const failedCaptureHref =
+    failedAttempt != null
+      ? `/app/grade?movement=${encodeURIComponent(
+          getTrainingGameChallenge(failedAttempt.gameModeId, failedAttempt.challengeId)?.movementId ??
+            "first-step-acceleration"
+        )}&gameModeId=${encodeURIComponent(failedAttempt.gameModeId)}&challengeId=${encodeURIComponent(failedAttempt.challengeId)}&attemptId=${encodeURIComponent(failedAttempt.attemptId)}`
+      : "/app/grade";
+  const failedChallengeName =
+    failedAttempt != null
+      ? getTrainingGameChallenge(failedAttempt.gameModeId, failedAttempt.challengeId)?.name ??
+        "Game challenge"
+      : "Game challenge";
+  const isLowConfidenceFailure =
+    Boolean(error) &&
+    Boolean(failedAttempt?.score?.status === "failed") &&
+    (error?.includes("Confidence") ||
+      error?.includes("confident") ||
+      failedAttempt?.score?.feedback.summary.includes("Confidence"));
+
   return (
     <>
       <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
       <main className={athleteMainStack()}>
-        {error ? (
+        {isLowConfidenceFailure ? (
+          <GameLowConfidenceResultCard
+            challengeName={failedChallengeName}
+            message={error ?? failedAttempt?.score?.feedback.summary ?? "Setup quality was too weak to score this attempt."}
+            captureHref={failedCaptureHref}
+          />
+        ) : error ? (
           <ErrorState title="Result unavailable" detail={error} />
         ) : (
           <LoadingState

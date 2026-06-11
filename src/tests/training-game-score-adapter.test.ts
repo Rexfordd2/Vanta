@@ -41,6 +41,40 @@ describe("training-game-score-adapter", () => {
     expect(out.feedback.corrections).toEqual(["Early hip rise"]);
   });
 
+  it("maps low-confidence rep to failed game score with guidance", () => {
+    const lowConfidence: TrainingGameScoreRepResult = {
+      repId: "rep-low",
+      sessionId: "session-1",
+      movementId: "back-squat",
+      capturedAt: "2026-06-01T10:00:00.000Z",
+      analyzedAt: "2026-06-01T10:00:10.000Z",
+      totalScore: 0,
+      primaryFaultName: null,
+      primaryCueText: null,
+      metricScores: [],
+      detectedFaults: [],
+      recommendedCues: [],
+      confidenceScore: 12,
+      confidenceLevel: "low",
+      confidenceKnown: true,
+      confidenceReasons: ["Insufficient pose visibility"],
+      requiresReview: true,
+      videoGrading: {
+        sufficient: false,
+        velocityScore: null,
+        repConsistencyScore: null,
+        tempoSyncScore: null,
+        insufficientReasons: ["Too few pose frames"],
+      },
+    };
+
+    const out = adaptRepResultToTrainingGameScore("athlete-1", lowConfidence);
+    expect(out.status).toBe("failed");
+    expect(out.metrics.totalScore).toBe(0);
+    expect(out.feedback.summary).toMatch(/Confidence: 12\/100/i);
+    expect(out.feedback.suggestedExercises.length).toBeGreaterThan(0);
+  });
+
   it("maps queued/processing snapshots into game score lifecycle states", () => {
     const queuedCapture: TrainingGameScoreCaptureSnapshot = {
       id: "rep-queued",

@@ -26,11 +26,46 @@ export interface TrainingGameScoreRepResult {
   metricScores: Array<{ label: string; score: number }>;
   detectedFaults: Array<{ name: string }>;
   recommendedCues: Array<{ athleteCue: string }>;
+  confidenceScore?: number;
+  confidenceLevel?: "high" | "medium" | "low";
+  confidenceKnown?: boolean;
+  confidenceReasons?: string[];
+  requiresReview?: boolean;
   videoGrading: {
+    sufficient?: boolean;
     velocityScore: number | null;
     repConsistencyScore: number | null;
     tempoSyncScore: number | null;
+    insufficientReasons?: string[];
   } | null;
+}
+
+const LOW_CONFIDENCE_THRESHOLD = 35;
+
+export function isTrainingGameRepReliablyGradable(
+  result: TrainingGameScoreRepResult
+): boolean {
+  if (result.videoGrading?.sufficient === false) return false;
+  if (result.confidenceKnown === false) return true;
+  if (
+    typeof result.confidenceScore === "number" &&
+    result.confidenceScore <= LOW_CONFIDENCE_THRESHOLD
+  ) {
+    return false;
+  }
+  if (result.confidenceLevel === "low" && result.metricScores.length === 0) {
+    return false;
+  }
+  return true;
+}
+
+function lowConfidenceFeedbackSummary(result: TrainingGameScoreRepResult): string {
+  const score =
+    result.confidenceKnown && typeof result.confidenceScore === "number"
+      ? `Confidence: ${result.confidenceScore}/100 — too low for reliable game scoring.`
+      : "Could not confidently grade this clip for game scoring.";
+  const reason = result.confidenceReasons?.[0] ?? result.videoGrading?.insufficientReasons?.[0];
+  return reason ? `${score} ${reason}` : score;
 }
 
 function mapAnalysisStatusToGameScoreStatus(
@@ -76,6 +111,33 @@ export function adaptRepResultToTrainingGameScore(
   userId: string,
   result: TrainingGameScoreRepResult
 ): TrainingGameScore {
+  const reliablyGradable = isTrainingGameRepReliablyGradable(result);
+
+  if (!reliablyGradable) {
+    return {
+      captureId: result.repId,
+      sessionId: result.sessionId,
+      userId,
+      movementId: result.movementId,
+      status: "failed",
+      startedAt: result.capturedAt,
+      completedAt: result.analyzedAt,
+      metrics: {
+        totalScore: 0,
+      },
+      feedback: {
+        summary: lowConfidenceFeedbackSummary(result),
+        corrections: result.confidenceReasons?.slice(0, 3) ??
+          result.videoGrading?.insufficientReasons?.slice(0, 3) ??
+          [],
+        suggestedExercises: [
+          "Re-record with setup guide — full body in frame, side angle, good lighting.",
+          "Upload another clip from farther back.",
+        ],
+      },
+    };
+  }
+
   const corrections = result.detectedFaults.slice(0, 3).map((fault) => fault.name);
   const suggestedExercises = result.recommendedCues
     .slice(0, 3)
