@@ -145,8 +145,9 @@ describe("CaptureMetronome audio", () => {
 
 describe("sound status labels", () => {
   it("covers off, on, tap, and blocked states", () => {
-    expect(soundStatusLabel("light", "off")).toMatch(/sound off/i);
-    expect(soundStatusLabel("beep", "on")).toMatch(/sound on/i);
+    expect(soundStatusLabel("light", "off")).toMatch(/light only/i);
+    expect(soundStatusLabel("beep", "on")).toMatch(/beep enabled/i);
+    expect(soundStatusLabel("tone", "on")).toMatch(/tone enabled/i);
     expect(soundStatusLabel("beep", "tap_to_enable")).toMatch(/tap to enable/i);
     expect(soundStatusLabel("beep", "blocked")).toMatch(/blocked/i);
   });
@@ -163,7 +164,8 @@ describe("full-screen capture viewer", () => {
 
   it("live capture panel includes camera preview and overlay controls", () => {
     expect(liveCaptureSource).toContain("CaptureReadinessOverlay");
-    expect(liveCaptureSource).toContain("CaptureRhythmPanel");
+    expect(liveCaptureSource).toContain("CaptureJointMapOverlay");
+    expect(liveCaptureSource).toContain("CaptureSoundSettingsSheet");
     expect(liveCaptureSource).toContain("object-cover");
     expect(liveCaptureSource).toContain("Start Recording");
     expect(liveCaptureSource).toContain("Upload instead");
@@ -186,9 +188,9 @@ describe("full-screen capture viewer", () => {
 
   it("rhythm panel wires enable sound and test beep from pointer handlers", () => {
     expect(rhythmSource).toContain("onPointerDown");
-    expect(rhythmSource).toContain("Enable sound");
-    expect(rhythmSource).toContain("Test beep");
-    expect(rhythmSource).toContain("autoStartActiveRef");
+    expect(rhythmSource).toContain("Enable Sound");
+    expect(rhythmSource).toContain("Test Beep");
+    expect(rhythmSource).toContain("hideSoundControls");
   });
 
   it("grade tab still does not show movement/mechanics chooser", () => {

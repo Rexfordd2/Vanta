@@ -5,11 +5,21 @@ import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { CaptureRhythmPanel } from "@/components/athlete/capture-rhythm-panel";
 import {
+  CaptureSoundSettingsSheet,
+  compactSoundStatusLabel,
+} from "@/components/athlete/capture-sound-settings-sheet";
+import { CaptureJointMapOverlay } from "@/components/athlete/capture-joint-map-overlay";
+import {
   CaptureReadinessConfirm,
   CaptureReadinessOverlay,
 } from "@/components/athlete/capture-readiness-overlay";
 import type { CaptureReadinessSnapshot } from "@/lib/capture/capture-readiness";
-import type { CaptureMetronomeSoundStatus } from "@/lib/capture/capture-metronome";
+import type { JointMapPoseSnapshot } from "@/lib/capture/capture-joint-map";
+import {
+  useCaptureMetronome,
+  type CaptureMetronomeSoundMode,
+  type CaptureMetronomeSoundStatus,
+} from "@/lib/capture/capture-metronome";
 import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import { cn } from "@/lib/utils";
@@ -42,9 +52,9 @@ export interface LiveCapturePanelProps {
   cameraAngleLabel: string;
   onUploadInstead: () => void;
   onClose: () => void;
-  /** Auto-request camera when panel mounts (full-screen mode). */
   autoStartCamera?: boolean;
   onSoundStatusChange?: (status: CaptureMetronomeSoundStatus) => void;
+  onSoundModeChange?: (mode: CaptureMetronomeSoundMode) => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -64,6 +74,7 @@ export function LiveCapturePanel({
   onClose,
   autoStartCamera = true,
   onSoundStatusChange,
+  onSoundModeChange,
 }: LiveCapturePanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<LiveCaptureSession | null>(null);
@@ -71,6 +82,7 @@ export function LiveCapturePanel({
   const metronomeStartWallMsRef = useRef<number | null>(null);
   const captureBpmRef = useRef<number>(sanitizeMetronomeBpm(targetBpm ?? 60));
   const autoStartRequestedRef = useRef(false);
+  const poseSnapshotRef = useRef<JointMapPoseSnapshot | null>(null);
   const [capture, dispatchCapture] = useReducer(
     reduceCaptureSessionState,
     initialCaptureSessionState
@@ -80,6 +92,7 @@ export function LiveCapturePanel({
   const [readinessSnapshot, setReadinessSnapshot] = useState<CaptureReadinessSnapshot | null>(
     null
   );
+  const [poseSnapshot, setPoseSnapshot] = useState<JointMapPoseSnapshot | null>(null);
   const [pendingSubmit, setPendingSubmit] = useState<{
     file: File;
     durationMs: number;
@@ -87,13 +100,29 @@ export function LiveCapturePanel({
   const [rhythmActive, setRhythmActive] = useState(false);
   const [isPulsing, setIsPulsing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [soundSettingsOpen, setSoundSettingsOpen] = useState(false);
+
+  const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "beep");
+  const rhythmSoundActive =
+    rhythm.soundMode === "light" || rhythm.soundStatus === "on";
 
   const isRecording = capture.phase === "recording";
   const previewActive = capture.phase === "ready" || capture.phase === "recording";
 
   useEffect(() => {
     captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
-  }, [targetBpm]);
+    if (targetBpm != null) {
+      rhythm.setBpm(sanitizeMetronomeBpm(targetBpm));
+    }
+  }, [targetBpm, rhythm]);
+
+  useEffect(() => {
+    onSoundStatusChange?.(rhythm.soundStatus);
+  }, [rhythm.soundStatus, onSoundStatusChange]);
+
+  useEffect(() => {
+    onSoundModeChange?.(rhythm.soundMode);
+  }, [rhythm.soundMode, onSoundModeChange]);
 
   useEffect(() => {
     if (
@@ -127,8 +156,34 @@ export function LiveCapturePanel({
       if (activeSessionRef.current) {
         activeSessionRef.current.release();
       }
+      rhythm.reset();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cleanup on unmount only
   }, []);
+
+  useEffect(() => {
+    setRhythmActive(isRecording && rhythm.status === "running");
+  }, [isRecording, rhythm.status]);
+
+  useEffect(() => {
+    setIsPulsing(rhythm.isPulsing);
+  }, [rhythm.isPulsing]);
+
+  useEffect(() => {
+    metronomeStartWallMsRef.current = rhythm.metronomeStartWallMs;
+  }, [rhythm.metronomeStartWallMs]);
+
+  useEffect(() => {
+    if (!isRecording) {
+      rhythm.stop();
+      return;
+    }
+    rhythm.start();
+    return () => {
+      rhythm.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- start/stop tied to recording phase
+  }, [isRecording]);
 
   useEffect(() => {
     if (!autoStartCamera || autoStartRequestedRef.current || busy) return;
@@ -193,11 +248,18 @@ export function LiveCapturePanel({
     try {
       const file = await session.stop();
       const durationMs = Math.max(Date.now() - startedAtMs, 0);
+      const pose = poseSnapshotRef.current;
+      const poorPose =
+        pose != null &&
+        pose.landmarks != null &&
+        !pose.fullBodyVisible &&
+        pose.visibleJointCount < 6;
       const shouldConfirm =
-        readinessSnapshot != null &&
-        (readinessSnapshot.overall === "bad" ||
-          (readinessSnapshot.overall === "warning" &&
-            readinessSnapshot.poorReasons.length >= 2));
+        poorPose ||
+        (readinessSnapshot != null &&
+          (readinessSnapshot.overall === "bad" ||
+            (readinessSnapshot.overall === "warning" &&
+              readinessSnapshot.poorReasons.length >= 2)));
       if (shouldConfirm) {
         setPendingSubmit({ file, durationMs });
         return;
@@ -218,7 +280,9 @@ export function LiveCapturePanel({
     setCountdown(null);
     setPendingSubmit(null);
     setReadinessSnapshot(null);
+    setSoundSettingsOpen(false);
     metronomeStartWallMsRef.current = null;
+    rhythm.stop();
     if (capture.phase === "ready" || capture.phase === "recording") {
       capture.session.release();
     }
@@ -227,33 +291,48 @@ export function LiveCapturePanel({
     onClose();
   }
 
+  function handlePoseChange(snapshot: JointMapPoseSnapshot) {
+    poseSnapshotRef.current = snapshot;
+    setPoseSnapshot(snapshot);
+  }
+
+  const soundLabel = compactSoundStatusLabel(rhythm.soundMode, rhythm.soundStatus);
+
   return (
     <div className="relative min-h-0 flex-1">
-      <div
-        className={cn(
-          "absolute inset-x-4 z-20",
-          isRecording
-            ? "top-[max(5.5rem,env(safe-area-inset-top))] max-w-xs"
-            : "top-[max(4.5rem,env(safe-area-inset-top))] max-w-sm"
-        )}
-      >
-        <CaptureRhythmPanel
-          targetBpm={targetBpm}
-          disabled={busy || capture.phase === "requesting"}
-          autoStart={isRecording}
-          rhythmEnabled
-          variant="compact"
-          onRhythmActiveChange={setRhythmActive}
-          onPulsingChange={setIsPulsing}
-          onSoundStatusChange={onSoundStatusChange}
-          onBpmChange={(bpm) => {
-            captureBpmRef.current = bpm;
-          }}
-          onMetronomeStartWallMs={(ms) => {
-            metronomeStartWallMsRef.current = ms;
-          }}
-        />
-      </div>
+      {previewActive && !isRecording ? (
+        <div
+          className={cn(
+            "absolute inset-x-4 z-20",
+            "top-[max(4.5rem,env(safe-area-inset-top))] max-w-xs"
+          )}
+        >
+          <CaptureRhythmPanel
+            rhythm={rhythm}
+            targetBpm={targetBpm}
+            disabled={busy}
+            autoStart={false}
+            hideSoundControls
+            rhythmEnabled
+            variant="compact"
+            onRhythmActiveChange={setRhythmActive}
+            onPulsingChange={setIsPulsing}
+            onBpmChange={(bpm) => {
+              captureBpmRef.current = bpm;
+            }}
+            onMetronomeStartWallMs={(ms) => {
+              metronomeStartWallMsRef.current = ms;
+            }}
+          />
+        </div>
+      ) : null}
+
+      <CaptureSoundSettingsSheet
+        open={soundSettingsOpen}
+        onClose={() => setSoundSettingsOpen(false)}
+        rhythm={rhythm}
+        disabled={busy || isRecording}
+      />
 
       {pendingSubmit && readinessSnapshot ? (
         <div
@@ -264,6 +343,7 @@ export function LiveCapturePanel({
         >
           <CaptureReadinessConfirm
             snapshot={readinessSnapshot}
+            poseSnapshot={poseSnapshot}
             onReRecord={() => {
               setPendingSubmit(null);
               dispatchCapture({ type: "reset" });
@@ -302,12 +382,19 @@ export function LiveCapturePanel({
             playsInline
             className="h-full w-full object-cover"
           />
+          <CaptureJointMapOverlay
+            videoRef={videoRef}
+            enabled={previewActive}
+            onPoseChange={handlePoseChange}
+          />
           <CaptureReadinessOverlay
             videoRef={videoRef}
             cameraAngle={cameraAngle}
             isRecording={isRecording}
             rhythmEnabled
             rhythmActive={rhythmActive}
+            rhythmSoundActive={rhythmSoundActive}
+            poseSnapshot={poseSnapshot}
             compact={isRecording}
             onSnapshotChange={setReadinessSnapshot}
             className="pt-[max(4.5rem,env(safe-area-inset-top))]"
@@ -341,12 +428,12 @@ export function LiveCapturePanel({
           <span
             aria-hidden
             className={cn(
-              "h-3 w-3 rounded-full bg-signal-red",
+              "h-3 w-3 rounded-full bg-signal-red transition-all duration-75",
               isPulsing ? "scale-125 opacity-100" : "opacity-70"
             )}
           />
           <span className="font-mono text-sm tabular-nums text-white drop-shadow">
-            {formatElapsed(elapsedMs)}
+            {formatElapsed(elapsedMs)} · {captureBpmRef.current} BPM
           </span>
         </div>
       ) : null}
@@ -358,6 +445,29 @@ export function LiveCapturePanel({
           "bg-gradient-to-t from-black/85 via-black/50 to-transparent"
         )}
       >
+        {previewActive && !isRecording ? (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-sm",
+                rhythm.soundStatus === "blocked"
+                  ? "border-signal-amber/50 bg-signal-amber/10 text-signal-amber"
+                  : "border-white/20 bg-black/50 text-white/90"
+              )}
+              onClick={() => setSoundSettingsOpen(true)}
+              aria-label="Open sound settings"
+            >
+              {soundLabel}
+            </button>
+            {poseSnapshot?.helperText && poseSnapshot.quality !== "checking" ? (
+              <p className="min-w-0 flex-1 truncate text-[10px] text-white/70">
+                {poseSnapshot.helperText}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         {capture.phase === "ready" && (
           <div className="flex gap-2">
             <Button

@@ -17,7 +17,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { FullScreenCaptureViewer } from "@/components/athlete/full-screen-capture-viewer";
 import { LiveCapturePanel } from "@/components/athlete/live-capture-panel";
-import type { CaptureMetronomeSoundStatus } from "@/lib/capture/capture-metronome";
+import type {
+  CaptureMetronomeSoundMode,
+  CaptureMetronomeSoundStatus,
+} from "@/lib/capture/capture-metronome";
 import {
   GRADE_CAMERA_OPTIONS,
   GRADE_METRICS,
@@ -288,6 +291,8 @@ export function GradeClipScreen() {
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureSoundStatus, setCaptureSoundStatus] =
     useState<CaptureMetronomeSoundStatus>("tap_to_enable");
+  const [captureSoundMode, setCaptureSoundMode] =
+    useState<CaptureMetronomeSoundMode>("beep");
   const captureAutoOpenedRef = useRef(false);
 
   const busy =
@@ -848,6 +853,7 @@ export function GradeClipScreen() {
         }
         cameraAngleLabel={cameraAngleLabel(cameraAngle)}
         soundStatus={captureSoundStatus}
+        soundMode={captureSoundMode}
       >
         <LiveCapturePanel
           onFile={(file, meta) => {
@@ -861,6 +867,7 @@ export function GradeClipScreen() {
           onUploadInstead={() => fileInputRef.current?.click()}
           onClose={() => setCaptureOpen(false)}
           onSoundStatusChange={setCaptureSoundStatus}
+          onSoundModeChange={setCaptureSoundMode}
         />
       </FullScreenCaptureViewer>
     </>

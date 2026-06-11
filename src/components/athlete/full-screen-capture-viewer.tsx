@@ -3,14 +3,11 @@
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { CaptureMetronomeSoundStatus } from "@/lib/capture/capture-metronome";
-import { soundStatusLabel } from "@/components/athlete/capture-rhythm-panel";
-import type { CaptureMetronomeSoundMode } from "@/lib/capture/capture-metronome";
-
-function soundModeForLabel(status: CaptureMetronomeSoundStatus): CaptureMetronomeSoundMode {
-  if (status === "off") return "light";
-  return "beep";
-}
+import type {
+  CaptureMetronomeSoundMode,
+  CaptureMetronomeSoundStatus,
+} from "@/lib/capture/capture-metronome";
+import { compactSoundStatusLabel } from "@/components/athlete/capture-sound-settings-sheet";
 
 export interface FullScreenCaptureViewerProps {
   open: boolean;
@@ -19,6 +16,7 @@ export interface FullScreenCaptureViewerProps {
   subtitle?: string;
   cameraAngleLabel: string;
   soundStatus?: CaptureMetronomeSoundStatus;
+  soundMode?: CaptureMetronomeSoundMode;
   children: React.ReactNode;
 }
 
@@ -32,6 +30,7 @@ export function FullScreenCaptureViewer({
   subtitle,
   cameraAngleLabel,
   soundStatus = "tap_to_enable",
+  soundMode = "beep",
   children,
 }: FullScreenCaptureViewerProps) {
   useEffect(() => {
@@ -45,7 +44,7 @@ export function FullScreenCaptureViewer({
 
   if (!open) return null;
 
-  const soundLabel = soundStatusLabel(soundModeForLabel(soundStatus), soundStatus);
+  const soundLabel = compactSoundStatusLabel(soundMode, soundStatus);
 
   return (
     <div

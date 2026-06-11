@@ -7,17 +7,12 @@ import {
   useCaptureMetronome,
   type CaptureMetronomeSoundMode,
   type CaptureMetronomeSoundStatus,
+  type UseCaptureMetronomeResult,
 } from "@/lib/capture/capture-metronome";
 import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 
 const BPM_MIN = 20;
 const BPM_MAX = 240;
-
-const SOUND_MODE_OPTIONS: Array<{ id: CaptureMetronomeSoundMode; label: string }> = [
-  { id: "light", label: "Light only" },
-  { id: "beep", label: "Beep" },
-  { id: "tone", label: "Soft tone" },
-];
 
 export interface CaptureRhythmPanelProps {
   initialBpm?: number;
@@ -27,29 +22,29 @@ export interface CaptureRhythmPanelProps {
   onMetronomeStartWallMs?: (ms: number | null) => void;
   onBpmChange?: (bpm: number) => void;
   onRhythmActiveChange?: (active: boolean) => void;
-  /** When true, show rhythm/BPM readiness indicator on capture overlay. */
   rhythmEnabled?: boolean;
-  /** Compact layout for full-screen capture overlays. */
   variant?: "default" | "compact";
-  /** Expose pulse state for external beat indicator. */
   onPulsingChange?: (pulsing: boolean) => void;
   onSoundStatusChange?: (status: CaptureMetronomeSoundStatus) => void;
+  onSoundModeChange?: (mode: CaptureMetronomeSoundMode) => void;
+  /** When provided, panel uses external metronome state (shared with sound settings sheet). */
+  rhythm?: UseCaptureMetronomeResult;
+  /** Hide inline sound controls — use CaptureSoundSettingsSheet instead. */
+  hideSoundControls?: boolean;
 }
 
 export function soundStatusLabel(
   soundMode: CaptureMetronomeSoundMode,
   soundStatus: CaptureMetronomeSoundStatus
 ): string {
-  if (soundMode === "light") return "Sound off (light only)";
-  if (soundStatus === "on") return "Sound on";
-  if (soundStatus === "blocked") return "Sound blocked — tap again / turn volume up";
+  if (soundMode === "light") return "Light only";
+  if (soundStatus === "on") return soundMode === "tone" ? "Tone enabled" : "Beep enabled";
+  if (soundStatus === "blocked") {
+    return "Sound is blocked. Turn volume up, disable silent mode if needed, and tap Enable Sound again.";
+  }
   return "Tap to enable sound";
 }
 
-/**
- * Capture-safe BPM/metronome controls. Plays audible clicks for the athlete
- * during live recording; clicks are not embedded in protected external music.
- */
 export function CaptureRhythmPanel({
   initialBpm = 60,
   targetBpm,
@@ -62,14 +57,17 @@ export function CaptureRhythmPanel({
   variant = "default",
   onPulsingChange,
   onSoundStatusChange,
+  onSoundModeChange,
+  rhythm: externalRhythm,
+  hideSoundControls = false,
 }: CaptureRhythmPanelProps) {
   const resolvedInitial = sanitizeMetronomeBpm(targetBpm ?? initialBpm);
-  const rhythm = useCaptureMetronome(resolvedInitial, "beep");
+  const internalRhythm = useCaptureMetronome(resolvedInitial, "beep");
+  const rhythm = externalRhythm ?? internalRhythm;
   const {
     bpm,
     setBpm,
     soundMode,
-    setSoundMode,
     soundStatus,
     status,
     beatCount,
@@ -84,6 +82,7 @@ export function CaptureRhythmPanel({
   const [bpmInput, setBpmInput] = useState(String(bpm));
   const [unlockPending, setUnlockPending] = useState(false);
   const autoStartActiveRef = useRef(false);
+  const ownsRhythm = externalRhythm == null;
 
   useEffect(() => {
     setBpmInput(String(bpm));
@@ -108,12 +107,16 @@ export function CaptureRhythmPanel({
   }, [status, rhythmEnabled, onRhythmActiveChange]);
 
   useEffect(() => {
-    onPulsingChange?.(isPulsing && status === "running");
-  }, [isPulsing, status, onPulsingChange]);
+    onPulsingChange?.(isPulsing);
+  }, [isPulsing, onPulsingChange]);
 
   useEffect(() => {
     onSoundStatusChange?.(soundStatus);
   }, [soundStatus, onSoundStatusChange]);
+
+  useEffect(() => {
+    onSoundModeChange?.(soundMode);
+  }, [soundMode, onSoundModeChange]);
 
   useEffect(() => {
     if (autoStart && !disabled) {
@@ -137,13 +140,15 @@ export function CaptureRhythmPanel({
   }, [autoStart, disabled, start, stop]);
 
   useEffect(() => {
+    if (!ownsRhythm) return undefined;
     return () => {
       reset();
     };
-  }, [reset]);
+  }, [ownsRhythm, reset]);
 
   const isRunning = status === "running";
   const showSoundUnlock =
+    !hideSoundControls &&
     soundMode !== "light" &&
     (soundStatus === "tap_to_enable" || soundStatus === "blocked");
   const isCompact = variant === "compact";
@@ -168,7 +173,7 @@ export function CaptureRhythmPanel({
           aria-hidden
           className={cn(
             "h-5 w-5 rounded-full transition-all duration-75",
-            isPulsing && isRunning ? "scale-125 bg-signal-red" : isCompact ? "bg-white/30" : "bg-edge"
+            isPulsing ? "scale-125 bg-signal-red" : isCompact ? "bg-white/30" : "bg-edge"
           )}
         />
         <div className="min-w-0 flex-1">
@@ -255,73 +260,54 @@ export function CaptureRhythmPanel({
         </div>
       ) : null}
 
-      <div className="space-y-2">
-        <p
-          className={cn(
-            "text-xs uppercase tracking-[0.12em]",
-            isCompact ? "text-white/60" : "text-fg-subtle"
-          )}
-        >
-          Sound
-        </p>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Metronome sound mode">
-          {SOUND_MODE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              disabled={disabled || isRunning}
-              aria-pressed={soundMode === opt.id}
-              onClick={() => setSoundMode(opt.id)}
-              className={cn(
-                "rounded-sm border px-2 py-1 text-xs transition-colors",
-                soundMode === opt.id
-                  ? "border-signal-red bg-signal-red/10 text-fg"
-                  : isCompact
-                    ? "border-white/20 bg-black/40 text-white/80 hover:border-white/40"
-                    : "border-edge bg-depth text-fg-subtle hover:border-edge-strong"
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
+      {!hideSoundControls ? (
+        <div className="space-y-2">
+          <p
+            className={cn(
+              "text-xs uppercase tracking-[0.12em]",
+              isCompact ? "text-white/60" : "text-fg-subtle"
+            )}
+          >
+            Sound
+          </p>
+          <p
+            className={cn("text-xs", isCompact ? "text-white/70" : "text-fg-muted")}
+            aria-live="polite"
+          >
+            {soundStatusLabel(soundMode, soundStatus)}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {showSoundUnlock ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={disabled || unlockPending}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  void handleEnableSound();
+                }}
+              >
+                {unlockPending ? "Enabling…" : "Enable Sound"}
+              </Button>
+            ) : null}
+            {soundMode !== "light" ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={disabled}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  void playTestBeep();
+                }}
+              >
+                Test Beep
+              </Button>
+            ) : null}
+          </div>
         </div>
-        <p
-          className={cn("text-xs", isCompact ? "text-white/70" : "text-fg-muted")}
-          aria-live="polite"
-        >
-          {soundStatusLabel(soundMode, soundStatus)}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {showSoundUnlock ? (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={disabled || unlockPending}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                void handleEnableSound();
-              }}
-            >
-              {unlockPending ? "Enabling…" : "Enable sound"}
-            </Button>
-          ) : null}
-          {soundMode !== "light" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                void playTestBeep();
-              }}
-            >
-              Test beep
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      ) : null}
 
       {!isCompact ? (
         <>

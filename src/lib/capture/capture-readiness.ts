@@ -1,3 +1,4 @@
+import type { JointMapPoseSnapshot } from "@/lib/capture/capture-joint-map";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 
 export type ReadinessStatus = "good" | "warning" | "bad" | "checking";
@@ -39,7 +40,11 @@ export interface CaptureReadinessInput {
   stability: number | null;
   rhythmEnabled: boolean;
   rhythmActive: boolean;
+  /** True when metronome sound is unlocked and audible (not merely running). */
+  rhythmSoundActive?: boolean;
   videoReady: boolean;
+  /** Live joint-map pose assessment when available. */
+  poseSnapshot?: JointMapPoseSnapshot | null;
 }
 
 const BRIGHTNESS_GOOD_MIN = 55;
@@ -134,13 +139,37 @@ function angleIndicator(angle: AnalysisCameraAngle): ReadinessIndicator {
   };
 }
 
-function fullBodyIndicator(videoReady: boolean, isRecording: boolean, motionLevel: number | null): ReadinessIndicator {
+function fullBodyIndicator(
+  videoReady: boolean,
+  isRecording: boolean,
+  motionLevel: number | null,
+  poseSnapshot?: JointMapPoseSnapshot | null
+): ReadinessIndicator {
   if (!videoReady) {
     return {
       id: "full_body",
       label: "Full body visible",
       status: "checking",
       helperText: "Make sure your whole body is visible before starting.",
+    };
+  }
+  if (poseSnapshot && poseSnapshot.landmarks != null) {
+    if (poseSnapshot.fullBodyVisible) {
+      return { id: "full_body", label: "Full body visible", status: "good" };
+    }
+    if (poseSnapshot.headTorsoHipsVisible) {
+      return {
+        id: "full_body",
+        label: "Full body visible",
+        status: "warning",
+        helperText: "Step back until ankles and shoulders are visible.",
+      };
+    }
+    return {
+      id: "full_body",
+      label: "Full body visible",
+      status: poseSnapshot.visibleJointCount >= 2 ? "warning" : "bad",
+      helperText: "Camera sees partial body only.",
     };
   }
   if (!isRecording) {
@@ -162,9 +191,23 @@ function fullBodyIndicator(videoReady: boolean, isRecording: boolean, motionLeve
   };
 }
 
-function centeredIndicator(videoReady: boolean): ReadinessIndicator {
+function centeredIndicator(
+  videoReady: boolean,
+  poseSnapshot?: JointMapPoseSnapshot | null
+): ReadinessIndicator {
   if (!videoReady) {
     return { id: "centered", label: "Athlete centered", status: "checking" };
+  }
+  if (poseSnapshot && poseSnapshot.landmarks != null) {
+    if (poseSnapshot.centered) {
+      return { id: "centered", label: "Athlete centered", status: "good" };
+    }
+    return {
+      id: "centered",
+      label: "Athlete centered",
+      status: "warning",
+      helperText: "Center your body inside the guide.",
+    };
   }
   return {
     id: "centered",
@@ -197,7 +240,23 @@ function stableIndicator(stability: number | null): ReadinessIndicator {
   };
 }
 
-function distanceIndicator(brightness: number | null, motionLevel: number | null, isRecording: boolean): ReadinessIndicator {
+function distanceIndicator(
+  brightness: number | null,
+  motionLevel: number | null,
+  isRecording: boolean,
+  poseSnapshot?: JointMapPoseSnapshot | null
+): ReadinessIndicator {
+  if (poseSnapshot?.tooClose) {
+    return {
+      id: "distance",
+      label: "Enough distance",
+      status: "warning",
+      helperText: "Move farther back — full body needs to stay in frame.",
+    };
+  }
+  if (poseSnapshot?.fullBodyVisible) {
+    return { id: "distance", label: "Enough distance", status: "good" };
+  }
   if (!isRecording || brightness == null) {
     return {
       id: "distance",
@@ -240,14 +299,26 @@ function motionIndicator(isRecording: boolean, motionLevel: number | null): Read
   };
 }
 
-function rhythmIndicator(rhythmEnabled: boolean, rhythmActive: boolean): ReadinessIndicator | null {
+function rhythmIndicator(
+  rhythmEnabled: boolean,
+  rhythmActive: boolean,
+  rhythmSoundActive?: boolean
+): ReadinessIndicator | null {
   if (!rhythmEnabled) return null;
+  if (rhythmActive && rhythmSoundActive) {
+    return { id: "rhythm", label: "BPM/audio active", status: "good" };
+  }
   if (rhythmActive) {
-    return { id: "rhythm", label: "Audio/BPM active", status: "good" };
+    return {
+      id: "rhythm",
+      label: "BPM/audio active",
+      status: "warning",
+      helperText: "Enable sound in settings if rhythm mode is on.",
+    };
   }
   return {
     id: "rhythm",
-    label: "Audio/BPM active",
+    label: "BPM/audio active",
     status: "warning",
     helperText: "Enable metronome cues if rhythm mode is on.",
   };
@@ -277,16 +348,30 @@ export function assessCaptureReadiness(input: CaptureReadinessInput): CaptureRea
     (input.motionLevel != null ? estimateStabilityFromMotion(input.motionLevel) : null);
 
   const indicators: ReadinessIndicator[] = [
-    fullBodyIndicator(input.videoReady, input.isRecording, input.motionLevel),
-    centeredIndicator(input.videoReady),
+    fullBodyIndicator(
+      input.videoReady,
+      input.isRecording,
+      input.motionLevel,
+      input.poseSnapshot
+    ),
+    centeredIndicator(input.videoReady, input.poseSnapshot),
     lightingIndicator(input.brightness),
     stableIndicator(stability),
     angleIndicator(input.cameraAngle),
-    distanceIndicator(input.brightness, input.motionLevel, input.isRecording),
+    distanceIndicator(
+      input.brightness,
+      input.motionLevel,
+      input.isRecording,
+      input.poseSnapshot
+    ),
     motionIndicator(input.isRecording, input.motionLevel),
   ];
 
-  const rhythm = rhythmIndicator(input.rhythmEnabled, input.rhythmActive);
+  const rhythm = rhythmIndicator(
+    input.rhythmEnabled,
+    input.rhythmActive,
+    input.rhythmSoundActive
+  );
   if (rhythm) indicators.push(rhythm);
 
   const overall = deriveOverall(indicators);

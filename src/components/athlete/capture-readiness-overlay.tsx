@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { JointMapPoseSnapshot } from "@/lib/capture/capture-joint-map";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import {
   assessCaptureReadiness,
@@ -49,6 +50,8 @@ export interface CaptureReadinessOverlayProps {
   isRecording: boolean;
   rhythmEnabled?: boolean;
   rhythmActive?: boolean;
+  rhythmSoundActive?: boolean;
+  poseSnapshot?: JointMapPoseSnapshot | null;
   compact?: boolean;
   className?: string;
   onSnapshotChange?: (snapshot: CaptureReadinessSnapshot) => void;
@@ -64,6 +67,8 @@ export function CaptureReadinessOverlay({
   isRecording,
   rhythmEnabled = false,
   rhythmActive = false,
+  rhythmSoundActive = false,
+  poseSnapshot = null,
   compact = false,
   className,
   onSnapshotChange,
@@ -109,7 +114,9 @@ export function CaptureReadinessOverlay({
         stability,
         rhythmEnabled,
         rhythmActive,
+        rhythmSoundActive,
         videoReady: true,
+        poseSnapshot,
       });
 
       setSnapshot(next);
@@ -131,6 +138,8 @@ export function CaptureReadinessOverlay({
     isRecording,
     rhythmEnabled,
     rhythmActive,
+    rhythmSoundActive,
+    poseSnapshot,
     onSnapshotChange,
   ]);
 
@@ -178,6 +187,7 @@ export function CaptureReadinessOverlay({
 
 export interface CaptureReadinessConfirmProps {
   snapshot: CaptureReadinessSnapshot;
+  poseSnapshot?: JointMapPoseSnapshot | null;
   onReRecord: () => void;
   onSubmitAnyway: () => void;
   onUploadInstead: () => void;
@@ -186,13 +196,19 @@ export interface CaptureReadinessConfirmProps {
 /** Shown after stop when setup quality was poor. */
 export function CaptureReadinessConfirm({
   snapshot,
+  poseSnapshot,
   onReRecord,
   onSubmitAnyway,
   onUploadInstead,
 }: CaptureReadinessConfirmProps) {
-  const reason =
-    snapshot.poorReasons.slice(0, 2).join(" ") ||
-    "setup quality looked weak for reliable grading";
+  const poorPose =
+    poseSnapshot != null &&
+    poseSnapshot.landmarks != null &&
+    !poseSnapshot.fullBodyVisible;
+  const reason = poorPose
+    ? "Vanta may not grade this well because your body was only partially detected."
+    : snapshot.poorReasons.slice(0, 2).join(" ") ||
+      "setup quality looked weak for reliable grading";
 
   return (
     <div
@@ -201,7 +217,9 @@ export function CaptureReadinessConfirm({
       aria-labelledby="readiness-confirm-title"
     >
       <p id="readiness-confirm-title" className="text-sm font-medium text-fg">
-        This clip may grade low-confidence because {reason}
+        {poorPose
+          ? reason
+          : `This clip may grade low-confidence because ${reason}`}
       </p>
       <p className="mt-1 text-xs text-fg-subtle">Submit anyway or re-record?</p>
       <div className="mt-3 flex flex-wrap gap-2">

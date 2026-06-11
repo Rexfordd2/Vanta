@@ -6,28 +6,12 @@
 import type { LandmarkFrame, LandmarkPoint } from "@/modules/analysis-adapters/types";
 
 import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
-
-/** Must match `@mediapipe/tasks-vision` semver in package.json when bumping mediapipe. */
-const TASKS_VISION_VERSION = "0.10.21";
-
-const WASM_BASE_DEFAULT =
-  `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${TASKS_VISION_VERSION}/wasm`;
-
-const POSE_LITE_MODEL_URL =
-  "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+import { getPoseLandmarker } from "@/lib/capture/pose-landmarker-client";
 
 /** Default upper bound clips processing time (~6 fps × 72 ≈12s sampled). */
 const DEFAULT_MAX_SAMPLES = 72;
 /** Skip pose when videos are absurdly long (seconds). */
 const MAX_DURATION_SEC = 120;
-
-let landmarkerSingleton: Promise<import("@mediapipe/tasks-vision").PoseLandmarker | null> | null =
-  null;
-
-function wasmBaseUrl(): string {
-  const custom = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim();
-  return custom?.length ? custom.replace(/\/$/, "") : WASM_BASE_DEFAULT;
-}
 
 function waitSeeked(video: HTMLVideoElement, timeoutMs = 9000): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -44,41 +28,7 @@ function waitSeeked(video: HTMLVideoElement, timeoutMs = 9000): Promise<void> {
   });
 }
 
-async function getLandmarker(): Promise<import("@mediapipe/tasks-vision").PoseLandmarker | null> {
-  if (typeof window === "undefined") return null;
-  if (!landmarkerSingleton) {
-    landmarkerSingleton = (async () => {
-      try {
-        const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-        const base = wasmBaseUrl();
-        const fileset = await FilesetResolver.forVisionTasks(`${base}`);
-        async function create(delegate: "CPU" | "GPU") {
-          return PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: POSE_LITE_MODEL_URL,
-              delegate,
-            },
-            runningMode: "VIDEO",
-            numPoses: 1,
-            minPoseDetectionConfidence: 0.25,
-            minPosePresenceConfidence: 0.25,
-            minTrackingConfidence: 0.25,
-          });
-        }
-        try {
-          return await create("GPU");
-        } catch {
-          console.warn("[pose] GPU PoseLandmarker init failed — falling back to CPU.");
-          return await create("CPU");
-        }
-      } catch (error) {
-        console.error("[pose] Failed to initialise MediaPipe PoseLandmarker:", error);
-        return null;
-      }
-    })();
-  }
-  return landmarkerSingleton;
-}
+const getLandmarker = getPoseLandmarker;
 
 function blazeLandmarksRecord(
   points: readonly {

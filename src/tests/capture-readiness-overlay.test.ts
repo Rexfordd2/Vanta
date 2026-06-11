@@ -61,6 +61,7 @@ describe("capture-readiness overlay module", () => {
       stability: 0.9,
       rhythmEnabled: true,
       rhythmActive: true,
+      rhythmSoundActive: true,
       videoReady: true,
     });
     const ids = snapshot.indicators.map((i) => i.id);

@@ -5,13 +5,12 @@ import {
   type BeatGrid,
 } from "@/lib/game/metronome";
 
-const AUDIO_CLICK_DURATION_S = 0.15;
 const BEEP_FREQUENCY = 1000;
-const BEEP_ACCENT_FREQUENCY = 1100;
-const BEEP_PEAK_GAIN = 0.25;
-const TONE_FREQUENCY = 520;
-const TONE_ACCENT_FREQUENCY = 660;
-const TONE_PEAK_GAIN = 0.2;
+const BEEP_DURATION_S = 0.18;
+const BEEP_PEAK_GAIN = 0.35;
+const TONE_FREQUENCY = 660;
+const TONE_DURATION_S = 0.22;
+const TONE_PEAK_GAIN = 0.25;
 const SAMPLE_RATE = 22050;
 
 export type CaptureMetronomeStatus = "idle" | "running";
@@ -22,6 +21,12 @@ export type CaptureMetronomeSoundStatus =
   | "on"
   | "tap_to_enable"
   | "blocked";
+
+export interface CaptureMetronomeDiagnostics {
+  audioContextState: AudioContextState | "none";
+  fallbackActive: boolean;
+  lastBeepAttemptMs: number | null;
+}
 
 function createAudioContext(): AudioContext | null {
   if (typeof globalThis === "undefined") return null;
@@ -38,7 +43,12 @@ function createAudioContext(): AudioContext | null {
   }
 }
 
-function createWavDataUri(frequency: number, durationS: number, peakGain = 0.4): string {
+function createWavDataUri(
+  frequency: number,
+  durationS: number,
+  peakGain = 0.4,
+  wave: "sine" | "square" = "sine"
+): string {
   const numSamples = Math.floor(SAMPLE_RATE * durationS);
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
@@ -64,7 +74,7 @@ function createWavDataUri(frequency: number, durationS: number, peakGain = 0.4):
   view.setUint32(40, numSamples * 2, true);
 
   const attackSamples = Math.floor(SAMPLE_RATE * 0.008);
-  const releaseSamples = Math.floor(SAMPLE_RATE * 0.03);
+  const releaseSamples = Math.floor(SAMPLE_RATE * 0.04);
   const sustainEnd = numSamples - releaseSamples;
 
   for (let i = 0; i < numSamples; i += 1) {
@@ -74,7 +84,11 @@ function createWavDataUri(frequency: number, durationS: number, peakGain = 0.4):
     } else if (i >= sustainEnd) {
       envelope = (peakGain * (numSamples - i)) / releaseSamples;
     }
-    const sample = Math.sin((2 * Math.PI * frequency * i) / SAMPLE_RATE) * envelope;
+    const phase = (2 * Math.PI * frequency * i) / SAMPLE_RATE;
+    const sample =
+      wave === "square"
+        ? (Math.sin(phase) >= 0 ? 1 : -1) * envelope
+        : Math.sin(phase) * envelope;
     const clamped = Math.max(-1, Math.min(1, sample));
     view.setInt16(44 + i * 2, clamped * 0x7fff, true);
   }
@@ -90,43 +104,44 @@ function createWavDataUri(frequency: number, durationS: number, peakGain = 0.4):
 function scheduleTone(
   ctx: AudioContext,
   timeS: number,
-  isAccent: boolean,
-  mode: CaptureMetronomeSoundMode
+  mode: CaptureMetronomeSoundMode,
+  volume: number
 ) {
   if (mode === "light") return;
+
+  const durationS = mode === "tone" ? TONE_DURATION_S : BEEP_DURATION_S;
+  const peak = (mode === "tone" ? TONE_PEAK_GAIN : BEEP_PEAK_GAIN) * volume;
+  const frequency = mode === "tone" ? TONE_FREQUENCY : BEEP_FREQUENCY;
 
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.connect(gain);
   gain.connect(ctx.destination);
 
-  const peak = mode === "tone" ? TONE_PEAK_GAIN : BEEP_PEAK_GAIN;
-  const attackS = 0.008;
-  const releaseS = 0.03;
-  const endS = timeS + AUDIO_CLICK_DURATION_S;
+  const attackS = 0.006;
+  const releaseS = 0.04;
+  const endS = timeS + durationS;
 
-  if (mode === "tone") {
-    osc.type = "sine";
-    osc.frequency.value = isAccent ? TONE_ACCENT_FREQUENCY : TONE_FREQUENCY;
-  } else {
-    osc.type = "square";
-    osc.frequency.value = isAccent ? BEEP_ACCENT_FREQUENCY : BEEP_FREQUENCY;
-  }
+  osc.type = mode === "tone" ? "sine" : "square";
+  osc.frequency.value = frequency;
 
   gain.gain.setValueAtTime(0, timeS);
   gain.gain.linearRampToValueAtTime(peak, timeS + attackS);
   gain.gain.setValueAtTime(peak, endS - releaseS);
   gain.gain.linearRampToValueAtTime(0, endS);
   osc.start(timeS);
-  osc.stop(endS);
+  osc.stop(endS + 0.01);
 }
 
 export interface CaptureMetronomeController {
   setSoundMode(mode: CaptureMetronomeSoundMode): void;
   getSoundMode(): CaptureMetronomeSoundMode;
+  setVolume(volume: number): void;
+  getVolume(): number;
   unlockAudio(): Promise<boolean>;
   playTestBeep(): Promise<boolean>;
   getSoundStatus(): CaptureMetronomeSoundStatus;
+  getDiagnostics(): CaptureMetronomeDiagnostics;
   start(): void;
   stop(): void;
   dispose(): void;
@@ -145,15 +160,20 @@ export class CaptureMetronome implements CaptureMetronomeController {
   private schedulerTimer: ReturnType<typeof setTimeout> | null = null;
   private beatTimeouts: ReturnType<typeof setTimeout>[] = [];
   private nextBeatTime = 0;
+  private wallNextBeatMs = 0;
   private beatCountValue = 0;
   private status: CaptureMetronomeStatus = "idle";
   private grid: BeatGrid | null = null;
   private metronomeStartWallMsValue: number | null = null;
   private onBeatTick: (() => void) | null = null;
   private soundModeValue: CaptureMetronomeSoundMode = "beep";
+  private volumeValue = 1;
   private audioUnlockedValue = false;
   private soundBlockedValue = false;
+  private fallbackActiveValue = false;
+  private lastBeepAttemptMsValue: number | null = null;
   private fallbackAudio: HTMLAudioElement | null = null;
+  private useWallClock = false;
 
   constructor(
     private readonly bpm: number,
@@ -191,11 +211,27 @@ export class CaptureMetronome implements CaptureMetronomeController {
     return this.soundModeValue;
   }
 
+  setVolume(volume: number) {
+    this.volumeValue = Math.max(0.3, Math.min(1, volume));
+  }
+
+  getVolume(): number {
+    return this.volumeValue;
+  }
+
   getSoundStatus(): CaptureMetronomeSoundStatus {
     if (this.soundModeValue === "light") return "off";
     if (this.soundBlockedValue) return "blocked";
-    if (this.audioUnlockedValue && this.audioCtx?.state === "running") return "on";
+    if (this.audioUnlockedValue) return "on";
     return "tap_to_enable";
+  }
+
+  getDiagnostics(): CaptureMetronomeDiagnostics {
+    return {
+      audioContextState: this.audioCtx?.state ?? "none",
+      fallbackActive: this.fallbackActiveValue,
+      lastBeepAttemptMs: this.lastBeepAttemptMsValue,
+    };
   }
 
   private ensureContext(): AudioContext | null {
@@ -211,52 +247,78 @@ export class CaptureMetronome implements CaptureMetronomeController {
       this.fallbackAudio.src = "";
       this.fallbackAudio = null;
     }
+    this.fallbackActiveValue = false;
   }
 
-  private async playFallbackBeep(isAccent = true): Promise<boolean> {
-    if (typeof window === "undefined") return false;
+  private markBeepAttempt() {
+    this.lastBeepAttemptMsValue = Date.now();
+  }
+
+  private async playFallbackBeep(): Promise<boolean> {
+    if (typeof window === "undefined") {
+      this.soundBlockedValue = true;
+      this.audioUnlockedValue = false;
+      return false;
+    }
+    this.markBeepAttempt();
     try {
-      const frequency =
-        this.soundModeValue === "tone"
-          ? isAccent
-            ? TONE_ACCENT_FREQUENCY
-            : TONE_FREQUENCY
-          : isAccent
-            ? BEEP_ACCENT_FREQUENCY
-            : BEEP_FREQUENCY;
-      const uri = createWavDataUri(frequency, AUDIO_CLICK_DURATION_S);
+      const mode = this.soundModeValue;
+      const durationS = mode === "tone" ? TONE_DURATION_S : BEEP_DURATION_S;
+      const peak = (mode === "tone" ? TONE_PEAK_GAIN : BEEP_PEAK_GAIN) * this.volumeValue;
+      const frequency = mode === "tone" ? TONE_FREQUENCY : BEEP_FREQUENCY;
+      const wave = mode === "tone" ? "sine" : "square";
+      const uri = createWavDataUri(frequency, durationS, peak, wave);
       this.stopFallbackAudio();
       const audio = new Audio(uri);
-      audio.volume = 0.85;
+      audio.volume = Math.min(1, 0.85 * this.volumeValue + 0.15);
       await audio.play();
       this.fallbackAudio = audio;
+      this.fallbackActiveValue = true;
       this.soundBlockedValue = false;
+      this.audioUnlockedValue = true;
       return true;
     } catch {
+      this.fallbackActiveValue = false;
       this.soundBlockedValue = true;
+      this.audioUnlockedValue = false;
       return false;
     }
   }
 
-  private playBeatSound(isAccent: boolean) {
+  private playBeatSoundAtAudioTime(beatTimeS: number) {
     const mode = this.soundModeValue;
     if (mode === "light" || !this.audioUnlockedValue) return;
 
+    this.markBeepAttempt();
     const ctx = this.audioCtx;
     if (ctx && ctx.state === "running") {
-      scheduleTone(ctx, ctx.currentTime + 0.005, isAccent, mode);
+      scheduleTone(ctx, beatTimeS, mode, this.volumeValue);
       return;
     }
 
-    void this.playFallbackBeep(isAccent);
+    void this.playFallbackBeep();
+  }
+
+  private fireBeat(isAccent: boolean) {
+    this.playBeatSoundAtAudioTime(
+      this.audioCtx?.state === "running"
+        ? this.audioCtx.currentTime + 0.005
+        : 0
+    );
+    void isAccent;
+    this.onBeatTick?.();
   }
 
   async unlockAudio(): Promise<boolean> {
+    if (this.soundModeValue === "light") {
+      this.audioUnlockedValue = true;
+      this.soundBlockedValue = false;
+      return true;
+    }
+
     const ctx = this.ensureContext();
     if (!ctx) {
-      if (this.soundModeValue === "light") return true;
-      const fallback = await this.playFallbackBeep(true);
-      this.audioUnlockedValue = fallback;
+      const fallback = await this.playFallbackBeep();
       return fallback;
     }
 
@@ -264,33 +326,43 @@ export class CaptureMetronome implements CaptureMetronomeController {
       if (ctx.state === "suspended") {
         await ctx.resume();
       }
-      this.audioUnlockedValue = ctx.state === "running";
-      this.soundBlockedValue = !this.audioUnlockedValue;
-      return this.audioUnlockedValue;
+      if (ctx.state === "running") {
+        this.audioUnlockedValue = true;
+        this.soundBlockedValue = false;
+        this.fallbackActiveValue = false;
+        return true;
+      }
+      const fallback = await this.playFallbackBeep();
+      if (!fallback) this.soundBlockedValue = true;
+      return fallback;
     } catch {
-      if (this.soundModeValue === "light") return true;
-      const fallback = await this.playFallbackBeep(true);
-      this.audioUnlockedValue = fallback;
-      this.soundBlockedValue = !fallback;
+      const fallback = await this.playFallbackBeep();
+      if (!fallback) this.soundBlockedValue = true;
       return fallback;
     }
   }
 
   async playTestBeep(): Promise<boolean> {
-    if (this.soundModeValue === "light") return true;
+    if (this.soundModeValue === "light") {
+      this.onBeatTick?.();
+      return true;
+    }
 
     const unlocked = await this.unlockAudio();
     if (!unlocked) return false;
 
+    this.markBeepAttempt();
     const ctx = this.audioCtx;
     if (ctx && ctx.state === "running") {
-      const now = ctx.currentTime + 0.02;
-      scheduleTone(ctx, now, true, this.soundModeValue);
+      scheduleTone(ctx, ctx.currentTime + 0.02, this.soundModeValue, this.volumeValue);
+      this.onBeatTick?.();
       this.soundBlockedValue = false;
       return true;
     }
 
-    return this.playFallbackBeep(true);
+    const played = await this.playFallbackBeep();
+    if (played) this.onBeatTick?.();
+    return played;
   }
 
   private clearBeatTimeouts() {
@@ -300,33 +372,63 @@ export class CaptureMetronome implements CaptureMetronomeController {
     this.beatTimeouts = [];
   }
 
-  private schedule = () => {
+  private scheduleAudioTimeline = () => {
     const ctx = this.audioCtx;
     if (!ctx || !this.grid || this.status !== "running") return;
 
-    const scheduleAheadS = 0.12;
+    const scheduleAheadS = 0.15;
     const currentTime = ctx.currentTime;
 
     while (this.nextBeatTime < currentTime + scheduleAheadS) {
       const localBeatCount = this.beatCountValue;
       const isAccent = localBeatCount % this.grid.beatsPerRep === 0;
-
       const beatTime = this.nextBeatTime;
+
+      if (this.soundModeValue !== "light" && this.audioUnlockedValue) {
+        scheduleTone(ctx, beatTime, this.soundModeValue, this.volumeValue);
+        this.markBeepAttempt();
+      }
+
       const delayMs = (beatTime - ctx.currentTime) * 1000;
       const clampedDelay = Math.max(0, delayMs);
       const timeoutId = setTimeout(() => {
         if (this.status === "running") {
-          this.playBeatSound(isAccent);
           this.onBeatTick?.();
         }
       }, clampedDelay);
       this.beatTimeouts.push(timeoutId);
 
+      void isAccent;
       this.beatCountValue += 1;
       this.nextBeatTime += this.grid.subdivisionIntervalMs / 1000;
     }
 
-    this.schedulerTimer = setTimeout(this.schedule, 25);
+    this.schedulerTimer = setTimeout(this.scheduleAudioTimeline, 25);
+  };
+
+  private scheduleWallClock = () => {
+    if (!this.grid || this.status !== "running") return;
+
+    const now = Date.now();
+    while (this.wallNextBeatMs <= now + 150) {
+      const localBeatCount = this.beatCountValue;
+      const isAccent = localBeatCount % this.grid.beatsPerRep === 0;
+
+      const delayMs = Math.max(0, this.wallNextBeatMs - now);
+      const beatAt = this.wallNextBeatMs;
+      const timeoutId = setTimeout(() => {
+        if (this.status === "running") {
+          this.fireBeat(isAccent);
+        }
+      }, delayMs);
+      this.beatTimeouts.push(timeoutId);
+      void beatAt;
+
+      this.beatCountValue += 1;
+      this.wallNextBeatMs += this.grid.subdivisionIntervalMs;
+    }
+
+    this.schedulerTimer = setTimeout(this.scheduleWallClock, 25);
   };
 
   private stopScheduler() {
@@ -340,9 +442,6 @@ export class CaptureMetronome implements CaptureMetronomeController {
   start() {
     if (this.status === "running") return;
 
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
     this.grid = buildBeatGrid({
       bpm: sanitizeMetronomeBpm(this.bpm),
       subdivision: "1/1",
@@ -350,10 +449,21 @@ export class CaptureMetronome implements CaptureMetronomeController {
       movementPhase: "full_rep",
     });
     this.beatCountValue = 0;
-    this.nextBeatTime = ctx.currentTime + 0.05;
     this.metronomeStartWallMsValue = Date.now();
+
+    const ctx = this.ensureContext();
+    if (ctx) {
+      this.useWallClock = false;
+      this.nextBeatTime = ctx.currentTime + 0.05;
+      this.status = "running";
+      this.scheduleAudioTimeline();
+      return;
+    }
+
+    this.useWallClock = true;
+    this.wallNextBeatMs = Date.now() + 50;
     this.status = "running";
-    this.schedule();
+    this.scheduleWallClock();
   }
 
   stop() {
@@ -379,6 +489,9 @@ export interface UseCaptureMetronomeResult {
   soundMode: CaptureMetronomeSoundMode;
   setSoundMode: (mode: CaptureMetronomeSoundMode) => void;
   soundStatus: CaptureMetronomeSoundStatus;
+  volume: number;
+  setVolume: (volume: number) => void;
+  diagnostics: CaptureMetronomeDiagnostics;
   audioUnlocked: boolean;
   status: CaptureMetronomeStatus;
   beatCount: number;
@@ -398,12 +511,18 @@ export function useCaptureMetronome(
 ): UseCaptureMetronomeResult {
   const [bpm, setBpmState] = useState(() => sanitizeMetronomeBpm(initialBpm));
   const [soundMode, setSoundModeState] = useState<CaptureMetronomeSoundMode>(initialSoundMode);
+  const [volume, setVolumeState] = useState(1);
   const [status, setStatus] = useState<CaptureMetronomeStatus>("idle");
   const [beatCount, setBeatCount] = useState(0);
   const [isPulsing, setIsPulsing] = useState(false);
   const [metronomeStartWallMs, setMetronomeStartWallMs] = useState<number | null>(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [soundStatus, setSoundStatus] = useState<CaptureMetronomeSoundStatus>("tap_to_enable");
+  const [diagnostics, setDiagnostics] = useState<CaptureMetronomeDiagnostics>({
+    audioContextState: "none",
+    fallbackActive: false,
+    lastBeepAttemptMs: null,
+  });
   const controllerRef = useRef<CaptureMetronome | null>(null);
   const bpmRef = useRef(bpm);
   const soundModeRef = useRef(soundMode);
@@ -424,6 +543,12 @@ export function useCaptureMetronome(
     setMetronomeStartWallMs(controller.metronomeStartWallMs);
     setAudioUnlocked(controller.audioUnlocked);
     setSoundStatus(controller.getSoundStatus());
+    setDiagnostics(controller.getDiagnostics());
+  }, []);
+
+  const pulseBeat = useCallback(() => {
+    setIsPulsing(true);
+    setTimeout(() => setIsPulsing(false), 120);
   }, []);
 
   const ensureController = useCallback(() => {
@@ -432,14 +557,14 @@ export function useCaptureMetronome(
         bpmRef.current,
         () => {
           setBeatCount(controllerRef.current?.beatCount ?? 0);
-          setIsPulsing(true);
-          setTimeout(() => setIsPulsing(false), 80);
+          pulseBeat();
         },
         soundModeRef.current
       );
+      controllerRef.current.setVolume(volume);
     }
     return controllerRef.current;
-  }, []);
+  }, [pulseBeat, volume]);
 
   const unlockAudio = useCallback(async () => {
     const controller = ensureController();
@@ -483,12 +608,18 @@ export function useCaptureMetronome(
     setMetronomeStartWallMs(null);
     setAudioUnlocked(false);
     setSoundStatus(soundModeRef.current === "light" ? "off" : "tap_to_enable");
+    setDiagnostics({
+      audioContextState: "none",
+      fallbackActive: false,
+      lastBeepAttemptMs: null,
+    });
   }, []);
 
   const setBpm = useCallback((next: number) => {
     const safe = sanitizeMetronomeBpm(next);
     setBpmState(safe);
     if (controllerRef.current) {
+      const wasRunning = controllerRef.current.isRunning;
       controllerRef.current.dispose();
       controllerRef.current = null;
       setStatus("idle");
@@ -496,11 +627,26 @@ export function useCaptureMetronome(
       setMetronomeStartWallMs(null);
       setAudioUnlocked(false);
       setSoundStatus(soundModeRef.current === "light" ? "off" : "tap_to_enable");
+      if (wasRunning) {
+        const nextController = new CaptureMetronome(safe, () => {
+          setBeatCount(controllerRef.current?.beatCount ?? 0);
+          pulseBeat();
+        }, soundModeRef.current);
+        controllerRef.current = nextController;
+        nextController.setVolume(volume);
+        nextController.start();
+        syncFromController(nextController);
+      }
     }
-  }, []);
+  }, [pulseBeat, syncFromController, volume]);
 
   const setSoundMode = useCallback((mode: CaptureMetronomeSoundMode) => {
     setSoundModeState(mode);
+  }, []);
+
+  const setVolume = useCallback((next: number) => {
+    setVolumeState(next);
+    controllerRef.current?.setVolume(next);
   }, []);
 
   useEffect(() => {
@@ -516,6 +662,9 @@ export function useCaptureMetronome(
     soundMode,
     setSoundMode,
     soundStatus,
+    volume,
+    setVolume,
+    diagnostics,
     audioUnlocked,
     status,
     beatCount,
