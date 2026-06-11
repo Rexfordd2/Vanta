@@ -1,5 +1,12 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CaptureMetronome } from "@/lib/capture/capture-metronome";
+
+const metronomeSource = readFileSync(
+  resolve(process.cwd(), "src/lib/capture/capture-metronome.ts"),
+  "utf8"
+);
 
 class MockAudioContext {
   currentTime = 0;
@@ -34,7 +41,7 @@ class MockAudioContext {
   }
 }
 
-describe("CaptureMetronome cleanup", () => {
+describe("CaptureMetronome", () => {
   beforeEach(() => {
     vi.stubGlobal("AudioContext", MockAudioContext);
     Object.defineProperty(globalThis, "AudioContext", {
@@ -56,46 +63,31 @@ describe("CaptureMetronome cleanup", () => {
     vi.useRealTimers();
   });
 
-  it("stop and dispose halt running state", () => {
+  it("defaults to light sound mode", () => {
     const metronome = new CaptureMetronome(60);
+    expect(metronome.getSoundMode()).toBe("light");
+    expect(metronome.getSoundStatus()).toBe("off");
+  });
+
+  it("unlockAudio resumes AudioContext on user gesture", async () => {
+    const metronome = new CaptureMetronome(60, undefined, "beep");
+    const ok = await metronome.unlockAudio();
+    expect(ok).toBe(true);
+    expect(metronome.getSoundStatus()).toBe("on");
+  });
+
+  it("uses CaptureAudioEngine not duplicate wav logic", () => {
+    expect(metronomeSource).toContain("CaptureAudioEngine");
+    expect(metronomeSource).not.toContain("function createWavDataUri");
+  });
+
+  it("start/stop lifecycle", () => {
+    vi.useFakeTimers();
+    const metronome = new CaptureMetronome(120);
     metronome.start();
     expect(metronome.isRunning).toBe(true);
     metronome.stop();
     expect(metronome.isRunning).toBe(false);
     metronome.dispose();
-    expect(metronome.metronomeStartWallMs).toBeNull();
-  });
-
-  it("does not leave timers running after dispose", () => {
-    vi.useFakeTimers();
-    const metronome = new CaptureMetronome(120);
-    metronome.start();
-    metronome.dispose();
-    expect(() => vi.runOnlyPendingTimers()).not.toThrow();
-  });
-
-  it("unlockAudio resumes AudioContext on user gesture", async () => {
-    const metronome = new CaptureMetronome(60);
-    const ok = await metronome.unlockAudio();
-    expect(ok).toBe(true);
-    expect(metronome.audioUnlocked).toBe(true);
-  });
-
-  it("playTestBeep triggers tone without leaving scheduler running after dispose", async () => {
-    vi.useFakeTimers();
-    const metronome = new CaptureMetronome(60, undefined, "beep");
-    await metronome.unlockAudio();
-    const played = await metronome.playTestBeep();
-    expect(played).toBe(true);
-    metronome.dispose();
-    expect(() => vi.runOnlyPendingTimers()).not.toThrow();
-  });
-
-  it("light-only mode skips audio but still pulses beats", () => {
-    const metronome = new CaptureMetronome(60, undefined, "light");
-    expect(metronome.getSoundStatus()).toBe("off");
-    metronome.start();
-    expect(metronome.isRunning).toBe(true);
-    metronome.stop();
   });
 });

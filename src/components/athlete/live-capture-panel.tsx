@@ -3,11 +3,16 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
-import { CaptureRhythmPanel } from "@/components/athlete/capture-rhythm-panel";
+import { CaptureRhythmSheet } from "@/components/athlete/capture-rhythm-sheet";
 import {
   CaptureSoundSettingsSheet,
   compactSoundStatusLabel,
 } from "@/components/athlete/capture-sound-settings-sheet";
+import {
+  CaptureQualityChecklist,
+  CaptureQualityWarningBadge,
+  hasMajorQualityIssues,
+} from "@/components/athlete/capture-quality-checklist";
 import { CaptureJointMapOverlay } from "@/components/athlete/capture-joint-map-overlay";
 import {
   CaptureReadinessConfirm,
@@ -64,6 +69,38 @@ function formatElapsed(ms: number): string {
   return `${min}:${sec.toString().padStart(2, "0")}`;
 }
 
+function CompactToolbarButton({
+  label,
+  onClick,
+  active,
+  warning,
+  testId,
+}: {
+  label: string;
+  onClick: () => void;
+  active?: boolean;
+  warning?: boolean;
+  testId?: string;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      className={cn(
+        "rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-sm",
+        warning
+          ? "border-signal-amber/50 bg-signal-amber/10 text-signal-amber"
+          : active
+            ? "border-signal-red/50 bg-signal-red/10 text-white"
+            : "border-white/20 bg-black/50 text-white/90"
+      )}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+}
+
 export function LiveCapturePanel({
   onFile,
   busy,
@@ -101,13 +138,24 @@ export function LiveCapturePanel({
   const [isPulsing, setIsPulsing] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [soundSettingsOpen, setSoundSettingsOpen] = useState(false);
+  const [rhythmSheetOpen, setRhythmSheetOpen] = useState(false);
+  const [qualityChecklistOpen, setQualityChecklistOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(false);
 
-  const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "beep");
+  const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "light");
   const rhythmSoundActive =
     rhythm.soundMode === "light" || rhythm.soundStatus === "on";
 
   const isRecording = capture.phase === "recording";
   const previewActive = capture.phase === "ready" || capture.phase === "recording";
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 768px)");
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
@@ -207,6 +255,9 @@ export function LiveCapturePanel({
 
   function handleRecord() {
     if (capture.phase !== "ready") return;
+    setRhythmSheetOpen(false);
+    setSoundSettingsOpen(false);
+    setQualityChecklistOpen(false);
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
     }
@@ -256,6 +307,7 @@ export function LiveCapturePanel({
         pose.visibleJointCount < 6;
       const shouldConfirm =
         poorPose ||
+        hasMajorQualityIssues(readinessSnapshot) ||
         (readinessSnapshot != null &&
           (readinessSnapshot.overall === "bad" ||
             (readinessSnapshot.overall === "warning" &&
@@ -281,6 +333,8 @@ export function LiveCapturePanel({
     setPendingSubmit(null);
     setReadinessSnapshot(null);
     setSoundSettingsOpen(false);
+    setRhythmSheetOpen(false);
+    setQualityChecklistOpen(false);
     metronomeStartWallMsRef.current = null;
     rhythm.stop();
     if (capture.phase === "ready" || capture.phase === "recording") {
@@ -297,41 +351,38 @@ export function LiveCapturePanel({
   }
 
   const soundLabel = compactSoundStatusLabel(rhythm.soundMode, rhythm.soundStatus);
+  const qualityWarning =
+    readinessSnapshot != null &&
+    readinessSnapshot.indicators.some((i) => i.status === "bad" || i.status === "warning");
 
   return (
     <div className="relative min-h-0 flex-1">
-      {previewActive && !isRecording ? (
-        <div
-          className={cn(
-            "absolute inset-x-4 z-20",
-            "top-[max(4.5rem,env(safe-area-inset-top))] max-w-xs"
-          )}
-        >
-          <CaptureRhythmPanel
-            rhythm={rhythm}
-            targetBpm={targetBpm}
-            disabled={busy}
-            autoStart={false}
-            hideSoundControls
-            rhythmEnabled
-            variant="compact"
-            onRhythmActiveChange={setRhythmActive}
-            onPulsingChange={setIsPulsing}
-            onBpmChange={(bpm) => {
-              captureBpmRef.current = bpm;
-            }}
-            onMetronomeStartWallMs={(ms) => {
-              metronomeStartWallMsRef.current = ms;
-            }}
-          />
-        </div>
-      ) : null}
+      <CaptureRhythmSheet
+        open={rhythmSheetOpen && !isRecording}
+        onClose={() => setRhythmSheetOpen(false)}
+        rhythm={rhythm}
+        targetBpm={targetBpm}
+        disabled={busy || isRecording}
+        onBpmChange={(bpm) => {
+          captureBpmRef.current = bpm;
+        }}
+        onMetronomeStartWallMs={(ms) => {
+          metronomeStartWallMsRef.current = ms;
+        }}
+      />
 
       <CaptureSoundSettingsSheet
-        open={soundSettingsOpen}
+        open={soundSettingsOpen && !isRecording}
         onClose={() => setSoundSettingsOpen(false)}
         rhythm={rhythm}
         disabled={busy || isRecording}
+      />
+
+      <CaptureQualityChecklist
+        open={qualityChecklistOpen}
+        onClose={() => setQualityChecklistOpen(false)}
+        snapshot={readinessSnapshot}
+        variant={isDesktop ? "drawer" : "sheet"}
       />
 
       {pendingSubmit && readinessSnapshot ? (
@@ -395,9 +446,8 @@ export function LiveCapturePanel({
             rhythmActive={rhythmActive}
             rhythmSoundActive={rhythmSoundActive}
             poseSnapshot={poseSnapshot}
-            compact={isRecording}
+            showPills={false}
             onSnapshotChange={setReadinessSnapshot}
-            className="pt-[max(4.5rem,env(safe-area-inset-top))]"
           />
         </div>
       ) : (
@@ -421,20 +471,24 @@ export function LiveCapturePanel({
       {isRecording ? (
         <div
           className={cn(
-            "pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 items-center gap-2",
+            "pointer-events-none absolute left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1",
             "top-[max(4.5rem,env(safe-area-inset-top))]"
           )}
         >
-          <span
-            aria-hidden
-            className={cn(
-              "h-3 w-3 rounded-full bg-signal-red transition-all duration-75",
-              isPulsing ? "scale-125 opacity-100" : "opacity-70"
-            )}
-          />
-          <span className="font-mono text-sm tabular-nums text-white drop-shadow">
-            {formatElapsed(elapsedMs)} · {captureBpmRef.current} BPM
-          </span>
+          <div className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className={cn(
+                "h-3 w-3 rounded-full bg-signal-red transition-all duration-75",
+                isPulsing ? "scale-125 opacity-100" : "opacity-70"
+              )}
+            />
+            <span className="font-mono text-sm tabular-nums text-white drop-shadow">
+              {formatElapsed(elapsedMs)} · {captureBpmRef.current} BPM
+            </span>
+            <span className="text-[10px] text-white/70">{soundLabel}</span>
+          </div>
+          <CaptureQualityWarningBadge snapshot={readinessSnapshot} />
         </div>
       ) : null}
 
@@ -446,25 +500,38 @@ export function LiveCapturePanel({
         )}
       >
         {previewActive && !isRecording ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className={cn(
-                "rounded-full border px-3 py-1.5 text-xs font-medium backdrop-blur-sm",
-                rhythm.soundStatus === "blocked"
-                  ? "border-signal-amber/50 bg-signal-amber/10 text-signal-amber"
-                  : "border-white/20 bg-black/50 text-white/90"
-              )}
-              onClick={() => setSoundSettingsOpen(true)}
-              aria-label="Open sound settings"
-            >
-              {soundLabel}
-            </button>
-            {poseSnapshot?.helperText && poseSnapshot.quality !== "checking" ? (
-              <p className="min-w-0 flex-1 truncate text-[10px] text-white/70">
-                {poseSnapshot.helperText}
-              </p>
-            ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <CompactToolbarButton
+              label="Rhythm"
+              testId="capture-rhythm-button"
+              onClick={() => {
+                setSoundSettingsOpen(false);
+                setQualityChecklistOpen(false);
+                setRhythmSheetOpen(true);
+              }}
+            />
+            <CompactToolbarButton
+              label="Sound"
+              testId="capture-sound-button"
+              warning={rhythm.soundStatus === "blocked"}
+              onClick={() => {
+                setRhythmSheetOpen(false);
+                setQualityChecklistOpen(false);
+                setSoundSettingsOpen(true);
+              }}
+            />
+            <CompactToolbarButton
+              label="Quality"
+              testId="capture-quality-button"
+              warning={qualityWarning}
+              active={qualityChecklistOpen}
+              onClick={() => {
+                setRhythmSheetOpen(false);
+                setSoundSettingsOpen(false);
+                setQualityChecklistOpen((open) => !open);
+              }}
+            />
+            <span className="text-[10px] text-white/60">{soundLabel}</span>
           </div>
         ) : null}
 
@@ -476,6 +543,7 @@ export function LiveCapturePanel({
               fullWidth
               disabled={countdown != null}
               onClick={handleRecord}
+              data-testid="capture-record-button"
             >
               {countdown != null ? `Starting in ${countdown}…` : "Start Recording"}
             </Button>
@@ -487,7 +555,13 @@ export function LiveCapturePanel({
 
         {capture.phase === "recording" && (
           <div className="flex gap-2">
-            <Button variant="primary" size="lg" fullWidth onClick={() => void handleStop()}>
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              onClick={() => void handleStop()}
+              data-testid="capture-stop-button"
+            >
               <span className="mr-2 inline-block h-2 w-2 animate-pulse rounded-full bg-signal-red" />
               Stop &amp; Grade
             </Button>
@@ -504,6 +578,7 @@ export function LiveCapturePanel({
             size="sm"
             fullWidth
             disabled={busy}
+            data-testid="capture-upload-instead"
             onClick={() => {
               handleCancel();
               onUploadInstead();

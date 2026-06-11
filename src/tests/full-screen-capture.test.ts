@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CaptureAudioEngine } from "@/lib/capture/capture-audio-engine";
 import { CaptureMetronome } from "@/lib/capture/capture-metronome";
 import { soundStatusLabel } from "@/components/athlete/capture-rhythm-panel";
 
@@ -22,6 +23,10 @@ const rhythmSource = readFileSync(
 );
 const gameComponentsSource = readFileSync(
   resolve(process.cwd(), "src/components/game-modes/game-mode-components.tsx"),
+  "utf8"
+);
+const audioTestPageSource = readFileSync(
+  resolve(process.cwd(), "src/app/app/audio-test/page.tsx"),
   "utf8"
 );
 
@@ -58,6 +63,43 @@ class MockAudioContext {
   }
 }
 
+describe("CaptureAudioEngine", () => {
+  beforeEach(() => {
+    vi.stubGlobal("AudioContext", MockAudioContext);
+    Object.defineProperty(globalThis, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: MockAudioContext,
+    });
+    if (typeof window !== "undefined") {
+      Object.defineProperty(window, "AudioContext", {
+        configurable: true,
+        writable: true,
+        value: MockAudioContext,
+      });
+    }
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("unlockAudio resumes AudioContext from user action", async () => {
+    const engine = new CaptureAudioEngine();
+    const result = await engine.unlockAudio();
+    expect(result.success).toBe(true);
+    expect(result.contextStateAfter).toBe("running");
+  });
+
+  it("playTestSound reports oscillator started for beep", async () => {
+    const engine = new CaptureAudioEngine();
+    const result = await engine.playTestSound("beep");
+    expect(result.success).toBe(true);
+    expect(result.oscillatorStarted).toBe(true);
+    engine.dispose();
+  });
+});
+
 describe("CaptureMetronome audio", () => {
   beforeEach(() => {
     vi.stubGlobal("AudioContext", MockAudioContext);
@@ -81,7 +123,7 @@ describe("CaptureMetronome audio", () => {
   });
 
   it("unlockAudio resumes AudioContext from user action", async () => {
-    const metronome = new CaptureMetronome(60);
+    const metronome = new CaptureMetronome(60, undefined, "beep");
     const ok = await metronome.unlockAudio();
     expect(ok).toBe(true);
     expect(metronome.audioUnlocked).toBe(true);
@@ -141,6 +183,11 @@ describe("CaptureMetronome audio", () => {
     expect(ok).toBe(false);
     expect(metronome.getSoundStatus()).toBe("blocked");
   });
+
+  it("uses shared CaptureAudioEngine internally", () => {
+    const metronome = new CaptureMetronome(60);
+    expect(metronome.getAudioEngine()).toBeInstanceOf(CaptureAudioEngine);
+  });
 });
 
 describe("sound status labels", () => {
@@ -163,13 +210,21 @@ describe("full-screen capture viewer", () => {
   });
 
   it("live capture panel includes camera preview and overlay controls", () => {
-    expect(liveCaptureSource).toContain("CaptureReadinessOverlay");
     expect(liveCaptureSource).toContain("CaptureJointMapOverlay");
     expect(liveCaptureSource).toContain("CaptureSoundSettingsSheet");
+    expect(liveCaptureSource).toContain("CaptureRhythmSheet");
+    expect(liveCaptureSource).toContain("CaptureQualityChecklist");
     expect(liveCaptureSource).toContain("object-cover");
     expect(liveCaptureSource).toContain("Start Recording");
     expect(liveCaptureSource).toContain("Upload instead");
     expect(liveCaptureSource).toContain("activeSessionRef.current.release");
+  });
+
+  it("BPM and sound hidden behind compact buttons", () => {
+    expect(liveCaptureSource).toContain("capture-rhythm-button");
+    expect(liveCaptureSource).toContain("capture-sound-button");
+    expect(liveCaptureSource).toContain("capture-quality-button");
+    expect(liveCaptureSource).not.toContain("CaptureRhythmPanel");
   });
 
   it("grade tab launches full-screen capture viewer", () => {
@@ -196,5 +251,10 @@ describe("full-screen capture viewer", () => {
   it("grade tab still does not show movement/mechanics chooser", () => {
     expect(gradeScreenSource).not.toContain("grade-movement-label");
     expect(gradeScreenSource).not.toContain("setMovementId");
+  });
+
+  it("audio diagnostic route exists", () => {
+    expect(audioTestPageSource).toContain("CaptureAudioTestPanel");
+    expect(audioTestPageSource).toContain("/app/grade");
   });
 });

@@ -53,6 +53,8 @@ export interface CaptureReadinessOverlayProps {
   rhythmSoundActive?: boolean;
   poseSnapshot?: JointMapPoseSnapshot | null;
   compact?: boolean;
+  /** When false, pills are hidden — use quality checklist panel instead. */
+  showPills?: boolean;
   className?: string;
   onSnapshotChange?: (snapshot: CaptureReadinessSnapshot) => void;
 }
@@ -70,6 +72,7 @@ export function CaptureReadinessOverlay({
   rhythmSoundActive = false,
   poseSnapshot = null,
   compact = false,
+  showPills = true,
   className,
   onSnapshotChange,
 }: CaptureReadinessOverlayProps) {
@@ -143,7 +146,7 @@ export function CaptureReadinessOverlay({
     onSnapshotChange,
   ]);
 
-  if (!snapshot) return null;
+  if (!snapshot || !showPills) return null;
 
   const visibleIndicators = compact
     ? snapshot.indicators.filter((i) => i.status !== "good")
@@ -219,7 +222,7 @@ export function CaptureReadinessConfirm({
       <p id="readiness-confirm-title" className="text-sm font-medium text-fg">
         {poorPose
           ? reason
-          : `This clip may grade low-confidence because ${reason}`}
+          : "This clip may grade low-confidence because setup quality was poor."}
       </p>
       <p className="mt-1 text-xs text-fg-subtle">Submit anyway or re-record?</p>
       <div className="mt-3 flex flex-wrap gap-2">

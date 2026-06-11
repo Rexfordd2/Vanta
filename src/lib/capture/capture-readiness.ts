@@ -5,6 +5,8 @@ export type ReadinessStatus = "good" | "warning" | "bad" | "checking";
 
 export type ReadinessIndicatorId =
   | "full_body"
+  | "shoulders_hips"
+  | "ankles"
   | "centered"
   | "lighting"
   | "stable"
@@ -108,34 +110,34 @@ function lightingIndicator(brightness: number | null): ReadinessIndicator {
       id: "lighting",
       label: "Good lighting",
       status: "warning",
-      helperText: "Improve lighting — silhouette/low light can reduce grading confidence.",
+      helperText: "Move into brighter light.",
     };
   }
   return {
     id: "lighting",
     label: "Good lighting",
     status: "bad",
-    helperText: "Improve lighting — silhouette/low light can reduce grading confidence.",
+    helperText: "Move into brighter light.",
   };
 }
 
 function angleIndicator(angle: AnalysisCameraAngle): ReadinessIndicator {
   if (angle === "side" || angle === "rear_45") {
-    return { id: "angle", label: "Correct angle", status: "good" };
+    return { id: "angle", label: "Correct camera angle selected", status: "good" };
   }
   if (angle === "front") {
     return {
       id: "angle",
-      label: "Correct angle",
+      label: "Correct camera angle selected",
       status: "warning",
       helperText: "Use side angle for most lifts.",
     };
   }
   return {
     id: "angle",
-    label: "Correct angle",
+    label: "Correct camera angle selected",
     status: "checking",
-    helperText: "Side or 45° rear works best for most movements.",
+    helperText: "Use side angle for most lifts.",
   };
 }
 
@@ -162,14 +164,14 @@ function fullBodyIndicator(
         id: "full_body",
         label: "Full body visible",
         status: "warning",
-        helperText: "Step back until ankles and shoulders are visible.",
+        helperText: "Step back until your full body is in frame.",
       };
     }
     return {
       id: "full_body",
       label: "Full body visible",
       status: poseSnapshot.visibleJointCount >= 2 ? "warning" : "bad",
-      helperText: "Camera sees partial body only.",
+      helperText: "Step back until your full body is in frame.",
     };
   }
   if (!isRecording) {
@@ -206,7 +208,7 @@ function centeredIndicator(
       id: "centered",
       label: "Athlete centered",
       status: "warning",
-      helperText: "Center your body inside the guide.",
+      helperText: "Center yourself inside the guide.",
     };
   }
   return {
@@ -219,7 +221,12 @@ function centeredIndicator(
 
 function stableIndicator(stability: number | null): ReadinessIndicator {
   if (stability == null) {
-    return { id: "stable", label: "Camera stable", status: "checking", helperText: "Keep camera stable." };
+    return {
+      id: "stable",
+      label: "Camera stable",
+      status: "checking",
+      helperText: "Place phone on a stable surface.",
+    };
   }
   if (stability >= STABILITY_GOOD_MIN) {
     return { id: "stable", label: "Camera stable", status: "good" };
@@ -229,14 +236,14 @@ function stableIndicator(stability: number | null): ReadinessIndicator {
       id: "stable",
       label: "Camera stable",
       status: "warning",
-      helperText: "Keep camera stable.",
+      helperText: "Place phone on a stable surface.",
     };
   }
   return {
     id: "stable",
     label: "Camera stable",
     status: "bad",
-    helperText: "Keep camera stable.",
+    helperText: "Place phone on a stable surface.",
   };
 }
 
@@ -249,53 +256,123 @@ function distanceIndicator(
   if (poseSnapshot?.tooClose) {
     return {
       id: "distance",
-      label: "Enough distance",
+      label: "Enough distance from camera",
       status: "warning",
-      helperText: "Move farther back — full body needs to stay in frame.",
+      helperText: "Step back until your full body is in frame.",
     };
   }
   if (poseSnapshot?.fullBodyVisible) {
-    return { id: "distance", label: "Enough distance", status: "good" };
+    return { id: "distance", label: "Enough distance from camera", status: "good" };
   }
   if (!isRecording || brightness == null) {
     return {
       id: "distance",
-      label: "Enough distance",
+      label: "Enough distance from camera",
       status: "checking",
-      helperText: "Move farther back — full body needs to stay in frame.",
+      helperText: "Step back until your full body is in frame.",
     };
   }
   if (motionLevel != null && motionLevel > 0.08 && brightness > 90) {
     return {
       id: "distance",
-      label: "Enough distance",
+      label: "Enough distance from camera",
       status: "warning",
-      helperText: "Move farther back — full body needs to stay in frame.",
+      helperText: "Step back until your full body is in frame.",
     };
   }
-  return { id: "distance", label: "Enough distance", status: "good" };
+  return { id: "distance", label: "Enough distance from camera", status: "good" };
 }
 
 function motionIndicator(isRecording: boolean, motionLevel: number | null): ReadinessIndicator {
   if (!isRecording) {
     return {
       id: "motion",
-      label: "Movement visible",
+      label: "Motion visible",
       status: "checking",
       helperText: "Start moving once recording begins.",
     };
   }
   if (motionLevel == null) {
-    return { id: "motion", label: "Movement visible", status: "checking" };
+    return { id: "motion", label: "Motion visible", status: "checking" };
   }
   if (motionLevel >= MOTION_DETECT_MIN) {
-    return { id: "motion", label: "Movement visible", status: "good" };
+    return { id: "motion", label: "Motion visible", status: "good" };
   }
   return {
     id: "motion",
-    label: "Movement visible",
+    label: "Motion visible",
     status: "warning",
     helperText: "No clear movement detected yet — perform your reps in frame.",
+  };
+}
+
+function shouldersHipsIndicator(
+  videoReady: boolean,
+  poseSnapshot?: JointMapPoseSnapshot | null
+): ReadinessIndicator {
+  if (!videoReady) {
+    return {
+      id: "shoulders_hips",
+      label: "Shoulders and hips detected",
+      status: "checking",
+      helperText: "Stand so shoulders and hips are visible.",
+    };
+  }
+  if (poseSnapshot && poseSnapshot.landmarks != null) {
+    if (poseSnapshot.headTorsoHipsVisible) {
+      return { id: "shoulders_hips", label: "Shoulders and hips detected", status: "good" };
+    }
+    return {
+      id: "shoulders_hips",
+      label: "Shoulders and hips detected",
+      status: "bad",
+      helperText: "Step back until shoulders and hips are visible.",
+    };
+  }
+  return {
+    id: "shoulders_hips",
+    label: "Shoulders and hips detected",
+    status: "checking",
+    helperText: "Stand so shoulders and hips are visible.",
+  };
+}
+
+function anklesIndicator(
+  videoReady: boolean,
+  poseSnapshot?: JointMapPoseSnapshot | null
+): ReadinessIndicator {
+  if (!videoReady) {
+    return {
+      id: "ankles",
+      label: "Ankles/feet visible when needed",
+      status: "checking",
+      helperText: "Keep feet in frame for lower-body lifts.",
+    };
+  }
+  if (poseSnapshot && poseSnapshot.landmarks != null) {
+    if (poseSnapshot.anklesVisible || poseSnapshot.fullBodyVisible) {
+      return { id: "ankles", label: "Ankles/feet visible when needed", status: "good" };
+    }
+    if (poseSnapshot.headTorsoHipsVisible) {
+      return {
+        id: "ankles",
+        label: "Ankles/feet visible when needed",
+        status: "warning",
+        helperText: "Step back until ankles and feet are visible.",
+      };
+    }
+    return {
+      id: "ankles",
+      label: "Ankles/feet visible when needed",
+      status: "bad",
+      helperText: "Step back until ankles and feet are visible.",
+    };
+  }
+  return {
+    id: "ankles",
+    label: "Ankles/feet visible when needed",
+    status: "checking",
+    helperText: "Keep feet in frame for lower-body lifts.",
   };
 }
 
@@ -306,21 +383,21 @@ function rhythmIndicator(
 ): ReadinessIndicator | null {
   if (!rhythmEnabled) return null;
   if (rhythmActive && rhythmSoundActive) {
-    return { id: "rhythm", label: "BPM/audio active", status: "good" };
+    return { id: "rhythm", label: "BPM/audio active, if rhythm mode is enabled", status: "good" };
   }
   if (rhythmActive) {
     return {
       id: "rhythm",
-      label: "BPM/audio active",
+      label: "BPM/audio active, if rhythm mode is enabled",
       status: "warning",
-      helperText: "Enable sound in settings if rhythm mode is on.",
+      helperText: "Tap Rhythm if you need BPM guidance.",
     };
   }
   return {
     id: "rhythm",
-    label: "BPM/audio active",
+    label: "BPM/audio active, if rhythm mode is enabled",
     status: "warning",
-    helperText: "Enable metronome cues if rhythm mode is on.",
+    helperText: "Tap Rhythm if you need BPM guidance.",
   };
 }
 
@@ -354,16 +431,18 @@ export function assessCaptureReadiness(input: CaptureReadinessInput): CaptureRea
       input.motionLevel,
       input.poseSnapshot
     ),
+    shouldersHipsIndicator(input.videoReady, input.poseSnapshot),
+    anklesIndicator(input.videoReady, input.poseSnapshot),
     centeredIndicator(input.videoReady, input.poseSnapshot),
-    lightingIndicator(input.brightness),
-    stableIndicator(stability),
-    angleIndicator(input.cameraAngle),
     distanceIndicator(
       input.brightness,
       input.motionLevel,
       input.isRecording,
       input.poseSnapshot
     ),
+    lightingIndicator(input.brightness),
+    stableIndicator(stability),
+    angleIndicator(input.cameraAngle),
     motionIndicator(input.isRecording, input.motionLevel),
   ];
 
