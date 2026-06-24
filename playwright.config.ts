@@ -14,12 +14,8 @@ const productionEnv = isProductionSmoke ? loadProductionEnvFiles() : mergedEnv;
 const baseURL = isProductionSmoke
   ? resolveProductionBaseUrl(productionEnv)
   : resolvePreviewBaseUrl(mergedEnv);
-/** Public beta host — bypass header breaks CDN fetches (jsdelivr CORS). */
-const isPublicProductionBeta =
-  isProductionSmoke && baseURL.replace(/\/$/, "") === "https://vanta-beta.vercel.app";
-const bypassHeaders = isPublicProductionBeta
-  ? undefined
-  : buildVercelBypassHeaders(mergedEnv);
+/** Vercel Deployment Protection bypass — required so browser stays on alias, not per-deployment URL. */
+const bypassHeaders = buildVercelBypassHeaders(isProductionSmoke ? productionEnv : mergedEnv);
 const previewTarget = isRemotePreviewUrl(baseURL);
 
 export default defineConfig({

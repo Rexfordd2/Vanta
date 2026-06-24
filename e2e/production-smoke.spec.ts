@@ -10,10 +10,13 @@ import {
   resolveProductionBaseUrl,
 } from "./helpers/load-preview-env";
 import { assertCanonicalHost, expectCanonicalHost } from "./helpers/canonical-host";
+import { blockVercelLiveRedirect } from "./helpers/block-vercel-live-redirect";
 
 const mergedEnv = loadProductionEnvFiles();
 const productionURL = resolveProductionBaseUrl(mergedEnv);
 const canonicalHost = new URL(productionURL).host;
+
+test.use({ baseURL: productionURL });
 
 const supabaseUrl = getPreviewEnv(mergedEnv, "NEXT_PUBLIC_SUPABASE_URL");
 const serviceRoleKey = getPreviewEnv(mergedEnv, "SUPABASE_SERVICE_ROLE_KEY");
@@ -463,6 +466,8 @@ test.describe("@production-smoke real production athlete flow", () => {
   test("full production smoke checklist", async ({ page }) => {
     test.setTimeout(12 * 60_000);
 
+    await blockVercelLiveRedirect(page);
+
     page.on("console", (msg) => {
       if (msg.type() === "error") report.consoleErrors.push(msg.text());
     });
@@ -517,7 +522,14 @@ test.describe("@production-smoke real production athlete flow", () => {
     }
 
     try {
-      await page.goto("/login");
+      await page.goto("/login", { waitUntil: "domcontentloaded" });
+      await expect
+        .poll(() => new URL(page.url()).host, {
+          timeout: 15_000,
+          message: "login page should stay on canonical host",
+        })
+        .toBe(canonicalHost);
+      await expectCanonicalHost(page, productionURL, "login page");
       await page.getByLabel("Email").fill(email);
       await page.getByLabel("Password").fill(password);
       await page.getByRole("button", { name: /sign in/i }).click();
@@ -755,6 +767,33 @@ test.describe("@production-smoke real production athlete flow", () => {
       );
     }
 
+    try {
+      const foreignRepId = await findForeignRepId(admin, userId);
+      report.crossUserRepId = foreignRepId;
+      if (!foreignRepId) {
+        record("cross_user_access_denied", "SKIP", "No foreign rep found to test.");
+      } else {
+        await page.goto(`/app/result/${foreignRepId}`);
+        await page.waitForTimeout(2000);
+        const denied = await isForeignRepAccessDenied(page);
+        record(
+          "cross_user_access_denied",
+          denied ? "PASS" : "FAIL",
+          denied ? `Blocked foreign rep ${foreignRepId}` : `Foreign rep sensitive content may be visible`
+        );
+        if (!denied) {
+          addBug(
+            "security",
+            "Cross-athlete rep access not denied",
+            `Login as athlete A, open /app/result/${foreignRepId}`,
+            "Potential data leak across athletes"
+          );
+        }
+      }
+    } catch (err) {
+      record("cross_user_access_denied", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
     const spotifyQueries = ["workout", "eye of the tiger", "classical piano"];
     let bpmAvailable = false;
     let bpmUnavailable = false;
@@ -796,10 +835,21 @@ test.describe("@production-smoke real production athlete flow", () => {
           await bpmRow.click();
           const importBtn = page.getByRole("button", { name: "Import selected to Music Bank" });
           if (await importBtn.isVisible().catch(() => false)) {
-            await importBtn.click();
-            await page.waitForTimeout(1500);
+            const importEnabled = await importBtn.isEnabled({ timeout: 5_000 }).catch(() => false);
+            if (importEnabled) {
+              await importBtn.click({ timeout: 5_000 });
+              await page.waitForTimeout(1500);
+              record("spotify_bpm_available", "PASS", "Selected track with BPM.");
+            } else {
+              record(
+                "spotify_bpm_available",
+                "BLOCKED",
+                "Track selected but Import selected to Music Bank stayed disabled."
+              );
+            }
+          } else {
+            record("spotify_bpm_available", "PASS", "Selected track with BPM.");
           }
-          record("spotify_bpm_available", "PASS", "Selected track with BPM.");
         } else {
           record("spotify_bpm_available", "FAIL", "No BPM-bearing search result.");
         }
@@ -850,33 +900,6 @@ test.describe("@production-smoke real production athlete flow", () => {
       if (!bpmAvailable) record("spotify_bpm_available", "FAIL", String(err));
       if (!bpmUnavailable) record("spotify_bpm_manual_fallback", "FAIL", String(err));
       record("lift_to_beat_timing", "FAIL", err instanceof Error ? err.message : String(err));
-    }
-
-    try {
-      const foreignRepId = await findForeignRepId(admin, userId);
-      report.crossUserRepId = foreignRepId;
-      if (!foreignRepId) {
-        record("cross_user_access_denied", "SKIP", "No foreign rep found to test.");
-      } else {
-        await page.goto(`/app/result/${foreignRepId}`);
-        await page.waitForTimeout(2000);
-        const denied = await isForeignRepAccessDenied(page);
-        record(
-          "cross_user_access_denied",
-          denied ? "PASS" : "FAIL",
-          denied ? `Blocked foreign rep ${foreignRepId}` : `Foreign rep sensitive content may be visible`
-        );
-        if (!denied) {
-          addBug(
-            "security",
-            "Cross-athlete rep access not denied",
-            `Login as athlete A, open /app/result/${foreignRepId}`,
-            "Potential data leak across athletes"
-          );
-        }
-      }
-    } catch (err) {
-      record("cross_user_access_denied", "FAIL", err instanceof Error ? err.message : String(err));
     }
 
     const appConsoleErrors = report.consoleErrors.filter(
