@@ -1,3 +1,4 @@
+import { movementIdForExerciseType } from "@/lib/game/challenge-movement-map";
 import type {
   TrainingGameChallenge,
   TrainingGameMode,
@@ -38,7 +39,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "squat-tempo-control",
     name: "Squat Tempo Control",
     summary: "Match tempo while maintaining depth and clean mechanics.",
-    movementId: "basic-jump-takeoff",
+    movementId: movementIdForExerciseType("squat"),
     exerciseType: "squat",
     difficulty: "rookie",
     targetBpm: 60,
@@ -49,7 +50,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "push-up-rhythm-test",
     name: "Push-Up Rhythm Test",
     summary: "Stay locked to rhythm while preserving shoulder control.",
-    movementId: "landing-mechanics",
+    movementId: movementIdForExerciseType("push_up"),
     exerciseType: "push_up",
     difficulty: "rookie",
     targetBpm: 58,
@@ -60,7 +61,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "lunge-flow-challenge",
     name: "Lunge Flow Challenge",
     summary: "Keep timing and alignment stable through every lunge rep.",
-    movementId: "sprint-mechanics",
+    movementId: movementIdForExerciseType("lunge"),
     exerciseType: "lunge",
     difficulty: "survivor",
     targetBpm: 54,
@@ -71,7 +72,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "explosive-jump-timing",
     name: "Explosive Jump Timing",
     summary: "Hit explosive takeoff timing with controlled landings.",
-    movementId: "basic-jump-takeoff",
+    movementId: movementIdForExerciseType("jump"),
     exerciseType: "jump",
     difficulty: "survivor",
     targetBpm: 72,
@@ -82,7 +83,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "athletic-warmup-combo",
     name: "Athletic Warmup Combo",
     summary: "Maintain rhythm and consistency through mixed warmup reps.",
-    movementId: "first-step-acceleration",
+    movementId: movementIdForExerciseType("custom_combo"),
     exerciseType: "custom_combo",
     difficulty: "monster",
     targetBpm: 64,
@@ -93,7 +94,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "escape-the-collapse",
     name: "Escape the Collapse",
     summary: "Explosive movement under time pressure.",
-    movementId: "first-step-acceleration",
+    movementId: movementIdForExerciseType("sprint"),
     exerciseType: "sprint",
     difficulty: "rookie",
     timeCapSec: 60,
@@ -106,7 +107,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "supply-run",
     name: "Supply Run",
     summary: "Sustain output while protecting movement quality.",
-    movementId: "sprint-mechanics",
+    movementId: movementIdForExerciseType("carry"),
     exerciseType: "carry",
     difficulty: "survivor",
     timeCapSec: 75,
@@ -119,7 +120,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "carry-the-wounded",
     name: "Carry the Wounded",
     summary: "Strength and consistency under prolonged effort.",
-    movementId: "landing-mechanics",
+    movementId: movementIdForExerciseType("loaded_carry"),
     exerciseType: "loaded_carry",
     difficulty: "survivor",
     timeCapSec: 90,
@@ -132,7 +133,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "outrun-the-horde",
     name: "Outrun the Horde",
     summary: "Combine speed, rhythm, and conditioning under fatigue.",
-    movementId: "first-step-acceleration",
+    movementId: movementIdForExerciseType("agility"),
     exerciseType: "agility",
     difficulty: "monster",
     timeCapSec: 70,
@@ -145,7 +146,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "shelter-builder",
     name: "Shelter Builder",
     summary: "Controlled repeated output while maintaining posture.",
-    movementId: "landing-mechanics",
+    movementId: movementIdForExerciseType("strength_endurance"),
     exerciseType: "strength_endurance",
     difficulty: "monster",
     timeCapSec: 95,
@@ -158,7 +159,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "first-step-explosion",
     name: "First Step Explosion",
     summary: "Benchmark your opening acceleration output and consistency.",
-    movementId: "first-step-acceleration",
+    movementId: movementIdForExerciseType("sprint"),
     exerciseType: "sprint",
     difficulty: "rookie",
     attributeWeights: { speed: 0.4, power: 0.35, agility: 0.25 },
@@ -170,7 +171,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "vertical-power-trial",
     name: "Vertical Power Trial",
     summary: "Measure explosive power and takeoff mechanics.",
-    movementId: "basic-jump-takeoff",
+    movementId: movementIdForExerciseType("jump"),
     exerciseType: "jump",
     difficulty: "survivor",
     attributeWeights: { power: 0.5, strength: 0.2, agility: 0.3 },
@@ -182,7 +183,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "deceleration-control",
     name: "Deceleration Control",
     summary: "Test stopping mechanics and reaction control.",
-    movementId: "landing-mechanics",
+    movementId: movementIdForExerciseType("deceleration"),
     exerciseType: "deceleration",
     difficulty: "survivor",
     attributeWeights: { agility: 0.4, reaction: 0.3, strength: 0.3 },
@@ -194,7 +195,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "reactive-agility-test",
     name: "Reactive Agility Test",
     summary: "Score quick movement decisions and repeatable execution.",
-    movementId: "sprint-mechanics",
+    movementId: movementIdForExerciseType("agility"),
     exerciseType: "agility",
     difficulty: "monster",
     attributeWeights: { agility: 0.45, speed: 0.3, reaction: 0.25 },
@@ -206,7 +207,7 @@ export const TRAINING_GAME_CHALLENGES: TrainingGameChallenge[] = [
     slug: "strength-endurance-trial",
     name: "Strength-Endurance Trial",
     summary: "Benchmark sustained effort and movement consistency.",
-    movementId: "landing-mechanics",
+    movementId: movementIdForExerciseType("strength_endurance"),
     exerciseType: "strength_endurance",
     difficulty: "monster",
     attributeWeights: { strength: 0.4, endurance: 0.4, consistency: 0.2 },
@@ -244,4 +245,27 @@ export function buildPersistedChallengeSlug(
   challengeId: string
 ): string {
   return `${modeId}:${challengeId}`;
+}
+
+export function resolveTrainingGameChallenge(
+  challengeIdOrSlug: string
+): TrainingGameChallenge | null {
+  return (
+    TRAINING_GAME_CHALLENGES.find(
+      (challenge) =>
+        challenge.id === challengeIdOrSlug || challenge.slug === challengeIdOrSlug
+    ) ?? null
+  );
+}
+
+export function challengeTagSegmentFromSlug(slug: string): string {
+  return slug.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase();
+}
+
+export function challengeTagSegmentForChallenge(
+  challengeIdOrSlug: string | undefined
+): string | undefined {
+  if (!challengeIdOrSlug) return undefined;
+  const challenge = resolveTrainingGameChallenge(challengeIdOrSlug);
+  return challengeTagSegmentFromSlug(challenge?.slug ?? challengeIdOrSlug);
 }

@@ -7,7 +7,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { AnalysisCameraAngle } from "@/types/analysis";
-import type { MovementId } from "@/types/movements";
+import { MOVEMENT_IDS, type MovementId } from "@/types/movements";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -71,6 +71,7 @@ import {
 import {
   buildUploadCaptureManifest,
   finalizeManifestForSubmit,
+  serializeCaptureManifest,
 } from "@/lib/capture/capture-session-manifest";
 import { resolveResultHrefFromCapture } from "@/lib/capture/resolve-result-destination";
 import {
@@ -285,16 +286,20 @@ export function GradeClipScreen() {
         : null,
     [gameModeIdParam, challengeIdParam, attemptIdParam]
   );
-  const [movementId] = useState<MovementId>(
-    (resolveMovement(movementParam).id) as MovementId
-  );
-  const [pendingGameAttemptId, setPendingGameAttemptId] = useState<string | null>(null);
   const gameChallenge =
     gameContext != null
       ? getTrainingGameChallenge(gameContext.gameModeId, gameContext.challengeId)
       : null;
   const gameMode =
     gameContext != null ? getTrainingGameMode(gameContext.gameModeId) : null;
+  const movementId = useMemo<MovementId>(() => {
+    const fromChallenge = gameChallenge?.movementId;
+    if (fromChallenge && MOVEMENT_IDS.includes(fromChallenge as MovementId)) {
+      return fromChallenge as MovementId;
+    }
+    return resolveMovement(movementParam).id as MovementId;
+  }, [gameChallenge, movementParam]);
+  const [pendingGameAttemptId, setPendingGameAttemptId] = useState<string | null>(null);
   const gameTargetBpm = gameChallenge?.targetBpm ?? null;
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
@@ -406,6 +411,15 @@ export function GradeClipScreen() {
       const exerciseType: ExerciseTypeId = normalizeExerciseType(undefined, movementId);
 
       console.info("[GradeClipScreen] phase 1 create rep capture", { movementId, sessionId });
+      const finalizedManifest = finalizeManifestForSubmit(opts.manifest, {
+        durationMs: opts.durationMs ?? null,
+        metronomeStartTimestampMs: opts.rhythm?.metronomeStartTimestampMs ?? null,
+        mimeType: resolved,
+        fileExtension: file.name.includes(".")
+          ? file.name.split(".").pop()?.toLowerCase()
+          : undefined,
+      });
+      const captureManifestJson = JSON.stringify(serializeCaptureManifest(finalizedManifest));
       const created = await createRepCaptureAction({
         sessionId,
         movementId,
@@ -414,14 +428,8 @@ export function GradeClipScreen() {
         durationMs: opts.durationMs ?? null,
         exerciseType,
         gameContext,
-        captureManifest: finalizeManifestForSubmit(opts.manifest, {
-          durationMs: opts.durationMs ?? null,
-          metronomeStartTimestampMs: opts.rhythm?.metronomeStartTimestampMs ?? null,
-          mimeType: resolved,
-          fileExtension: file.name.includes(".")
-            ? file.name.split(".").pop()?.toLowerCase()
-            : undefined,
-        }),
+        captureManifest: finalizedManifest,
+        captureManifestJson,
         rhythmCapture:
           opts.rhythm?.targetBpm != null
             ? {
@@ -468,6 +476,7 @@ export function GradeClipScreen() {
         repCaptureId,
         storageBucket: bucket,
         videoPath: path,
+        captureManifestJson,
         file: {
           originalFilename: file.name,
           fileSizeBytes: file.size,

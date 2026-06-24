@@ -600,9 +600,60 @@ describe("createRepCaptureAction — rep creation", () => {
       })
     );
   });
-});
 
-// ─── 4b. stampRepVideoUploadAction — post-upload DB pointer ────────────────────
+  it("persists capture manifest fields from captureManifestJson", async () => {
+    const captureRow = makeRepCaptureRow({
+      capture_manifest: {},
+      capture_tag: null,
+    });
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
+
+    const manifestJson = JSON.stringify({
+      captureSessionId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      createdAt: "2026-06-24T00:00:00.000Z",
+      source: "upload",
+      entryPoint: "grade",
+      resultDestination: "grade_result",
+      movementId: "first-step-acceleration",
+      cameraAngle: "side",
+      deviceType: "desktop",
+      browser: "chrome",
+      orientation: "portrait",
+      warnings: [],
+      rhythmEnabled: false,
+      requiredSignals: ["pose", "form"],
+      minimumConfidenceThreshold: 35,
+      allowLowConfidenceResult: true,
+      lowConfidenceFallbackMode: "hide_scores",
+      captureTag: "VANTA-GRADE-FIRSTSTEPACC-FIRSTSTEPACC-SIDE-NA-a1b2",
+      captureQualityScore: 72,
+    });
+
+    await createRepCaptureAction({
+      sessionId: SESSION_ID,
+      movementId: "first-step-acceleration",
+      source: "upload",
+      cameraAngle: "side",
+      captureManifestJson: manifestJson,
+    });
+
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        capture_tag: "VANTA-GRADE-FIRSTSTEPACC-FIRSTSTEPACC-SIDE-NA-a1b2",
+        capture_quality_score: 72,
+        capture_manifest: expect.objectContaining({
+          entryPoint: "grade",
+          source: "upload",
+          movementId: "first-step-acceleration",
+        }),
+      })
+    );
+  });
+});
 
 describe("stampRepVideoUploadAction", () => {
   it("writes video_path, storage_bucket, merged metadata, clears upload_error", async () => {

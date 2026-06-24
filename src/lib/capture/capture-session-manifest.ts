@@ -5,6 +5,7 @@ import {
   type CaptureQualityScoreResult,
 } from "@/lib/capture/capture-quality-score";
 import type { CaptureMetronomeSoundMode } from "@/lib/capture/capture-metronome";
+import { challengeTagSegmentForChallenge } from "@/lib/game/training-game-config";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import {
@@ -108,10 +109,8 @@ function entryPointTagSegment(
 }
 
 function challengeTagSegment(challengeId?: string, movementId?: MovementId): string {
-  if (challengeId) {
-    const slug = challengeId.split("-").pop() ?? challengeId;
-    return slug.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12).toUpperCase();
-  }
+  const fromConfig = challengeTagSegmentForChallenge(challengeId);
+  if (fromConfig) return fromConfig;
   return movementId ? movementTagSegment(movementId) : "MOVEMENT";
 }
 

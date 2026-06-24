@@ -8,6 +8,8 @@
  * Demo mode uses in-memory / localStorage state exclusively.
  */
 
+import type { CaptureSessionManifest } from "@/types/capture-session-manifest";
+import { parseCaptureManifest } from "@/lib/capture/capture-session-manifest";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getScoringModel } from "@/modules/scoring-models";
 import { calculateSessionScore, calculateTrendScore } from "@/modules/session-trends";
@@ -264,7 +266,41 @@ export interface CreateRepCaptureInput {
     metronomeStartTimestampMs?: number | null;
   } | null;
   /** Unified capture session manifest (client-authored sensory/tag layer). */
-  captureManifest?: import("@/types/capture-session-manifest").CaptureSessionManifest | null;
+  captureManifest?: CaptureSessionManifest | null;
+  /** JSON-serialized manifest — preferred for server-action transport reliability. */
+  captureManifestJson?: string | null;
+}
+
+function resolveCaptureManifestForInsert(
+  input: Pick<CreateRepCaptureInput, "captureManifest" | "captureManifestJson">
+): CaptureSessionManifest | null {
+  if (input.captureManifestJson?.trim()) {
+    try {
+      const parsed = parseCaptureManifest(JSON.parse(input.captureManifestJson));
+      if (parsed) return parsed;
+    } catch {
+      // fall through to object form
+    }
+  }
+  if (input.captureManifest) {
+    return parseCaptureManifest(input.captureManifest) ?? input.captureManifest;
+  }
+  return null;
+}
+
+function manifestFieldsForRepInsert(
+  manifest: CaptureSessionManifest | null,
+  gameContext?: CreateRepCaptureInput["gameContext"]
+) {
+  const manifestJson = manifest
+    ? (JSON.parse(JSON.stringify(manifest)) as Record<string, unknown>)
+    : {};
+  return {
+    capture_manifest: manifestJson as Json,
+    capture_tag: manifest?.captureTag ?? null,
+    capture_quality_score: manifest?.captureQualityScore ?? null,
+    challenge_attempt_id: manifest?.attemptId ?? gameContext?.attemptId ?? null,
+  };
 }
 
 export interface CreateRepCaptureResult {
@@ -403,9 +439,8 @@ export async function createRepCaptureAction(
   if (!auth.success) return auth;
 
   const { user, supabase } = auth.data;
-  const manifestJson = input.captureManifest
-    ? (JSON.parse(JSON.stringify(input.captureManifest)) as Record<string, unknown>)
-    : {};
+  const resolvedManifest = resolveCaptureManifestForInsert(input);
+  const manifestFields = manifestFieldsForRepInsert(resolvedManifest, input.gameContext);
   const insertPayload = {
     session_id: input.sessionId,
     athlete_id: user.id,
@@ -414,10 +449,7 @@ export async function createRepCaptureAction(
     analysis_status: "queued" as const,
     captured_at: new Date().toISOString(),
     duration_ms: input.durationMs ?? null,
-    capture_manifest: manifestJson as Json,
-    capture_tag: input.captureManifest?.captureTag ?? null,
-    capture_quality_score: input.captureManifest?.captureQualityScore ?? null,
-    challenge_attempt_id: input.captureManifest?.attemptId ?? input.gameContext?.attemptId ?? null,
+    ...manifestFields,
     upload_metadata: {
       source: input.source,
       cameraAngle: input.cameraAngle,
@@ -523,6 +555,7 @@ export interface StampRepVideoUploadInput {
     fileSizeBytes: number;
     mimeType: string;
   };
+  captureManifestJson?: string | null;
 }
 
 export async function stampRepVideoUploadAction(
@@ -593,6 +626,10 @@ export async function stampRepVideoUploadAction(
     ? row.analysis_status
     : "uploaded";
 
+  const manifestFields = manifestFieldsForRepInsert(
+    resolveCaptureManifestForInsert({ captureManifestJson: input.captureManifestJson })
+  );
+
   const { error: updateError } = await supabase
     .from("rep_captures")
     .update({
@@ -601,6 +638,7 @@ export async function stampRepVideoUploadAction(
       upload_metadata: mergedUploadMetadata,
       analysis_status: nextStatus,
       upload_error: null,
+      ...(input.captureManifestJson?.trim() ? manifestFields : {}),
     })
     .eq("id", input.repCaptureId)
     .eq("athlete_id", user.id);

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Database } from "@/lib/supabase/database.types";
@@ -17,6 +18,19 @@ const serviceRoleKey = getPreviewEnv(mergedEnv, "SUPABASE_SERVICE_ROLE_KEY");
 const readinessSecret = getPreviewEnv(mergedEnv, "INTERNAL_READINESS_SECRET");
 const validVideoPath = path.resolve(process.cwd(), "tmp/e2e-valid-short.mp4");
 const resultPath = path.resolve(process.cwd(), "tmp/production-smoke-result.json");
+
+function ensureVideoFixture(): string {
+  if (fs.existsSync(validVideoPath) && fs.statSync(validVideoPath).size > 0) {
+    return validVideoPath;
+  }
+  execSync("node scripts/ensure-e2e-video-fixture.mjs", { stdio: "inherit", cwd: process.cwd() });
+  if (!fs.existsSync(validVideoPath)) {
+    throw new Error(
+      "Add a short non-private test video at tmp/e2e-valid-short.mp4 (or run: npm run test:e2e:fixture)."
+    );
+  }
+  return validVideoPath;
+}
 
 type StepResult = "PASS" | "FAIL" | "BLOCKED" | "SKIP";
 type StepRecord = { step: string; result: StepResult; detail?: string };
@@ -312,8 +326,16 @@ test.describe("@production-smoke real production athlete flow", () => {
     });
 
     if (!fs.existsSync(validVideoPath)) {
-      record("upload_progress", "BLOCKED", `Missing fixture ${validVideoPath}`);
-      test.skip(true, "Missing video fixture.");
+      try {
+        ensureVideoFixture();
+      } catch (err) {
+        record(
+          "upload_progress",
+          "BLOCKED",
+          err instanceof Error ? err.message : `Missing fixture ${validVideoPath}`
+        );
+        test.skip(true, "Missing video fixture.");
+      }
     }
 
     if (!supabaseUrl || !serviceRoleKey) {
@@ -371,6 +393,11 @@ test.describe("@production-smoke real production athlete flow", () => {
     try {
       await page.goto("/app/grade");
       await page.getByLabel("Choose a video file to upload").setInputFiles(validVideoPath);
+
+      const submitAnyway = page.getByRole("button", { name: /submit anyway/i });
+      if (await submitAnyway.isVisible().catch(() => false)) {
+        await submitAnyway.click();
+      }
 
       await expect
         .poll(

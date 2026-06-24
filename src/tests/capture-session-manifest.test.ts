@@ -126,6 +126,11 @@ describe("capture session manifest", () => {
     expect(merged.captureTag).toContain("120BPM");
   });
 
+  it("parses empty legacy manifest without crashing", () => {
+    expect(parseCaptureManifest({})).toBeNull();
+    expect(parseCaptureManifest(null)).toBeNull();
+  });
+
   it("derives result destination from attemptId", () => {
     expect(deriveResultDestination(null)).toBe("grade_result");
     expect(deriveResultDestination("attempt-id")).toBe("game_result");
@@ -147,10 +152,10 @@ describe("capture tag generation", () => {
       entryPoint: "game_mode",
       gameModeId: "just-lift",
       challengeId: "just-lift-squat-tempo-control",
-      movementId: "basic-jump-takeoff",
+      movementId: "landing-mechanics",
       cameraAngle: "side",
       targetBpm: 120,
     });
-    expect(jlTag).toMatch(/^VANTA-JUSTLIFT-.*-BASICJUMPTAK-SIDE-120BPM-e9f3$/);
+    expect(jlTag).toMatch(/^VANTA-JUSTLIFT-SQUATTEMPOCO-LANDINGMECHA-SIDE-120BPM-e9f3$/);
   });
 });
