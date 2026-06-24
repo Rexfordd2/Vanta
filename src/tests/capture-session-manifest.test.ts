@@ -43,9 +43,11 @@ describe("capture session manifest", () => {
   it("creates Game Mode live record manifest with attempt", () => {
     const manifest = createCaptureSessionManifest({
       source: "record",
-      movementId: "basic-jump-takeoff",
+      movementId: "landing-mechanics",
       cameraAngle: "side",
       captureSessionId: sessionId,
+      exerciseType: "squat",
+      captureMovementToken: "SQUATTEMPO",
       gameContext: {
         gameModeId: "just-lift",
         challengeId: "just-lift-squat-tempo-control",
@@ -59,6 +61,8 @@ describe("capture session manifest", () => {
     expect(manifest.attemptId).toBe("11111111-2222-3333-4444-555555555555");
     expect(manifest.allowLowConfidenceResult).toBe(false);
     expect(manifest.captureTag).toContain("120BPM");
+    expect(manifest.captureTag).toContain("SQUATTEMPO");
+    expect(manifest.captureTag).not.toContain("LANDINGMECHA");
   });
 
   it("creates Game Mode upload manifest", () => {
@@ -153,9 +157,11 @@ describe("capture tag generation", () => {
       gameModeId: "just-lift",
       challengeId: "just-lift-squat-tempo-control",
       movementId: "landing-mechanics",
+      exerciseType: "squat",
+      captureMovementToken: "SQUATTEMPO",
       cameraAngle: "side",
       targetBpm: 120,
     });
-    expect(jlTag).toMatch(/^VANTA-JUSTLIFT-SQUATTEMPOCO-LANDINGMECHA-SIDE-120BPM-e9f3$/);
+    expect(jlTag).toMatch(/^VANTA-JUSTLIFT-SQUATTEMPOCO-SQUATTEMPO-SIDE-120BPM-e9f3$/);
   });
 });

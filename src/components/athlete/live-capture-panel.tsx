@@ -77,6 +77,8 @@ export interface LiveCapturePanelProps {
   cameraAngleLabel: string;
   movementId: MovementId;
   movementName?: string;
+  exerciseType?: string;
+  captureMovementToken?: string;
   gameContext?: GameCaptureContext | null;
   onUploadInstead: () => void;
   onClose: () => void;
@@ -133,6 +135,8 @@ export function LiveCapturePanel({
   cameraAngleLabel,
   movementId,
   movementName,
+  exerciseType,
+  captureMovementToken,
   gameContext,
   onUploadInstead,
   onClose,
@@ -153,6 +157,8 @@ export function LiveCapturePanel({
       source: "record",
       movementId,
       movementName,
+      exerciseType,
+      captureMovementToken,
       cameraAngle,
       gameContext,
       targetBpm: targetBpm ?? undefined,

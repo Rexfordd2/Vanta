@@ -85,6 +85,8 @@ export const CaptureSessionManifestSchema = z.object({
   attemptId: z.string().uuid().optional(),
   movementId: MovementIdSchema,
   movementName: z.string().optional(),
+  exerciseType: z.string().optional(),
+  captureMovementToken: z.string().optional(),
   resultDestination: CaptureResultDestinationSchema,
 
   cameraAngle: z.string(),

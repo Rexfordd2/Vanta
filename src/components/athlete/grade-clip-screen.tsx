@@ -30,6 +30,7 @@ import {
   getTrainingGameChallenge,
   getTrainingGameMode,
 } from "@/lib/game/training-game-config";
+import { captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { FLAGS } from "@/config/feature-flags";
 import { track } from "@/lib/analytics";
@@ -301,6 +302,18 @@ export function GradeClipScreen() {
   }, [gameChallenge, movementParam]);
   const [pendingGameAttemptId, setPendingGameAttemptId] = useState<string | null>(null);
   const gameTargetBpm = gameChallenge?.targetBpm ?? null;
+  const gameCaptureMetadata = useMemo(
+    () =>
+      gameChallenge
+        ? {
+            exerciseType: gameChallenge.exerciseType,
+            captureMovementToken: captureMovementTokenForExerciseType(
+              gameChallenge.exerciseType
+            ),
+          }
+        : null,
+    [gameChallenge]
+  );
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
   const [resultRefreshKey, setResultRefreshKey] = useState(0);
@@ -408,7 +421,9 @@ export function GradeClipScreen() {
 
     try {
       const sessionId = await ensureSession(movementId);
-      const exerciseType: ExerciseTypeId = normalizeExerciseType(undefined, movementId);
+      const exerciseType: ExerciseTypeId = gameChallenge?.exerciseType
+        ? (gameChallenge.exerciseType as ExerciseTypeId)
+        : normalizeExerciseType(undefined, movementId);
 
       console.info("[GradeClipScreen] phase 1 create rep capture", { movementId, sessionId });
       const finalizedManifest = finalizeManifestForSubmit(opts.manifest, {
@@ -611,6 +626,8 @@ export function GradeClipScreen() {
           source: opts.source,
           movementId,
           movementName: ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name,
+          exerciseType: gameCaptureMetadata?.exerciseType,
+          captureMovementToken: gameCaptureMetadata?.captureMovementToken,
           cameraAngle,
           gameContext: gameContext ?? undefined,
           file,
@@ -950,6 +967,8 @@ export function GradeClipScreen() {
         <LiveCapturePanel
           movementId={movementId}
           movementName={ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name}
+          exerciseType={gameCaptureMetadata?.exerciseType}
+          captureMovementToken={gameCaptureMetadata?.captureMovementToken}
           gameContext={gameContext ?? undefined}
           onCaptureTagChange={setCaptureTag}
           onFile={(file, meta) => {

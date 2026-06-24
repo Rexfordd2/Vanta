@@ -5,7 +5,11 @@ import {
   type CaptureQualityScoreResult,
 } from "@/lib/capture/capture-quality-score";
 import type { CaptureMetronomeSoundMode } from "@/lib/capture/capture-metronome";
-import { challengeTagSegmentForChallenge } from "@/lib/game/training-game-config";
+import { captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
+import {
+  challengeTagSegmentForChallenge,
+  resolveTrainingGameChallenge,
+} from "@/lib/game/training-game-config";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import {
@@ -29,6 +33,8 @@ export interface CreateCaptureManifestInput {
   source: CaptureSource;
   movementId: MovementId;
   movementName?: string;
+  exerciseType?: string;
+  captureMovementToken?: string;
   cameraAngle: AnalysisCameraAngle;
   gameContext?: GameCaptureContext | null;
   athleteId?: string;
@@ -114,6 +120,25 @@ function challengeTagSegment(challengeId?: string, movementId?: MovementId): str
   return movementId ? movementTagSegment(movementId) : "MOVEMENT";
 }
 
+function resolveCaptureMovementToken(
+  manifest: Pick<
+    CaptureSessionManifest,
+    "captureMovementToken" | "exerciseType" | "challengeId" | "movementId"
+  >
+): string {
+  if (manifest.captureMovementToken?.trim()) {
+    return manifest.captureMovementToken.trim().slice(0, 12).toUpperCase();
+  }
+  if (manifest.exerciseType?.trim()) {
+    return captureMovementTokenForExerciseType(manifest.exerciseType);
+  }
+  const challenge = resolveTrainingGameChallenge(manifest.challengeId ?? "");
+  if (challenge) {
+    return captureMovementTokenForExerciseType(challenge.exerciseType);
+  }
+  return movementTagSegment(manifest.movementId);
+}
+
 export function generateCaptureTag(manifest: Pick<
   CaptureSessionManifest,
   | "captureSessionId"
@@ -121,6 +146,8 @@ export function generateCaptureTag(manifest: Pick<
   | "gameModeId"
   | "challengeId"
   | "movementId"
+  | "exerciseType"
+  | "captureMovementToken"
   | "cameraAngle"
   | "targetBpm"
 >): string {
@@ -128,7 +155,7 @@ export function generateCaptureTag(manifest: Pick<
   const mode = manifest.gameModeId
     ? challengeTagSegment(manifest.challengeId, manifest.movementId)
     : movementTagSegment(manifest.movementId);
-  const movement = movementTagSegment(manifest.movementId);
+  const movement = resolveCaptureMovementToken(manifest);
   const angle = angleTagSegment(manifest.cameraAngle as AnalysisCameraAngle);
   const bpm =
     manifest.targetBpm != null && Number.isFinite(manifest.targetBpm)
@@ -200,6 +227,8 @@ export function createCaptureSessionManifest(
     attemptId,
     movementId: input.movementId,
     movementName: input.movementName,
+    exerciseType: input.exerciseType,
+    captureMovementToken: input.captureMovementToken,
     resultDestination,
     cameraAngle: input.cameraAngle,
     deviceType: detectDeviceType(),

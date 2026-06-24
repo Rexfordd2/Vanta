@@ -1,4 +1,4 @@
-import { movementIdForExerciseType } from "@/lib/game/challenge-movement-map";
+import { movementIdForExerciseType, captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
 import type {
   TrainingGameChallenge,
   TrainingGameMode,
@@ -268,4 +268,13 @@ export function challengeTagSegmentForChallenge(
   if (!challengeIdOrSlug) return undefined;
   const challenge = resolveTrainingGameChallenge(challengeIdOrSlug);
   return challengeTagSegmentFromSlug(challenge?.slug ?? challengeIdOrSlug);
+}
+
+export function captureMovementTokenForChallenge(
+  challengeIdOrSlug: string | undefined
+): string | undefined {
+  if (!challengeIdOrSlug) return undefined;
+  const challenge = resolveTrainingGameChallenge(challengeIdOrSlug);
+  if (!challenge) return undefined;
+  return captureMovementTokenForExerciseType(challenge.exerciseType);
 }
