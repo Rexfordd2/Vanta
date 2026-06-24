@@ -9,7 +9,9 @@
  */
 
 import type { CaptureSessionManifest } from "@/types/capture-session-manifest";
-import { parseCaptureManifest } from "@/lib/capture/capture-session-manifest";
+import { parseCaptureManifest, createCaptureSessionManifest } from "@/lib/capture/capture-session-manifest";
+import { captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
+import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getScoringModel } from "@/modules/scoring-models";
 import { calculateSessionScore, calculateTrendScore } from "@/modules/session-trends";
@@ -298,6 +300,44 @@ function resolveCaptureManifestForInsert(
   return null;
 }
 
+function buildServerFallbackCaptureManifest(
+  input: CreateRepCaptureInput
+): CaptureSessionManifest {
+  const gameContext = input.gameContext
+    ? {
+        gameModeId: input.gameContext.gameModeId,
+        challengeId: input.gameContext.challengeId,
+        attemptId: input.gameContext.attemptId,
+      }
+    : null;
+  const challenge =
+    gameContext != null
+      ? getTrainingGameChallenge(gameContext.gameModeId, gameContext.challengeId)
+      : null;
+
+  return createCaptureSessionManifest({
+    source: input.source === "model_only" ? "upload" : input.source,
+    movementId: input.movementId,
+    cameraAngle: input.cameraAngle,
+    gameContext,
+    exerciseType: challenge?.exerciseType ?? input.exerciseType,
+    captureMovementToken: challenge
+      ? captureMovementTokenForExerciseType(challenge.exerciseType)
+      : undefined,
+    targetBpm: input.rhythmCapture?.targetBpm ?? challenge?.targetBpm ?? undefined,
+    rhythmEnabled:
+      input.rhythmCapture?.targetBpm != null || challenge?.targetBpm != null,
+  });
+}
+
+function resolveCaptureManifestForRepInsert(
+  input: CreateRepCaptureInput
+): CaptureSessionManifest {
+  return (
+    resolveCaptureManifestForInsert(input) ?? buildServerFallbackCaptureManifest(input)
+  );
+}
+
 function manifestFieldsForRepInsert(
   manifest: CaptureSessionManifest | null,
   gameContext?: CreateRepCaptureInput["gameContext"]
@@ -449,7 +489,7 @@ export async function createRepCaptureAction(
   if (!auth.success) return auth;
 
   const { user, supabase } = auth.data;
-  const resolvedManifest = resolveCaptureManifestForInsert(input);
+  const resolvedManifest = resolveCaptureManifestForRepInsert(input);
   const manifestFields = manifestFieldsForRepInsert(resolvedManifest, input.gameContext);
   const insertPayload = {
     session_id: input.sessionId,
@@ -581,7 +621,7 @@ export async function stampRepVideoUploadAction(
 
   const { data: row, error: fetchError } = await supabase
     .from("rep_captures")
-    .select("id, athlete_id, analysis_status, upload_metadata")
+    .select("id, athlete_id, analysis_status, movement_id, camera_angle, upload_metadata")
     .eq("id", input.repCaptureId)
     .eq("athlete_id", user.id)
     .maybeSingle();
@@ -642,7 +682,33 @@ export async function stampRepVideoUploadAction(
       captureManifestJson:
         input.captureManifestJson ?? input.file.captureManifestJson ?? null,
       fileIntent: input.file,
-    })
+    }) ??
+      buildServerFallbackCaptureManifest({
+        sessionId: "",
+        movementId: row.movement_id as MovementId,
+        source: "upload",
+        cameraAngle: (row.camera_angle as AnalysisCameraAngle) ?? "side",
+        gameContext:
+          prevMeta.trainingGame &&
+          typeof prevMeta.trainingGame === "object" &&
+          prevMeta.trainingGame != null
+            ? {
+                gameModeId: String(
+                  (prevMeta.trainingGame as Record<string, unknown>).gameModeId ?? ""
+                ),
+                challengeId: String(
+                  (prevMeta.trainingGame as Record<string, unknown>).challengeId ?? ""
+                ),
+                attemptId: String(
+                  (prevMeta.trainingGame as Record<string, unknown>).attemptId ?? ""
+                ),
+              }
+            : null,
+        rhythmCapture:
+          typeof prevMeta.targetBpm === "number"
+            ? { targetBpm: prevMeta.targetBpm }
+            : null,
+      })
   );
 
   const { error: updateError } = await supabase
