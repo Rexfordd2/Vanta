@@ -3,6 +3,12 @@ import type { NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import type { UserRole } from "@/lib/supabase/database.types";
 import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
+import {
+  buildCanonicalRedirectUrl,
+  resolveRequestHost,
+  resolveRequestOrigin,
+  shouldEnforceCanonicalHost,
+} from "@/lib/server/canonical-app-origin";
 
 /**
  * Vanta route guard middleware.
@@ -33,6 +39,14 @@ import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
  */
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  const requestHost = resolveRequestHost(request);
+  if (shouldEnforceCanonicalHost(requestHost)) {
+    const canonicalTarget = buildCanonicalRedirectUrl(request);
+    if (canonicalTarget) {
+      return NextResponse.redirect(canonicalTarget, 308);
+    }
+  }
 
   if (pathname.startsWith("/supabase-todos")) {
     const url = request.nextUrl.clone();
@@ -78,7 +92,7 @@ export async function middleware(request: NextRequest) {
 
   if (isAuthRoute && user) {
     return NextResponse.redirect(
-      new URL(roleHome(role), request.url)
+      new URL(roleHome(role), resolveRequestOrigin(request))
     );
   }
 
@@ -89,7 +103,7 @@ export async function middleware(request: NextRequest) {
     }
     if (role !== "athlete") {
       // Logged-in but wrong role (e.g. a coach visiting /app)
-      return NextResponse.redirect(new URL(roleHome(role), request.url));
+      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
     return response;
   }
@@ -100,7 +114,7 @@ export async function middleware(request: NextRequest) {
       return redirectToLogin(request, pathname);
     }
     if (role !== "coach") {
-      return NextResponse.redirect(new URL(roleHome(role), request.url));
+      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
     return response;
   }
@@ -111,7 +125,7 @@ export async function middleware(request: NextRequest) {
       return redirectToLogin(request, pathname);
     }
     if (!sessionHasAdminRole(user)) {
-      return NextResponse.redirect(new URL(roleHome(role), request.url));
+      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
     return response;
   }

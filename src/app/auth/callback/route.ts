@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
+import { resolveRedirectOrigin } from "@/lib/server/canonical-app-origin";
 
 function callbackErrorRedirectPath(
   safeNext: string,
@@ -64,7 +65,8 @@ function inviteCompletionPath(nextPath: string): string {
  *   /auth/callback?token_hash=<hash>&type=invite&next=/invite?coach=<id>
  */
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url);
+  const { searchParams } = new URL(request.url);
+  const origin = resolveRedirectOrigin(new URL(request.url).origin);
 
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");

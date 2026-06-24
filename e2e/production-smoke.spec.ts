@@ -9,9 +9,11 @@ import {
   loadProductionEnvFiles,
   resolveProductionBaseUrl,
 } from "./helpers/load-preview-env";
+import { assertCanonicalHost, expectCanonicalHost } from "./helpers/canonical-host";
 
 const mergedEnv = loadProductionEnvFiles();
 const productionURL = resolveProductionBaseUrl(mergedEnv);
+const canonicalHost = new URL(productionURL).host;
 
 const supabaseUrl = getPreviewEnv(mergedEnv, "NEXT_PUBLIC_SUPABASE_URL");
 const serviceRoleKey = getPreviewEnv(mergedEnv, "SUPABASE_SERVICE_ROLE_KEY");
@@ -44,6 +46,8 @@ const report = {
   networkFailures: [] as string[],
   testUser: null as null | { email: string; userId?: string; role?: string },
   repId: null as string | null,
+  gameModeAttemptId: null as string | null,
+  gameModeRepId: null as string | null,
   crossUserRepId: null as string | null,
   serverLogs: {
     vercelReadiness: null as unknown,
@@ -77,6 +81,147 @@ function addBug(severity: string, title: string, repro: string, impact: string) 
 function repIdFromUrl(url: string): string | null {
   const match = /\/app\/(?:processing|result)\/([a-f0-9-]+)/i.exec(url);
   return match?.[1] ?? null;
+}
+
+function attemptIdFromUrl(url: string): string | null {
+  const match = /\/app\/game-modes\/(?:attempt|result)\/([a-f0-9-]+)/i.exec(url);
+  return match?.[1] ?? null;
+}
+
+function hasManifest(obj: unknown): boolean {
+  return obj != null && typeof obj === "object" && Object.keys(obj as object).length > 0;
+}
+
+async function verifyGradeManifestDb(
+  admin: SupabaseClient<Database>,
+  repId: string
+): Promise<{ ok: boolean; detail: string }> {
+  const { data, error } = await admin
+    .from("rep_captures")
+    .select("capture_manifest, capture_tag, capture_quality_score, camera_angle")
+    .eq("id", repId)
+    .maybeSingle();
+  if (error || !data) {
+    return { ok: false, detail: error?.message ?? "rep row missing" };
+  }
+  const manifest = data.capture_manifest as Record<string, unknown>;
+  if (!hasManifest(manifest)) {
+    return { ok: false, detail: "capture_manifest is empty" };
+  }
+  if (!data.capture_tag?.trim()) {
+    return { ok: false, detail: "capture_tag is null" };
+  }
+  const checks = [
+    manifest.entryPoint === "grade",
+    manifest.source === "upload",
+    manifest.resultDestination === "grade_result",
+    Boolean(manifest.cameraAngle),
+  ];
+  if (!checks.every(Boolean)) {
+    return {
+      ok: false,
+      detail: `manifest fields mismatch: ${JSON.stringify({
+        entryPoint: manifest.entryPoint,
+        source: manifest.source,
+        resultDestination: manifest.resultDestination,
+        cameraAngle: manifest.cameraAngle,
+      })}`,
+    };
+  }
+  const qualityNote =
+    data.capture_quality_score != null
+      ? `quality=${data.capture_quality_score}`
+      : "quality=null (upload may skip client quality snapshots)";
+  return {
+    ok: true,
+    detail: `tag=${data.capture_tag}; ${qualityNote}; angle=${String(manifest.cameraAngle)}`,
+  };
+}
+
+async function verifyGameModeManifestDb(
+  admin: SupabaseClient<Database>,
+  repId: string,
+  attemptId: string
+): Promise<{ ok: boolean; detail: string }> {
+  const { data: rep, error: repErr } = await admin
+    .from("rep_captures")
+    .select("capture_manifest, capture_tag, capture_quality_score, challenge_attempt_id")
+    .eq("id", repId)
+    .maybeSingle();
+  if (repErr || !rep) {
+    return { ok: false, detail: repErr?.message ?? "rep row missing" };
+  }
+  const manifest = rep.capture_manifest as Record<string, unknown>;
+  if (!hasManifest(manifest)) {
+    return { ok: false, detail: "capture_manifest is empty" };
+  }
+  if (!rep.capture_tag?.trim()) {
+    return { ok: false, detail: "capture_tag is null" };
+  }
+  const tag = rep.capture_tag;
+  if (!tag.includes("JUSTLIFT") || !tag.includes("SQUATTEMPO")) {
+    return { ok: false, detail: `unexpected capture_tag: ${tag}` };
+  }
+  if (rep.challenge_attempt_id !== attemptId) {
+    return {
+      ok: false,
+      detail: `challenge_attempt_id=${rep.challenge_attempt_id ?? "null"} expected ${attemptId}`,
+    };
+  }
+  const manifestOk =
+    manifest.entryPoint === "game_mode" &&
+    manifest.gameModeId === "just-lift" &&
+    manifest.challengeId === "just-lift-squat-tempo-control" &&
+    manifest.attemptId === attemptId &&
+    manifest.resultDestination === "game_result";
+  if (!manifestOk) {
+    return { ok: false, detail: `manifest game fields: ${JSON.stringify(manifest)}` };
+  }
+
+  const { data: attempt, error: attErr } = await admin
+    .from("challenge_attempts")
+    .select("rep_capture_id, confidence, raw_output")
+    .eq("id", attemptId)
+    .maybeSingle();
+  if (attErr || !attempt) {
+    return { ok: false, detail: attErr?.message ?? "challenge_attempt missing" };
+  }
+  if (attempt.rep_capture_id !== repId) {
+    return {
+      ok: false,
+      detail: `attempt.rep_capture_id=${attempt.rep_capture_id ?? "null"}`,
+    };
+  }
+  return { ok: true, detail: `tag=${tag}; attempt linked` };
+}
+
+async function uploadClipOnGradePage(page: import("@playwright/test").Page) {
+  const fileInput = page.getByLabel("Choose a video file to upload");
+  if (await fileInput.isVisible().catch(() => false)) {
+    await fileInput.setInputFiles(validVideoPath);
+  } else {
+    const uploadInstead = page.getByTestId("capture-upload-instead");
+    if (await uploadInstead.isVisible().catch(() => false)) {
+      await uploadInstead.click();
+    }
+    await page.getByLabel("Choose a video file to upload").setInputFiles(validVideoPath);
+  }
+  const submitAnyway = page.getByRole("button", { name: /submit anyway/i });
+  if (await submitAnyway.isVisible().catch(() => false)) {
+    await submitAnyway.click();
+  }
+}
+
+async function waitForPipelineNavigation(page: import("@playwright/test").Page) {
+  await expect
+    .poll(
+      async () => {
+        assertCanonicalHost(page.url(), productionURL, "pipeline navigation");
+        return /\/app\/(?:processing|result|game-modes\/result)\/[a-f0-9-]+/i.test(page.url());
+      },
+      { timeout: 120_000, message: "pipeline navigation on canonical host" }
+    )
+    .toBe(true);
 }
 
 function sleep(ms: number) {
@@ -188,11 +333,14 @@ function finalizeReport() {
     "preflight_health",
     "non_admin_account",
     "sign_in",
+    "canonical_host_after_sign_in",
     "upload_progress",
     "processing_starts",
     "grading_completes",
+    "grade_manifest_db",
     "result_displays",
     "refresh_preserves_state",
+    "game_mode_manifest_db",
     "cross_user_access_denied",
   ];
   const criticalFailed = criticalSteps.some((step) => {
@@ -374,9 +522,12 @@ test.describe("@production-smoke real production athlete flow", () => {
       await page.getByLabel("Password").fill(password);
       await page.getByRole("button", { name: /sign in/i }).click();
       await page.waitForURL(/\/app/, { timeout: 45_000 });
+      await expectCanonicalHost(page, productionURL, "after sign-in");
       record("sign_in", "PASS", "Logged in as seeded athlete.");
+      record("canonical_host_after_sign_in", "PASS", canonicalHost);
     } catch (err) {
       record("sign_in", "FAIL", err instanceof Error ? err.message : String(err));
+      record("canonical_host_after_sign_in", "FAIL", err instanceof Error ? err.message : String(err));
       addBug(
         "critical",
         "Athlete login failed on production",
@@ -392,16 +543,13 @@ test.describe("@production-smoke real production athlete flow", () => {
 
     try {
       await page.goto("/app/grade");
-      await page.getByLabel("Choose a video file to upload").setInputFiles(validVideoPath);
-
-      const submitAnyway = page.getByRole("button", { name: /submit anyway/i });
-      if (await submitAnyway.isVisible().catch(() => false)) {
-        await submitAnyway.click();
-      }
+      await expectCanonicalHost(page, productionURL, "grade page");
+      await uploadClipOnGradePage(page);
 
       await expect
         .poll(
           async () => {
+            assertCanonicalHost(page.url(), productionURL, "upload pipeline");
             const onPipelineRoute = /\/app\/(?:processing|result)\/[a-f0-9-]+/i.test(page.url());
             if (onPipelineRoute) sawPipelineStart = true;
 
@@ -413,7 +561,7 @@ test.describe("@production-smoke real production athlete flow", () => {
 
             return sawProgress || sawPipelineStart;
           },
-          { timeout: 120_000, message: "upload feedback or pipeline navigation" }
+          { timeout: 120_000, message: "upload feedback or pipeline navigation on canonical host" }
         )
         .toBe(true);
 
@@ -426,9 +574,10 @@ test.describe("@production-smoke real production athlete flow", () => {
       );
 
       if (!sawPipelineStart) {
-        await page.waitForURL(/\/app\/(?:processing|result)\/[a-f0-9-]+/, { timeout: 120_000 });
+        await waitForPipelineNavigation(page);
         sawPipelineStart = true;
       }
+      assertCanonicalHost(page.url(), productionURL, "processing start");
       repId = repIdFromUrl(page.url());
       report.repId = repId;
       record(
@@ -464,6 +613,24 @@ test.describe("@production-smoke real production athlete flow", () => {
           ok ? "PASS" : "FAIL",
           `status=${polled.row.analysis_status}; seen=${polled.statuses.join("→")}`
         );
+        if (ok) {
+          const manifestCheck = await verifyGradeManifestDb(admin, repId);
+          record(
+            "grade_manifest_db",
+            manifestCheck.ok ? "PASS" : "FAIL",
+            manifestCheck.detail
+          );
+          if (!manifestCheck.ok) {
+            addBug(
+              "critical",
+              "Grade capture manifest not persisted",
+              `Inspect rep_captures ${repId} after upload on ${canonicalHost}`,
+              manifestCheck.detail
+            );
+          }
+        } else {
+          record("grade_manifest_db", "FAIL", "grading did not complete");
+        }
         if (!ok) {
           addBug(
             "high",
@@ -482,6 +649,7 @@ test.describe("@production-smoke real production athlete flow", () => {
         await page.goto(`/app/result/${repId}`);
       }
       await page.waitForURL(/\/app\/result\/[a-f0-9-]+/, { timeout: 180_000 });
+      await expectCanonicalHost(page, productionURL, "result page");
       await expect(page.getByRole("heading", { name: "Rep Result", exact: true })).toBeVisible();
       record("result_displays", "PASS", page.url());
     } catch (err) {
@@ -504,6 +672,87 @@ test.describe("@production-smoke real production athlete flow", () => {
       record("refresh_preserves_state", "PASS");
     } catch (err) {
       record("refresh_preserves_state", "FAIL", err instanceof Error ? err.message : String(err));
+    }
+
+    let gameModeAttemptId: string | null = null;
+    let gameModeRepId: string | null = null;
+
+    try {
+      await page.goto("/app/game-modes");
+      await expectCanonicalHost(page, productionURL, "game modes hub");
+      if (!page.url().includes("/app/game-modes")) {
+        record("game_mode_upload", "BLOCKED", "Game modes disabled (redirected away).");
+        record("game_mode_manifest_db", "SKIP", "Game modes not enabled.");
+      } else {
+        await page.goto("/app/game-modes/just-lift/just-lift-squat-tempo-control");
+        await expectCanonicalHost(page, productionURL, "squat challenge");
+        await page.getByRole("button", { name: /start attempt/i }).click();
+        await page.waitForURL(/\/app\/game-modes\/attempt\/[a-f0-9-]+/, { timeout: 30_000 });
+        gameModeAttemptId = attemptIdFromUrl(page.url());
+        report.gameModeAttemptId = gameModeAttemptId;
+        await expectCanonicalHost(page, productionURL, "game attempt");
+
+        await page.getByRole("link", { name: /launch capture/i }).click();
+        await page.waitForURL(/\/app\/grade/, { timeout: 30_000 });
+        await expectCanonicalHost(page, productionURL, "game capture grade");
+        await uploadClipOnGradePage(page);
+        await waitForPipelineNavigation(page);
+
+        gameModeRepId = repIdFromUrl(page.url());
+        if (!gameModeRepId && gameModeAttemptId) {
+          await page.waitForURL(/\/app\/game-modes\/result\/[a-f0-9-]+/, { timeout: 240_000 }).catch(() => null);
+          gameModeAttemptId = attemptIdFromUrl(page.url()) ?? gameModeAttemptId;
+        }
+        if (!gameModeRepId) {
+          await page.waitForURL(/\/app\/(?:processing|result)\/[a-f0-9-]+/, { timeout: 240_000 });
+          gameModeRepId = repIdFromUrl(page.url());
+        }
+        report.gameModeRepId = gameModeRepId;
+
+        if (gameModeRepId) {
+          await pollRep(admin, gameModeRepId);
+        }
+        await page.waitForURL(/\/app\/game-modes\/result\/[a-f0-9-]+/, { timeout: 240_000 }).catch(() => null);
+        await expectCanonicalHost(page, productionURL, "game mode result");
+        gameModeAttemptId = attemptIdFromUrl(page.url()) ?? gameModeAttemptId;
+        report.gameModeAttemptId = gameModeAttemptId;
+
+        record(
+          "game_mode_upload",
+          gameModeAttemptId ? "PASS" : "FAIL",
+          gameModeAttemptId ? page.url() : "Missing attempt id"
+        );
+
+        if (gameModeRepId && gameModeAttemptId) {
+          const gameManifest = await verifyGameModeManifestDb(
+            admin,
+            gameModeRepId,
+            gameModeAttemptId
+          );
+          record(
+            "game_mode_manifest_db",
+            gameManifest.ok ? "PASS" : "FAIL",
+            gameManifest.detail
+          );
+          if (!gameManifest.ok) {
+            addBug(
+              "critical",
+              "Game mode capture manifest not persisted",
+              `Inspect rep ${gameModeRepId} attempt ${gameModeAttemptId}`,
+              gameManifest.detail
+            );
+          }
+        } else {
+          record("game_mode_manifest_db", "FAIL", "Missing rep or attempt id after game upload");
+        }
+      }
+    } catch (err) {
+      record("game_mode_upload", "FAIL", err instanceof Error ? err.message : String(err));
+      record(
+        "game_mode_manifest_db",
+        "FAIL",
+        err instanceof Error ? err.message : String(err)
+      );
     }
 
     const spotifyQueries = ["workout", "eye of the tiger", "classical piano"];
