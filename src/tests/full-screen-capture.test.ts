@@ -206,6 +206,8 @@ describe("full-screen capture viewer", () => {
     expect(fullScreenSource).toContain("100dvh");
     expect(fullScreenSource).toContain("safe-area-inset-top");
     expect(fullScreenSource).toContain("Close");
+    expect(fullScreenSource).toContain("vanta-capture-tag");
+    expect(gradeScreenSource).toContain("onCaptureTagChange");
     expect(liveCaptureSource).toContain("safe-area-inset-bottom");
   });
 

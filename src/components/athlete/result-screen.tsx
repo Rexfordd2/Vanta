@@ -29,6 +29,9 @@ import {
 import { MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import Link from "next/link";
+import { GameAttemptRecoveryBanner } from "@/components/athlete/game-attempt-recovery-banner";
+import { adaptRepResultToGenericAnalysis } from "@/lib/scoring/analysis-result-adapter";
+import { adaptToGradeResult } from "@/lib/scoring/mode-result-adapters";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
 import { COPY, BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
@@ -409,15 +412,46 @@ export function RealRepResultScreen() {
     .slice(0, 3);
   const displayOverall = resolveDisplayOverall(data);
   const unconfident = isRepUnconfident(data);
+  const gradeView = adaptToGradeResult(adaptRepResultToGenericAnalysis(data));
+  const showAttemptRecovery =
+    data.gameAttemptId != null && data.challengeAttemptId == null;
 
   return (
     <>
       <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
       <main className={athleteMainDenseFlow()}>
         <CoachReviewStatusAnnouncer data={data} />
-        <UnconfidentClipGuidance data={data} />
+        {showAttemptRecovery ? (
+          <GameAttemptRecoveryBanner
+            repId={data.repId}
+            attemptId={data.gameAttemptId!}
+            gameModeId={data.gameModeId}
+            challengeId={data.challengeId}
+            movementId={data.movementId}
+          />
+        ) : null}
+        <UnconfidentClipGuidance
+          data={data}
+          gameModeId={data.gameModeId}
+          challengeId={data.challengeId}
+          attemptId={data.gameAttemptId}
+        />
         {!unconfident ? <BetaScoreBanner data={data} /> : null}
         {!unconfident ? <RepConfidenceCallouts data={data} /> : null}
+        {gradeView.unavailableMessages.length > 0 ? (
+          <Card flush className="border border-edge/60">
+            <div className="space-y-1 p-4 text-sm text-fg-muted">
+              {gradeView.unavailableMessages.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+        {data.captureTag ? (
+          <p className="font-mono text-[10px] text-fg-subtle" data-testid="result-capture-tag">
+            Vanta Capture Tag: {data.captureTag}
+          </p>
+        ) : null}
 
         {data.coachReviewNote && (
           <Card flush className="border border-signal-blue/25">

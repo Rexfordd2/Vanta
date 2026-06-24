@@ -34,6 +34,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
 import { useParams, useRouter } from "next/navigation";
+import { resolveResultHrefFromCapture } from "@/lib/capture/resolve-result-destination";
 import { FLAGS } from "@/config/feature-flags";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { BRAND } from "@/config/brand";
@@ -318,19 +319,17 @@ export function RealProcessingScreen() {
   useEffect(() => {
     if (screen.phase === "done") {
       void getRepCaptureForAthleteAction(screen.repId).then((snapshot) => {
-        const trainingGame = snapshot?.uploadMetadata?.trainingGame;
-        const attemptId =
-          trainingGame &&
-          typeof trainingGame === "object" &&
-          "attemptId" in trainingGame &&
-          typeof (trainingGame as { attemptId?: unknown }).attemptId === "string"
-            ? (trainingGame as { attemptId: string }).attemptId
-            : null;
-        if (attemptId) {
-          router.replace(`/app/game-modes/result/${attemptId}` as Route);
+        if (!snapshot) {
+          router.replace(`/app/result/${screen.repId}` as Route);
           return;
         }
-        router.replace(`/app/result/${screen.repId}` as Route);
+        router.replace(
+          resolveResultHrefFromCapture({
+            repId: screen.repId,
+            uploadMetadata: snapshot.uploadMetadata,
+            captureManifest: snapshot.captureManifest,
+          }) as Route
+        );
       });
     }
   }, [screen, router]);

@@ -18,15 +18,30 @@ import {
   CaptureReadinessConfirm,
   CaptureReadinessOverlay,
 } from "@/components/athlete/capture-readiness-overlay";
-import type { CaptureReadinessSnapshot } from "@/lib/capture/capture-readiness";
+import {
+  computeCaptureQualityScore,
+  captureQualityBandLabel,
+  shouldWarnBeforeSubmit,
+} from "@/lib/capture/capture-quality-score";
+import {
+  createCaptureSessionManifest,
+  finalizeManifestForSubmit,
+  mergeCaptureManifest,
+} from "@/lib/capture/capture-session-manifest";
+import type { CaptureSessionManifest } from "@/types/capture-session-manifest";
+import type {
+  CaptureReadinessSnapshot,
+} from "@/lib/capture/capture-readiness";
 import type { JointMapPoseSnapshot } from "@/lib/capture/capture-joint-map";
+import type { GameCaptureContext } from "@/lib/capture/capture-session-manifest";
+import type { AnalysisCameraAngle } from "@/types/analysis";
+import type { MovementId } from "@/types/movements";
 import {
   useCaptureMetronome,
   type CaptureMetronomeSoundMode,
   type CaptureMetronomeSoundStatus,
 } from "@/lib/capture/capture-metronome";
 import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
-import type { AnalysisCameraAngle } from "@/types/analysis";
 import { cn } from "@/lib/utils";
 import {
   requestLiveCaptureSession,
@@ -49,17 +64,26 @@ export type CaptureRhythmMeta = {
 export interface LiveCapturePanelProps {
   onFile: (
     file: File,
-    meta: { source: UploadSource; durationMs?: number; rhythm?: CaptureRhythmMeta }
+    meta: {
+      source: UploadSource;
+      durationMs?: number;
+      rhythm?: CaptureRhythmMeta;
+      manifest: CaptureSessionManifest;
+    }
   ) => void;
   busy: boolean;
   targetBpm?: number | null;
   cameraAngle: AnalysisCameraAngle;
   cameraAngleLabel: string;
+  movementId: MovementId;
+  movementName?: string;
+  gameContext?: GameCaptureContext | null;
   onUploadInstead: () => void;
   onClose: () => void;
   autoStartCamera?: boolean;
   onSoundStatusChange?: (status: CaptureMetronomeSoundStatus) => void;
   onSoundModeChange?: (mode: CaptureMetronomeSoundMode) => void;
+  onCaptureTagChange?: (tag: string) => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -107,11 +131,15 @@ export function LiveCapturePanel({
   targetBpm,
   cameraAngle,
   cameraAngleLabel,
+  movementId,
+  movementName,
+  gameContext,
   onUploadInstead,
   onClose,
   autoStartCamera = true,
   onSoundStatusChange,
   onSoundModeChange,
+  onCaptureTagChange,
 }: LiveCapturePanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<LiveCaptureSession | null>(null);
@@ -120,6 +148,20 @@ export function LiveCapturePanel({
   const captureBpmRef = useRef<number>(sanitizeMetronomeBpm(targetBpm ?? 60));
   const autoStartRequestedRef = useRef(false);
   const poseSnapshotRef = useRef<JointMapPoseSnapshot | null>(null);
+  const manifestRef = useRef<CaptureSessionManifest>(
+    createCaptureSessionManifest({
+      source: "record",
+      movementId,
+      movementName,
+      cameraAngle,
+      gameContext,
+      targetBpm: targetBpm ?? undefined,
+      rhythmEnabled: targetBpm != null,
+      soundMode: "light",
+      metronomeEnabled: targetBpm != null,
+    })
+  );
+  const beatMarkersRef = useRef<number[]>([]);
   const [capture, dispatchCapture] = useReducer(
     reduceCaptureSessionState,
     initialCaptureSessionState
@@ -146,8 +188,31 @@ export function LiveCapturePanel({
   const rhythmSoundActive =
     rhythm.soundMode === "light" || rhythm.soundStatus === "on";
 
+  useEffect(() => {
+    onCaptureTagChange?.(manifestRef.current.captureTag);
+  }, [onCaptureTagChange]);
+
+  useEffect(() => {
+    manifestRef.current = mergeCaptureManifest(manifestRef.current, {
+      cameraAngle,
+      targetBpm: captureBpmRef.current,
+      soundMode: rhythm.soundMode,
+      metronomeEnabled: rhythmActive,
+      rhythmEnabled: targetBpm != null || captureBpmRef.current > 0,
+    });
+    onCaptureTagChange?.(manifestRef.current.captureTag);
+  }, [cameraAngle, rhythm.soundMode, rhythmActive, targetBpm, onCaptureTagChange]);
+
   const isRecording = capture.phase === "recording";
   const previewActive = capture.phase === "ready" || capture.phase === "recording";
+
+  const qualityResult = computeCaptureQualityScore({
+    readinessSnapshot,
+    jointMapSnapshot: poseSnapshot,
+    cameraAngle,
+    durationMs: isRecording ? elapsedMs : undefined,
+    isRecording,
+  });
 
   useEffect(() => {
     const mq = window.matchMedia("(min-width: 768px)");
@@ -280,7 +345,23 @@ export function LiveCapturePanel({
     }, 750);
   }
 
-  function submitRecordedFile(file: File, durationMs: number) {
+  function submitRecordedFile(
+    file: File,
+    durationMs: number,
+    submittedAnyway = false
+  ) {
+    const manifest = finalizeManifestForSubmit(manifestRef.current, {
+      durationMs,
+      beatMarkers: beatMarkersRef.current,
+      metronomeStartTimestampMs: metronomeStartWallMsRef.current,
+      readinessSnapshot,
+      jointMapSnapshot: poseSnapshotRef.current,
+      submittedAnyway,
+      mimeType: file.type || undefined,
+      fileExtension: file.name.includes(".")
+        ? file.name.split(".").pop()?.toLowerCase()
+        : undefined,
+    });
     onFile(file, {
       source: "record",
       durationMs,
@@ -288,6 +369,7 @@ export function LiveCapturePanel({
         targetBpm: captureBpmRef.current,
         metronomeStartTimestampMs: metronomeStartWallMsRef.current,
       },
+      manifest,
     });
   }
 
@@ -308,6 +390,7 @@ export function LiveCapturePanel({
       const shouldConfirm =
         poorPose ||
         hasMajorQualityIssues(readinessSnapshot) ||
+        shouldWarnBeforeSubmit(qualityResult.score) ||
         (readinessSnapshot != null &&
           (readinessSnapshot.overall === "bad" ||
             (readinessSnapshot.overall === "warning" &&
@@ -382,10 +465,13 @@ export function LiveCapturePanel({
         open={qualityChecklistOpen}
         onClose={() => setQualityChecklistOpen(false)}
         snapshot={readinessSnapshot}
+        captureQualityScore={qualityResult.score}
+        qualityBandLabel={captureQualityBandLabel(qualityResult.band)}
+        warnings={qualityResult.warnings}
         variant={isDesktop ? "drawer" : "sheet"}
       />
 
-      {pendingSubmit && readinessSnapshot ? (
+      {pendingSubmit ? (
         <div
           className={cn(
             "absolute inset-x-4 z-30",
@@ -395,6 +481,8 @@ export function LiveCapturePanel({
           <CaptureReadinessConfirm
             snapshot={readinessSnapshot}
             poseSnapshot={poseSnapshot}
+            qualityWarnings={qualityResult.warnings}
+            captureQualityScore={qualityResult.score}
             onReRecord={() => {
               setPendingSubmit(null);
               dispatchCapture({ type: "reset" });
@@ -404,7 +492,7 @@ export function LiveCapturePanel({
             onSubmitAnyway={() => {
               const pending = pendingSubmit;
               setPendingSubmit(null);
-              if (pending) submitRecordedFile(pending.file, pending.durationMs);
+              if (pending) submitRecordedFile(pending.file, pending.durationMs, true);
             }}
             onUploadInstead={() => {
               setPendingSubmit(null);

@@ -414,6 +414,10 @@ export interface Database {
           captured_at: string;
           upload_metadata: Json;
           upload_error: string | null;
+          capture_manifest: Json;
+          capture_tag: string | null;
+          capture_quality_score: number | null;
+          challenge_attempt_id: string | null;
         };
         Insert: {
           id?: string;
@@ -432,6 +436,10 @@ export interface Database {
           captured_at?: string;
           upload_metadata?: Json;
           upload_error?: string | null;
+          capture_manifest?: Json;
+          capture_tag?: string | null;
+          capture_quality_score?: number | null;
+          challenge_attempt_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -747,6 +755,7 @@ export interface Database {
           source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
           confidence: number;
           raw_output: Json;
+          rep_capture_id: string | null;
         };
         Insert: {
           id?: string;
@@ -764,6 +773,7 @@ export interface Database {
           source: "pose" | "velocity" | "heuristic" | "demo" | "unavailable";
           confidence?: number;
           raw_output?: Json;
+          rep_capture_id?: string | null;
           created_at?: string;
           updated_at?: string;
         };

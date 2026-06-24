@@ -50,9 +50,9 @@ describe("Grade tab UX config", () => {
     expect(gradeScreenSource).toContain("durationMs");
   });
 
-  it("launches full-screen live capture with readiness overlay wiring", () => {
-    expect(gradeScreenSource).toContain("FullScreenCaptureViewer");
-    expect(gradeScreenSource).toContain("LiveCapturePanel");
-    expect(gradeScreenSource).toContain("setCaptureOpen(true)");
+  it("passes capture manifest into createRepCaptureAction", () => {
+    expect(gradeScreenSource).toContain("captureManifest");
+    expect(gradeScreenSource).toContain("buildUploadCaptureManifest");
+    expect(gradeScreenSource).toContain("resolveResultHrefFromCapture");
   });
 });

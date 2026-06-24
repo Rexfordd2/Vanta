@@ -1,5 +1,6 @@
 "use client";
 
+import { LOW_CONFIDENCE_MESSAGES } from "@/types/analysis-result";
 import type { Route } from "next";
 import Link from "next/link";
 import { Button, linkButtonClasses } from "@/components/ui/button";
@@ -185,16 +186,23 @@ export function GameLowConfidenceResultCard({
   challengeName,
   message,
   captureHref,
+  gameModeId,
 }: {
   challengeName: string;
   message: string;
   captureHref: string;
+  gameModeId?: string | null;
 }) {
+  const title =
+    gameModeId && gameModeId in LOW_CONFIDENCE_MESSAGES
+      ? LOW_CONFIDENCE_MESSAGES[gameModeId as keyof typeof LOW_CONFIDENCE_MESSAGES]
+      : "Could not confidently grade this clip";
+
   return (
     <Card flush className="border border-signal-amber/25">
       <div className="space-y-4 p-5">
         <div>
-          <p className="label mb-1 text-signal-amber">Could not confidently grade this clip</p>
+          <p className="label mb-1 text-signal-amber">{title}</p>
           <h3 className="text-lg font-semibold text-fg">{challengeName}</h3>
           <p className="mt-2 text-sm text-fg-subtle">{message}</p>
           <p className="mt-2 text-xs text-fg-subtle">

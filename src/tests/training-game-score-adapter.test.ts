@@ -108,4 +108,34 @@ describe("training-game-score-adapter", () => {
     expect(failed.status).toBe("failed");
     expect(failed.feedback.summary).toBe("Upload timed out.");
   });
+
+  it("maps unknown-confidence rep to failed game score", () => {
+    const unknownConfidence: TrainingGameScoreRepResult = {
+      repId: "rep-unknown",
+      sessionId: "session-1",
+      movementId: "back-squat",
+      capturedAt: "2026-06-01T10:00:00.000Z",
+      analyzedAt: "2026-06-01T10:00:10.000Z",
+      totalScore: 72,
+      primaryFaultName: null,
+      primaryCueText: null,
+      metricScores: [{ label: "Form", score: 72 }],
+      detectedFaults: [],
+      recommendedCues: [],
+      confidenceKnown: false,
+      confidenceScore: 72,
+      confidenceLevel: "medium",
+      requiresReview: false,
+      videoGrading: {
+        sufficient: true,
+        velocityScore: 70,
+        repConsistencyScore: 70,
+        tempoSyncScore: 70,
+      },
+    };
+
+    const out = adaptRepResultToTrainingGameScore("athlete-1", unknownConfidence);
+    expect(out.status).toBe("failed");
+    expect(out.metrics.totalScore).toBe(0);
+  });
 });

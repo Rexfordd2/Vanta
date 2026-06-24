@@ -19,7 +19,7 @@ export function isRepUnconfident(data: Pick<
   | "videoGrading"
 >): boolean {
   if (data.videoGrading && !data.videoGrading.sufficient) return true;
-  if (!data.confidenceKnown) return false;
+  if (!data.confidenceKnown) return true;
   if (data.confidenceScore <= LOW_CONFIDENCE_THRESHOLD) return true;
   if (data.confidenceLevel === "low" && data.metricScores.length === 0) return true;
   if (data.requiresReview && data.confidenceScore <= LOW_CONFIDENCE_THRESHOLD) return true;

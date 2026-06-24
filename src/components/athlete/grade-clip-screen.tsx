@@ -69,6 +69,17 @@ import {
   uploadRepPoseSidecarFromClient,
 } from "@/lib/supabase/upload-client";
 import {
+  buildUploadCaptureManifest,
+  finalizeManifestForSubmit,
+} from "@/lib/capture/capture-session-manifest";
+import { resolveResultHrefFromCapture } from "@/lib/capture/resolve-result-destination";
+import {
+  shouldWarnBeforeSubmit,
+  computeCaptureQualityScore,
+} from "@/lib/capture/capture-quality-score";
+import { CaptureReadinessConfirm } from "@/components/athlete/capture-readiness-overlay";
+import type { CaptureSessionManifest } from "@/types/capture-session-manifest";
+import {
   loadDemoAthleteState,
   saveDemoAthleteState,
   submitDemoRep,
@@ -289,6 +300,16 @@ export function GradeClipScreen() {
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
   const [resultRefreshKey, setResultRefreshKey] = useState(0);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const [captureTag, setCaptureTag] = useState<string | null>(null);
+  const [pendingUpload, setPendingUpload] = useState<{
+    file: File;
+    opts: {
+      source: UploadSource;
+      durationMs?: number;
+      rhythm?: CaptureRhythmMeta;
+      manifest: CaptureSessionManifest;
+    };
+  } | null>(null);
   const [captureSoundStatus, setCaptureSoundStatus] =
     useState<CaptureMetronomeSoundStatus>("tap_to_enable");
   const [captureSoundMode, setCaptureSoundMode] =
@@ -335,7 +356,13 @@ export function GradeClipScreen() {
       const t = snap.analysisStatus;
       if (t === "completed" || t === "published" || t === "needs_review" || t === "graded") {
         clearInflightRep();
-        router.replace(`/app/result/${snap.id}` as Route);
+        router.replace(
+          resolveResultHrefFromCapture({
+            repId: snap.id,
+            uploadMetadata: snap.uploadMetadata,
+            captureManifest: snap.captureManifest,
+          }) as Route
+        );
         return;
       }
       if (t === "failed" || t === "grading_failed") {
@@ -367,6 +394,7 @@ export function GradeClipScreen() {
       source: UploadSource;
       durationMs?: number | null;
       rhythm?: CaptureRhythmMeta;
+      manifest: CaptureSessionManifest;
     }
   ) {
     setUploadPhase({ phase: "uploading", percent: 0 });
@@ -386,6 +414,14 @@ export function GradeClipScreen() {
         durationMs: opts.durationMs ?? null,
         exerciseType,
         gameContext,
+        captureManifest: finalizeManifestForSubmit(opts.manifest, {
+          durationMs: opts.durationMs ?? null,
+          metronomeStartTimestampMs: opts.rhythm?.metronomeStartTimestampMs ?? null,
+          mimeType: resolved,
+          fileExtension: file.name.includes(".")
+            ? file.name.split(".").pop()?.toLowerCase()
+            : undefined,
+        }),
         rhythmCapture:
           opts.rhythm?.targetBpm != null
             ? {
@@ -518,6 +554,7 @@ export function GradeClipScreen() {
       source: UploadSource;
       durationMs?: number;
       rhythm?: CaptureRhythmMeta;
+      manifest?: CaptureSessionManifest;
     } = { source: "upload" }
   ) {
     if (pipelineLockRef.current) return;
@@ -558,7 +595,52 @@ export function GradeClipScreen() {
       }
 
       clearInflightRep();
-      await runUploadPipeline(file, opts);
+
+      const manifest =
+        opts.manifest ??
+        buildUploadCaptureManifest({
+          source: opts.source,
+          movementId,
+          movementName: ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name,
+          cameraAngle,
+          gameContext: gameContext ?? undefined,
+          file,
+          targetBpm: opts.rhythm?.targetBpm ?? gameTargetBpm ?? undefined,
+          rhythmEnabled: (opts.rhythm?.targetBpm ?? gameTargetBpm) != null,
+        });
+
+      if (
+        opts.source === "upload" &&
+        shouldWarnBeforeSubmit(
+          computeCaptureQualityScore({
+            cameraAngle,
+            durationMs: opts.durationMs ?? null,
+          }).score
+        )
+      ) {
+        const uploadQuality = computeCaptureQualityScore({
+          cameraAngle,
+          durationMs: opts.durationMs ?? null,
+        });
+        const uploadManifest = finalizeManifestForSubmit(manifest, {
+          durationMs: opts.durationMs ?? null,
+          submittedAnyway: false,
+        });
+        setPendingUpload({
+          file,
+          opts: {
+            ...opts,
+            manifest: {
+              ...uploadManifest,
+              captureQualityScore: uploadQuality.score,
+              warnings: uploadQuality.warnings,
+            },
+          },
+        });
+        return;
+      }
+
+      await runUploadPipeline(file, { ...opts, manifest });
     } finally {
       pipelineLockRef.current = false;
     }
@@ -852,10 +934,15 @@ export function GradeClipScreen() {
             : undefined
         }
         cameraAngleLabel={cameraAngleLabel(cameraAngle)}
+        captureTag={captureTag}
         soundStatus={captureSoundStatus}
         soundMode={captureSoundMode}
       >
         <LiveCapturePanel
+          movementId={movementId}
+          movementName={ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name}
+          gameContext={gameContext ?? undefined}
+          onCaptureTagChange={setCaptureTag}
           onFile={(file, meta) => {
             setCaptureOpen(false);
             void handleFileSelected(file, meta);
@@ -870,6 +957,36 @@ export function GradeClipScreen() {
           onSoundModeChange={setCaptureSoundMode}
         />
       </FullScreenCaptureViewer>
+
+      {pendingUpload ? (
+        <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 p-4 sm:items-center">
+          <div className="w-full max-w-md rounded-sm border border-edge bg-depth p-4 shadow-vanta">
+            <CaptureReadinessConfirm
+              snapshot={null}
+              qualityWarnings={pendingUpload.opts.manifest.warnings}
+              captureQualityScore={pendingUpload.opts.manifest.captureQualityScore}
+              onReRecord={() => {
+                setPendingUpload(null);
+                setCaptureOpen(true);
+              }}
+              onSubmitAnyway={() => {
+                const pending = pendingUpload;
+                setPendingUpload(null);
+                void runUploadPipeline(pending.file, {
+                  ...pending.opts,
+                  manifest: finalizeManifestForSubmit(pending.opts.manifest, {
+                    submittedAnyway: true,
+                  }),
+                });
+              }}
+              onUploadInstead={() => {
+                setPendingUpload(null);
+                fileInputRef.current?.click();
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }

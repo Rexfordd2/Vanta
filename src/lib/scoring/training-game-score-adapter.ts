@@ -46,7 +46,14 @@ export function isTrainingGameRepReliablyGradable(
   result: TrainingGameScoreRepResult
 ): boolean {
   if (result.videoGrading?.sufficient === false) return false;
-  if (result.confidenceKnown === false) return true;
+  if (result.confidenceKnown === false) return false;
+  if (
+    result.requiresReview &&
+    typeof result.confidenceScore === "number" &&
+    result.confidenceScore <= LOW_CONFIDENCE_THRESHOLD
+  ) {
+    return false;
+  }
   if (
     typeof result.confidenceScore === "number" &&
     result.confidenceScore <= LOW_CONFIDENCE_THRESHOLD

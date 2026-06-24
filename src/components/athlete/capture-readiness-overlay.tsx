@@ -189,8 +189,10 @@ export function CaptureReadinessOverlay({
 }
 
 export interface CaptureReadinessConfirmProps {
-  snapshot: CaptureReadinessSnapshot;
+  snapshot: CaptureReadinessSnapshot | null;
   poseSnapshot?: JointMapPoseSnapshot | null;
+  qualityWarnings?: string[];
+  captureQualityScore?: number | null;
   onReRecord: () => void;
   onSubmitAnyway: () => void;
   onUploadInstead: () => void;
@@ -200,6 +202,8 @@ export interface CaptureReadinessConfirmProps {
 export function CaptureReadinessConfirm({
   snapshot,
   poseSnapshot,
+  qualityWarnings = [],
+  captureQualityScore,
   onReRecord,
   onSubmitAnyway,
   onUploadInstead,
@@ -208,9 +212,13 @@ export function CaptureReadinessConfirm({
     poseSnapshot != null &&
     poseSnapshot.landmarks != null &&
     !poseSnapshot.fullBodyVisible;
+  const reasons =
+    qualityWarnings.length > 0
+      ? qualityWarnings
+      : snapshot?.poorReasons?.slice(0, 3) ?? [];
   const reason = poorPose
     ? "Vanta may not grade this well because your body was only partially detected."
-    : snapshot.poorReasons.slice(0, 2).join(" ") ||
+    : reasons.join(" ") ||
       "setup quality looked weak for reliable grading";
 
   return (
@@ -220,10 +228,13 @@ export function CaptureReadinessConfirm({
       aria-labelledby="readiness-confirm-title"
     >
       <p id="readiness-confirm-title" className="text-sm font-medium text-fg">
-        {poorPose
-          ? reason
-          : "This clip may grade low-confidence because setup quality was poor."}
+        This clip may not grade accurately because {reason}
       </p>
+      {captureQualityScore != null ? (
+        <p className="mt-1 text-xs text-fg-subtle">
+          Capture quality score: {captureQualityScore}/100 (not your movement grade).
+        </p>
+      ) : null}
       <p className="mt-1 text-xs text-fg-subtle">Submit anyway or re-record?</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button

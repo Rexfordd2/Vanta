@@ -169,10 +169,21 @@ export async function attachTrainingGameAttemptToRepAction(input: {
 
   const { error } = await supabase
     .from("challenge_attempts")
-    .update({ raw_output: next as Json, updated_at: new Date().toISOString() })
+    .update({
+      raw_output: next as Json,
+      rep_capture_id: input.repCaptureId,
+      updated_at: new Date().toISOString(),
+    })
     .eq("id", input.attemptId)
     .eq("athlete_id", user.id);
   if (error) return { ok: false, error: "Could not attach rep to attempt." };
+
+  await supabase
+    .from("rep_captures")
+    .update({ challenge_attempt_id: input.attemptId })
+    .eq("id", input.repCaptureId)
+    .eq("athlete_id", user.id);
+
   return { ok: true };
 }
 
@@ -204,6 +215,8 @@ function toLeaderboardRows(
   const scoredRows: Array<TrainingGameLeaderboardEntry & { _createdAt: string }> = [];
   for (const row of rows) {
     const raw = parseRaw(row.raw_output);
+    if (raw.status === "failed") continue;
+    if (row.confidence === 0) continue;
     const score = extractAttemptScore(row);
     if (!raw.modeId || !raw.challengeId || score == null) continue;
     scoredRows.push({

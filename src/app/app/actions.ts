@@ -263,6 +263,8 @@ export interface CreateRepCaptureInput {
     targetBpm?: number | null;
     metronomeStartTimestampMs?: number | null;
   } | null;
+  /** Unified capture session manifest (client-authored sensory/tag layer). */
+  captureManifest?: import("@/types/capture-session-manifest").CaptureSessionManifest | null;
 }
 
 export interface CreateRepCaptureResult {
@@ -401,6 +403,9 @@ export async function createRepCaptureAction(
   if (!auth.success) return auth;
 
   const { user, supabase } = auth.data;
+  const manifestJson = input.captureManifest
+    ? (JSON.parse(JSON.stringify(input.captureManifest)) as Record<string, unknown>)
+    : {};
   const insertPayload = {
     session_id: input.sessionId,
     athlete_id: user.id,
@@ -409,6 +414,10 @@ export async function createRepCaptureAction(
     analysis_status: "queued" as const,
     captured_at: new Date().toISOString(),
     duration_ms: input.durationMs ?? null,
+    capture_manifest: manifestJson as Json,
+    capture_tag: input.captureManifest?.captureTag ?? null,
+    capture_quality_score: input.captureManifest?.captureQualityScore ?? null,
+    challenge_attempt_id: input.captureManifest?.attemptId ?? input.gameContext?.attemptId ?? null,
     upload_metadata: {
       source: input.source,
       cameraAngle: input.cameraAngle,
@@ -886,6 +895,10 @@ export interface RepCaptureSnapshot {
   videoPath: string | null;
   capturedAt: string;
   uploadMetadata: Record<string, unknown>;
+  captureManifest: Record<string, unknown>;
+  captureTag: string | null;
+  captureQualityScore: number | null;
+  challengeAttemptId: string | null;
   /** Populated when analysis_status is `failed` (or a stale error is still present). */
   uploadError: string | null;
 }
@@ -919,6 +932,11 @@ export async function getRepCaptureForAthleteAction(
     videoPath: data.video_path,
     capturedAt: data.captured_at,
     uploadMetadata: (data.upload_metadata ?? {}) as Record<string, unknown>,
+    captureManifest: (data.capture_manifest ?? {}) as Record<string, unknown>,
+    captureTag: data.capture_tag ?? null,
+    captureQualityScore:
+      data.capture_quality_score != null ? Number(data.capture_quality_score) : null,
+    challengeAttemptId: data.challenge_attempt_id ?? null,
     uploadError: data.upload_error ?? null,
   };
 }
@@ -1165,6 +1183,12 @@ export interface RepResultData {
   coachReviewNote: string | null;
   /** Populated when `score_breakdown.videoGrade` exists on the analysis row. */
   videoGrading: VideoGradingUi | null;
+  captureTag: string | null;
+  captureManifest: Record<string, unknown>;
+  challengeAttemptId: string | null;
+  gameModeId: string | null;
+  challengeId: string | null;
+  gameAttemptId: string | null;
 }
 
 export interface VideoGradingUi {
@@ -1310,6 +1334,9 @@ export async function getRepResultForAthleteAction(
   );
 
   const uploadMeta = (capture.upload_metadata ?? {}) as Record<string, unknown>;
+  const trainingGame = uploadMeta.trainingGame as
+    | { gameModeId?: string; challengeId?: string; attemptId?: string }
+    | undefined;
   const retryOfRepId =
     uploadMeta.retryOfRepId != null ? String(uploadMeta.retryOfRepId) : null;
 
@@ -1376,6 +1403,12 @@ export async function getRepResultForAthleteAction(
     hasComparisonRep,
     coachReviewNote: null,
     videoGrading: videoGradingFromScoreBreakdown(bundle.analysis.score_breakdown),
+    captureTag: capture.capture_tag ?? null,
+    captureManifest: (capture.capture_manifest ?? {}) as Record<string, unknown>,
+    challengeAttemptId: capture.challenge_attempt_id ?? null,
+    gameModeId: trainingGame?.gameModeId ?? null,
+    challengeId: trainingGame?.challengeId ?? null,
+    gameAttemptId: trainingGame?.attemptId ?? null,
   };
 
   if (publishedToAthlete) {

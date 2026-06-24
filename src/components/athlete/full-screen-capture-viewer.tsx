@@ -15,6 +15,7 @@ export interface FullScreenCaptureViewerProps {
   title: string;
   subtitle?: string;
   cameraAngleLabel: string;
+  captureTag?: string | null;
   soundStatus?: CaptureMetronomeSoundStatus;
   soundMode?: CaptureMetronomeSoundMode;
   children: React.ReactNode;
@@ -29,6 +30,7 @@ export function FullScreenCaptureViewer({
   title,
   subtitle,
   cameraAngleLabel,
+  captureTag,
   soundStatus = "tap_to_enable",
   soundMode = "beep",
   children,
@@ -86,6 +88,17 @@ export function FullScreenCaptureViewer({
           </p>
         </div>
       </header>
+
+      {captureTag ? (
+        <div
+          className="absolute inset-x-0 top-[calc(max(3.5rem,env(safe-area-inset-top))+2.75rem)] z-20 flex justify-center px-4"
+          data-testid="vanta-capture-tag"
+        >
+          <span className="max-w-full truncate rounded-full border border-white/15 bg-black/55 px-2.5 py-1 font-mono text-[10px] text-white/80 backdrop-blur-sm">
+            {captureTag}
+          </span>
+        </div>
+      ) : null}
 
       <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
     </div>

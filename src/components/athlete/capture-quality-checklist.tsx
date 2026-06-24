@@ -26,6 +26,9 @@ export interface CaptureQualityChecklistProps {
   open: boolean;
   onClose: () => void;
   snapshot: CaptureReadinessSnapshot | null;
+  captureQualityScore?: number | null;
+  qualityBandLabel?: string | null;
+  warnings?: string[];
   /** Side drawer on desktop, bottom sheet on mobile. */
   variant?: "sheet" | "drawer";
 }
@@ -58,6 +61,9 @@ export function CaptureQualityChecklist({
   open,
   onClose,
   snapshot,
+  captureQualityScore,
+  qualityBandLabel,
+  warnings = [],
   variant = "sheet",
 }: CaptureQualityChecklistProps) {
   if (!open) return null;
@@ -96,11 +102,27 @@ export function CaptureQualityChecklist({
             <p className="mt-0.5 text-[10px] text-white/50">
               Joint map detects pose · updates live
             </p>
+            {captureQualityScore != null ? (
+              <p
+                className="mt-2 font-mono text-xs text-white"
+                data-testid="capture-quality-score"
+              >
+                Capture quality: {captureQualityScore}/100
+                {qualityBandLabel ? ` · ${qualityBandLabel}` : ""}
+              </p>
+            ) : null}
           </div>
           <Button type="button" variant="ghost" size="sm" className="text-white" onClick={onClose}>
             Done
           </Button>
         </div>
+        {warnings.length > 0 ? (
+          <ul className="space-y-1 text-[11px] text-signal-amber">
+            {warnings.slice(0, 4).map((warning) => (
+              <li key={warning}>• {warning}</li>
+            ))}
+          </ul>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto">
           <table className="w-full border-collapse">
             <tbody>
