@@ -254,6 +254,8 @@ export interface CreateRepCaptureInput {
     originalFilename: string;
     fileSizeBytes: number;
     mimeType: string;
+    /** Redundant JSON transport when top-level manifest args are dropped in flight. */
+    captureManifestJson?: string | null;
   } | null;
   gameContext?: {
     gameModeId: string;
@@ -272,14 +274,22 @@ export interface CreateRepCaptureInput {
 }
 
 function resolveCaptureManifestForInsert(
-  input: Pick<CreateRepCaptureInput, "captureManifest" | "captureManifestJson">
+  input: Pick<
+    CreateRepCaptureInput,
+    "captureManifest" | "captureManifestJson" | "fileIntent"
+  >
 ): CaptureSessionManifest | null {
-  if (input.captureManifestJson?.trim()) {
+  const manifestJsonCandidates = [
+    input.captureManifestJson,
+    input.fileIntent?.captureManifestJson,
+  ];
+  for (const candidate of manifestJsonCandidates) {
+    if (!candidate?.trim()) continue;
     try {
-      const parsed = parseCaptureManifest(JSON.parse(input.captureManifestJson));
+      const parsed = parseCaptureManifest(JSON.parse(candidate));
       if (parsed) return parsed;
     } catch {
-      // fall through to object form
+      // try next candidate
     }
   }
   if (input.captureManifest) {
@@ -554,6 +564,7 @@ export interface StampRepVideoUploadInput {
     originalFilename: string;
     fileSizeBytes: number;
     mimeType: string;
+    captureManifestJson?: string | null;
   };
   captureManifestJson?: string | null;
 }
@@ -627,7 +638,11 @@ export async function stampRepVideoUploadAction(
     : "uploaded";
 
   const manifestFields = manifestFieldsForRepInsert(
-    resolveCaptureManifestForInsert({ captureManifestJson: input.captureManifestJson })
+    resolveCaptureManifestForInsert({
+      captureManifestJson:
+        input.captureManifestJson ?? input.file.captureManifestJson ?? null,
+      fileIntent: input.file,
+    })
   );
 
   const { error: updateError } = await supabase
@@ -638,7 +653,10 @@ export async function stampRepVideoUploadAction(
       upload_metadata: mergedUploadMetadata,
       analysis_status: nextStatus,
       upload_error: null,
-      ...(input.captureManifestJson?.trim() ? manifestFields : {}),
+      ...(manifestFields.capture_manifest &&
+      Object.keys(manifestFields.capture_manifest as object).length > 0
+        ? manifestFields
+        : {}),
     })
     .eq("id", input.repCaptureId)
     .eq("athlete_id", user.id);

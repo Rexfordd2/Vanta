@@ -443,7 +443,6 @@ export function GradeClipScreen() {
         durationMs: opts.durationMs ?? null,
         exerciseType,
         gameContext,
-        captureManifest: finalizedManifest,
         captureManifestJson,
         rhythmCapture:
           opts.rhythm?.targetBpm != null
@@ -458,6 +457,7 @@ export function GradeClipScreen() {
           originalFilename: file.name,
           fileSizeBytes: file.size,
           mimeType: resolved,
+          captureManifestJson,
         },
       });
       if (!created.success) {
@@ -496,6 +496,7 @@ export function GradeClipScreen() {
           originalFilename: file.name,
           fileSizeBytes: file.size,
           mimeType: resolved,
+          captureManifestJson,
         },
       });
       if (!stamped.success) {

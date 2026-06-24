@@ -653,6 +653,60 @@ describe("createRepCaptureAction — rep creation", () => {
       })
     );
   });
+
+  it("persists capture manifest from fileIntent.captureManifestJson fallback", async () => {
+    const captureRow = makeRepCaptureRow({
+      capture_manifest: {},
+      capture_tag: null,
+    });
+    const authClient = makeAuthClient(
+      ATHLETE_ID,
+      captureRow as unknown as Record<string, unknown>
+    );
+    mockedCreateClient.mockResolvedValue(authClient as never);
+
+    const manifestJson = JSON.stringify({
+      captureSessionId: "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      createdAt: "2026-06-24T00:00:00.000Z",
+      source: "upload",
+      entryPoint: "grade",
+      resultDestination: "grade_result",
+      movementId: "first-step-acceleration",
+      cameraAngle: "side",
+      warnings: [],
+      rhythmEnabled: false,
+      requiredSignals: ["pose", "form"],
+      minimumConfidenceThreshold: 35,
+      allowLowConfidenceResult: true,
+      lowConfidenceFallbackMode: "hide_scores",
+      captureTag: "VANTA-GRADE-FIRSTSTEPACC-FIRSTSTEPACC-SIDE-NA-a1b2",
+      captureQualityScore: 55,
+    });
+
+    await createRepCaptureAction({
+      sessionId: SESSION_ID,
+      movementId: "first-step-acceleration",
+      source: "upload",
+      cameraAngle: "side",
+      fileIntent: {
+        originalFilename: "clip.mp4",
+        fileSizeBytes: 28,
+        mimeType: "video/mp4",
+        captureManifestJson: manifestJson,
+      },
+    });
+
+    expect(authClient.insertSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        capture_tag: "VANTA-GRADE-FIRSTSTEPACC-FIRSTSTEPACC-SIDE-NA-a1b2",
+        capture_quality_score: 55,
+        capture_manifest: expect.objectContaining({
+          entryPoint: "grade",
+          source: "upload",
+        }),
+      })
+    );
+  });
 });
 
 describe("stampRepVideoUploadAction", () => {
