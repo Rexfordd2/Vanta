@@ -9,6 +9,17 @@ import type { UserRole } from "@/lib/supabase/database.types";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
 import { ensureDefaultCoachTeam } from "@/lib/auth/coach-team-bootstrap";
 import { getSessionRole } from "@/lib/auth/session-role";
+import {
+  buildCanonicalAbsoluteUrl,
+  shouldUseCanonicalAbsoluteRedirects,
+} from "@/lib/server/canonical-app-origin";
+
+function authRedirect(destination: Route): never {
+  if (shouldUseCanonicalAbsoluteRedirects()) {
+    redirect(buildCanonicalAbsoluteUrl(destination) as Route);
+  }
+  redirect(destination);
+}
 
 function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -53,7 +64,7 @@ export async function loginAction(formData: FormData): Promise<void> {
       ? (next as Route)
       : roleHome(role);
 
-  redirect(destination);
+  authRedirect(destination);
 }
 
 // ─── Sign Up ─────────────────────────────────────────────────────────────────

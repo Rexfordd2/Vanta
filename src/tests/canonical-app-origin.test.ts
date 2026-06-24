@@ -1,10 +1,12 @@
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
 import {
+  buildCanonicalAbsoluteUrl,
   getCanonicalHost,
   isLocalDevHost,
   isVercelDeploymentHost,
   parseConfiguredAppOrigin,
   shouldEnforceCanonicalHost,
+  shouldUseCanonicalAbsoluteRedirects,
 } from "@/lib/server/canonical-app-origin";
 
 describe("canonical app origin", () => {
@@ -60,5 +62,21 @@ describe("canonical app origin", () => {
     expect(
       shouldEnforceCanonicalHost("vanta-7o4z6pi1c-athleteledger.vercel.app")
     ).toBe(false);
+  });
+
+  it("builds canonical absolute URLs for auth redirects", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://vanta-beta.vercel.app";
+    expect(buildCanonicalAbsoluteUrl("/app")).toBe("https://vanta-beta.vercel.app/app");
+    expect(buildCanonicalAbsoluteUrl("/login?next=/app")).toBe(
+      "https://vanta-beta.vercel.app/login?next=/app"
+    );
+  });
+
+  it("enables absolute redirects in production when canonical origin is set", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://vanta-beta.vercel.app";
+    process.env.VERCEL_ENV = "production";
+    expect(shouldUseCanonicalAbsoluteRedirects()).toBe(true);
+    process.env.VERCEL_ENV = "preview";
+    expect(shouldUseCanonicalAbsoluteRedirects()).toBe(false);
   });
 });

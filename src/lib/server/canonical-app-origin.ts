@@ -80,3 +80,21 @@ export function resolveRedirectOrigin(fallbackOrigin: string): string {
 export function resolveRequestOrigin(request: NextRequest): string {
   return parseConfiguredAppOrigin() ?? request.nextUrl.origin;
 }
+
+/** Build an absolute app URL for server redirects when canonical origin is configured. */
+export function buildCanonicalAbsoluteUrl(pathAndSearch: string): string {
+  const origin = parseConfiguredAppOrigin();
+  const path = pathAndSearch.startsWith("/") ? pathAndSearch : `/${pathAndSearch}`;
+  return origin ? `${origin}${path}` : path;
+}
+
+/** Use canonical absolute redirects in production when NEXT_PUBLIC_APP_URL is set. */
+export function shouldUseCanonicalAbsoluteRedirects(): boolean {
+  if (!parseConfiguredAppOrigin()) return false;
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true") return false;
+  if (process.env.VERCEL_ENV === "preview") return false;
+  return (
+    process.env.VERCEL_ENV === "production" ||
+    (process.env.NODE_ENV === "production" && Boolean(process.env.VERCEL))
+  );
+}

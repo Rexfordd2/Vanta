@@ -137,9 +137,8 @@ export async function middleware(request: NextRequest) {
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function redirectToLogin(request: NextRequest, intendedPath: string) {
-  const url = request.nextUrl.clone();
-  url.pathname = "/login";
-  url.search = "";
+  const origin = resolveRequestOrigin(request);
+  const url = new URL("/login", origin);
   url.searchParams.set("next", intendedPath);
   return NextResponse.redirect(url);
 }
