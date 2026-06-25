@@ -317,6 +317,23 @@ export function applyQualityToManifest(
   });
 }
 
+export function applyEnhancementWarnings(
+  manifest: CaptureSessionManifest,
+  input: {
+    jointMapAvailable?: boolean;
+    readinessLimited?: boolean;
+  }
+): CaptureSessionManifest {
+  const warnings = [...manifest.warnings];
+  if (input.jointMapAvailable === false && !warnings.includes("joint_map_unavailable")) {
+    warnings.push("joint_map_unavailable");
+  }
+  if (input.readinessLimited === true && !warnings.includes("readiness_limited")) {
+    warnings.push("readiness_limited");
+  }
+  return mergeCaptureManifest(manifest, { warnings });
+}
+
 export function finalizeManifestForSubmit(
   manifest: CaptureSessionManifest,
   input: {
@@ -332,6 +349,8 @@ export function finalizeManifestForSubmit(
     fps?: number;
     mimeType?: string;
     fileExtension?: string;
+    jointMapAvailable?: boolean;
+    readinessLimited?: boolean;
   }
 ): CaptureSessionManifest {
   let next = mergeCaptureManifest(manifest, {
@@ -358,6 +377,11 @@ export function finalizeManifestForSubmit(
   next = applyQualityToManifest(next, quality, {
     readinessSnapshot: input.readinessSnapshot,
     jointMapSnapshot: input.jointMapSnapshot,
+  });
+
+  next = applyEnhancementWarnings(next, {
+    jointMapAvailable: input.jointMapAvailable,
+    readinessLimited: input.readinessLimited,
   });
 
   return next;

@@ -12,7 +12,11 @@ import {
   type ReadinessIndicator,
   type ReadinessStatus,
 } from "@/lib/capture/capture-readiness";
+import { captureDebugError } from "@/lib/capture/capture-debug";
 import { cn } from "@/lib/utils";
+
+export const READINESS_LIMITED_MSG =
+  "Setup checklist limited — record or upload still works.";
 
 const STATUS_STYLES: Record<ReadinessStatus, string> = {
   good: "border-signal-green/40 bg-signal-green/10 text-signal-green",
@@ -57,6 +61,7 @@ export interface CaptureReadinessOverlayProps {
   showPills?: boolean;
   className?: string;
   onSnapshotChange?: (snapshot: CaptureReadinessSnapshot) => void;
+  onReadinessFailed?: (limited: boolean) => void;
 }
 
 /**
@@ -75,10 +80,27 @@ export function CaptureReadinessOverlay({
   showPills = true,
   className,
   onSnapshotChange,
+  onReadinessFailed,
 }: CaptureReadinessOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevFrameRef = useRef<ImageData | null>(null);
   const [snapshot, setSnapshot] = useState<CaptureReadinessSnapshot | null>(null);
+  const [readinessLimited, setReadinessLimited] = useState(false);
+  const onSnapshotChangeRef = useRef(onSnapshotChange);
+  const onReadinessFailedRef = useRef(onReadinessFailed);
+  const poseSnapshotRef = useRef(poseSnapshot);
+
+  useEffect(() => {
+    onSnapshotChangeRef.current = onSnapshotChange;
+  }, [onSnapshotChange]);
+
+  useEffect(() => {
+    onReadinessFailedRef.current = onReadinessFailed;
+  }, [onReadinessFailed]);
+
+  useEffect(() => {
+    poseSnapshotRef.current = poseSnapshot;
+  }, [poseSnapshot]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -93,37 +115,59 @@ export function CaptureReadinessOverlay({
 
     let rafId = 0;
     let intervalId: ReturnType<typeof setInterval> | null = null;
+    let cancelled = false;
+    let consecutiveErrors = 0;
+
+    const markLimited = () => {
+      if (readinessLimited) return;
+      setReadinessLimited(true);
+      onReadinessFailedRef.current?.(true);
+    };
 
     const tick = () => {
-      const canvas = canvasRef.current;
-      if (!canvas) return;
-      const sample = sampleVideoFrame(video, canvas);
-      if (!sample) return;
+      if (cancelled) return;
+      try {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
+          return;
+        }
 
-      let motionLevel: number | null = null;
-      if (prevFrameRef.current) {
-        motionLevel = estimateMotionFromImageData(prevFrameRef.current, sample.imageData);
+        const sample = sampleVideoFrame(video, canvas);
+        if (!sample) return;
+
+        let motionLevel: number | null = null;
+        if (prevFrameRef.current) {
+          motionLevel = estimateMotionFromImageData(prevFrameRef.current, sample.imageData);
+        }
+        prevFrameRef.current = sample.imageData;
+
+        const stability =
+          motionLevel != null ? estimateStabilityFromMotion(motionLevel) : null;
+
+        const next = assessCaptureReadiness({
+          cameraAngle,
+          isRecording,
+          brightness: sample.brightness,
+          motionLevel,
+          stability,
+          rhythmEnabled,
+          rhythmActive,
+          rhythmSoundActive,
+          videoReady: true,
+          poseSnapshot: poseSnapshotRef.current,
+        });
+
+        consecutiveErrors = 0;
+        setSnapshot(next);
+        onSnapshotChangeRef.current?.(next);
+      } catch (error) {
+        consecutiveErrors += 1;
+        captureDebugError("readiness_tick_failed", error);
+        if (consecutiveErrors >= 3) {
+          markLimited();
+        }
       }
-      prevFrameRef.current = sample.imageData;
-
-      const stability =
-        motionLevel != null ? estimateStabilityFromMotion(motionLevel) : null;
-
-      const next = assessCaptureReadiness({
-        cameraAngle,
-        isRecording,
-        brightness: sample.brightness,
-        motionLevel,
-        stability,
-        rhythmEnabled,
-        rhythmActive,
-        rhythmSoundActive,
-        videoReady: true,
-        poseSnapshot,
-      });
-
-      setSnapshot(next);
-      onSnapshotChange?.(next);
     };
 
     intervalId = setInterval(() => {
@@ -131,6 +175,7 @@ export function CaptureReadinessOverlay({
     }, isRecording ? 200 : 400);
 
     return () => {
+      cancelled = true;
       if (intervalId) clearInterval(intervalId);
       if (rafId) cancelAnimationFrame(rafId);
       prevFrameRef.current = null;
@@ -142,11 +187,23 @@ export function CaptureReadinessOverlay({
     rhythmEnabled,
     rhythmActive,
     rhythmSoundActive,
-    poseSnapshot,
-    onSnapshotChange,
+    readinessLimited,
   ]);
 
-  if (!snapshot || !showPills) return null;
+  if (!snapshot || !showPills) {
+    if (readinessLimited) {
+      return (
+        <p
+          className="pointer-events-none absolute inset-x-4 top-[calc(max(4.5rem,env(safe-area-inset-top))+3.5rem)] z-[6] rounded-sm bg-black/70 px-3 py-2 text-center text-xs text-white/80 backdrop-blur-sm"
+          data-testid="capture-readiness-limited"
+          role="status"
+        >
+          {READINESS_LIMITED_MSG}
+        </p>
+      );
+    }
+    return null;
+  }
 
   const visibleIndicators = compact
     ? snapshot.indicators.filter((i) => i.status !== "good")

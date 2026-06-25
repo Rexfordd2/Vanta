@@ -2,6 +2,8 @@
  * Shared browser MediaPipe PoseLandmarker singleton for live capture and post-upload extraction.
  */
 
+import { captureDebug, captureDebugError } from "@/lib/capture/capture-debug";
+
 /** Must match `@mediapipe/tasks-vision` semver in package.json when bumping mediapipe. */
 export const TASKS_VISION_VERSION = "0.10.21";
 
@@ -13,6 +15,7 @@ export const POSE_LITE_MODEL_URL =
 
 let landmarkerSingleton: Promise<import("@mediapipe/tasks-vision").PoseLandmarker | null> | null =
   null;
+let landmarkerInstance: import("@mediapipe/tasks-vision").PoseLandmarker | null = null;
 
 function wasmBaseUrl(): string {
   const custom = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim();
@@ -25,6 +28,7 @@ export async function getPoseLandmarker(): Promise<
 > {
   if (typeof window === "undefined") return null;
   if (!landmarkerSingleton) {
+    captureDebug("pose_landmarker_loading");
     landmarkerSingleton = (async () => {
       try {
         const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
@@ -44,13 +48,20 @@ export async function getPoseLandmarker(): Promise<
           });
         }
         try {
-          return await create("GPU");
+          const lm = await create("GPU");
+          landmarkerInstance = lm;
+          captureDebug("pose_landmarker_loaded", { delegate: "GPU" });
+          return lm;
         } catch {
-          console.warn("[pose] GPU PoseLandmarker init failed — falling back to CPU.");
-          return await create("CPU");
+          captureDebug("pose_landmarker_gpu_failed");
+          const lm = await create("CPU");
+          landmarkerInstance = lm;
+          captureDebug("pose_landmarker_loaded", { delegate: "CPU" });
+          return lm;
         }
       } catch (error) {
-        console.error("[pose] Failed to initialise MediaPipe PoseLandmarker:", error);
+        captureDebugError("pose_landmarker_failed", error);
+        landmarkerInstance = null;
         return null;
       }
     })();
@@ -58,7 +69,21 @@ export async function getPoseLandmarker(): Promise<
   return landmarkerSingleton;
 }
 
+/** Release MediaPipe resources for the current session (safe no-op when none loaded). */
+export function disposePoseLandmarker(): void {
+  if (landmarkerInstance) {
+    try {
+      landmarkerInstance.close();
+    } catch (error) {
+      captureDebugError("pose_landmarker_dispose_failed", error);
+    }
+    landmarkerInstance = null;
+  }
+  landmarkerSingleton = null;
+  captureDebug("pose_landmarker_disposed");
+}
+
 /** Reset singleton (tests only). */
 export function resetPoseLandmarkerSingletonForTests() {
-  landmarkerSingleton = null;
+  disposePoseLandmarker();
 }

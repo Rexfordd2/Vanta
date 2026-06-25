@@ -13,6 +13,7 @@ import {
   normalizeAcceptedVideoMimeType,
   stripVideoMimeParameters,
 } from "@/lib/uploads/upload-validation";
+import { captureDebug, captureDebugError } from "@/lib/capture/capture-debug";
 
 /** Preferred MIME types in priority order. */
 const PREFERRED_MIME_TYPES = [
@@ -116,6 +117,7 @@ export async function requestLiveCaptureSession(
     });
   } catch (err) {
     const name = err instanceof Error ? (err as { name?: string }).name ?? "" : "";
+    captureDebugError("camera_permission_denied", err, { name });
     if (name === "NotAllowedError" || name === "PermissionDeniedError") {
       throw new LiveCaptureError(
         "camera_permission_denied",
@@ -135,6 +137,7 @@ export async function requestLiveCaptureSession(
   }
 
   const mimeType = pickMimeType();
+  captureDebug("camera_stream_acquired", { mimeType });
   let recorder: MediaRecorder | null = null;
   let chunks: Blob[] = [];
   let started = false;

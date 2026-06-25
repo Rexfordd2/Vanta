@@ -139,6 +139,23 @@ describe("capture session manifest", () => {
     expect(deriveResultDestination(null)).toBe("grade_result");
     expect(deriveResultDestination("attempt-id")).toBe("game_result");
   });
+
+  it("adds enhancement failure warnings on finalize", () => {
+    const manifest = createCaptureSessionManifest({
+      source: "record",
+      movementId: "basic-jump-takeoff",
+      cameraAngle: "side",
+      captureSessionId: sessionId,
+    });
+    const finalized = finalizeManifestForSubmit(manifest, {
+      durationMs: 3000,
+      jointMapSnapshot: null,
+      jointMapAvailable: false,
+      readinessLimited: true,
+    });
+    expect(finalized.warnings).toContain("joint_map_unavailable");
+    expect(finalized.warnings).toContain("readiness_limited");
+  });
 });
 
 describe("capture tag generation", () => {

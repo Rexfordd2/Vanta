@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 import { CaptureRhythmSheet } from "@/components/athlete/capture-rhythm-sheet";
@@ -13,7 +13,11 @@ import {
   CaptureQualityWarningBadge,
   hasMajorQualityIssues,
 } from "@/components/athlete/capture-quality-checklist";
-import { CaptureJointMapOverlay } from "@/components/athlete/capture-joint-map-overlay";
+import {
+  CaptureJointMapOverlay,
+  type JointMapStatus,
+} from "@/components/athlete/capture-joint-map-overlay";
+import { CaptureEnhancementsBoundary } from "@/components/athlete/capture-enhancements-boundary";
 import {
   CaptureReadinessConfirm,
   CaptureReadinessOverlay,
@@ -53,6 +57,7 @@ import {
   initialCaptureSessionState,
   reduceCaptureSessionState,
 } from "@/lib/capture/capture-session-machine";
+import { captureDebug, captureDebugError } from "@/lib/capture/capture-debug";
 
 type UploadSource = "record" | "upload";
 
@@ -189,6 +194,11 @@ export function LiveCapturePanel({
   const [rhythmSheetOpen, setRhythmSheetOpen] = useState(false);
   const [qualityChecklistOpen, setQualityChecklistOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
+  const [jointMapStatus, setJointMapStatus] = useState<JointMapStatus>("idle");
+  const [jointMapErrorMessage, setJointMapErrorMessage] = useState<string | null>(null);
+  const [poseDetectionEnabled, setPoseDetectionEnabled] = useState(true);
+  const [readinessLimited, setReadinessLimited] = useState(false);
+  const [enhancementsFailed, setEnhancementsFailed] = useState(false);
 
   const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "light");
   const rhythmSoundActive =
@@ -250,6 +260,10 @@ export function LiveCapturePanel({
     ) {
       videoRef.current.srcObject = capture.session.stream;
       activeSessionRef.current = capture.session;
+      void videoRef.current.play().catch((error) => {
+        captureDebugError("video_play_failed", error);
+      });
+      captureDebug("stream_started");
       return;
     }
     activeSessionRef.current = null;
@@ -294,12 +308,24 @@ export function LiveCapturePanel({
 
   useEffect(() => {
     if (!isRecording) {
-      rhythm.stop();
+      try {
+        rhythm.stop();
+      } catch (error) {
+        captureDebugError("metronome_stop_failed", error);
+      }
       return;
     }
-    rhythm.start();
+    try {
+      rhythm.start();
+    } catch (error) {
+      captureDebugError("metronome_start_failed", error);
+    }
     return () => {
-      rhythm.stop();
+      try {
+        rhythm.stop();
+      } catch (error) {
+        captureDebugError("metronome_stop_failed", error);
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- start/stop tied to recording phase
   }, [isRecording]);
@@ -313,12 +339,19 @@ export function LiveCapturePanel({
 
   async function handleStart() {
     setCaptureError(null);
+    setEnhancementsFailed(false);
+    setJointMapStatus("idle");
+    setJointMapErrorMessage(null);
+    setPoseDetectionEnabled(true);
+    setReadinessLimited(false);
     dispatchCapture({ type: "request" });
     try {
       const session = await requestLiveCaptureSession();
+      captureDebug("camera_permission_granted");
       dispatchCapture({ type: "ready", session });
     } catch (err) {
       const code = (err as { code?: LiveCaptureErrorCode }).code ?? "camera_unavailable";
+      captureDebugError("camera_start_failed", err, { code });
       setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
       dispatchCapture({ type: "reset" });
     }
@@ -344,6 +377,7 @@ export function LiveCapturePanel({
         }
         setCountdown(null);
         capture.session.start();
+        captureDebug("recorder_started");
         dispatchCapture({ type: "start_recording", atMs: Date.now() });
         return;
       }
@@ -367,6 +401,16 @@ export function LiveCapturePanel({
       fileExtension: file.name.includes(".")
         ? file.name.split(".").pop()?.toLowerCase()
         : undefined,
+      jointMapAvailable:
+        poseDetectionEnabled &&
+        jointMapStatus === "active" &&
+        !enhancementsFailed,
+      readinessLimited: readinessLimited || enhancementsFailed,
+    });
+    captureDebug("manifest_created", {
+      captureTag: manifest.captureTag,
+      jointMapAvailable: poseDetectionEnabled && jointMapStatus === "active",
+      readinessLimited,
     });
     onFile(file, {
       source: "record",
@@ -434,15 +478,41 @@ export function LiveCapturePanel({
     onClose();
   }
 
-  function handlePoseChange(snapshot: JointMapPoseSnapshot) {
+  const handlePoseChange = useCallback((snapshot: JointMapPoseSnapshot) => {
     poseSnapshotRef.current = snapshot;
     setPoseSnapshot(snapshot);
-  }
+  }, []);
+
+  const handleJointMapStatusChange = useCallback(
+    (status: JointMapStatus, errorMessage?: string | null) => {
+      setJointMapStatus(status);
+      setJointMapErrorMessage(errorMessage ?? null);
+      setPoseDetectionEnabled(status === "active" || status === "loading");
+      captureDebug("joint_map_status", { status });
+    },
+    []
+  );
+
+  const handleReadinessFailed = useCallback((limited: boolean) => {
+    setReadinessLimited(limited);
+  }, []);
+
+  const handleEnhancementFailed = useCallback((error: Error) => {
+    captureDebugError("enhancement_render_failed", error);
+    setEnhancementsFailed(true);
+    setPoseDetectionEnabled(false);
+    setReadinessLimited(true);
+  }, []);
 
   const soundLabel = compactSoundStatusLabel(rhythm.soundMode, rhythm.soundStatus);
   const qualityWarning =
     readinessSnapshot != null &&
     readinessSnapshot.indicators.some((i) => i.status === "bad" || i.status === "warning");
+  const cameraFailed = captureError != null && capture.phase === "idle";
+  const jointMapUnavailable =
+    jointMapStatus === "unavailable" ||
+    jointMapStatus === "error" ||
+    enhancementsFailed;
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -510,11 +580,50 @@ export function LiveCapturePanel({
         </div>
       ) : null}
 
-      {captureError ? (
+      {captureError && !cameraFailed ? (
         <div className="absolute inset-x-4 top-[calc(max(4.5rem,env(safe-area-inset-top))+3rem)] z-30">
           <FeedbackBanner tone="error" role="alert">
             <p className="font-medium">{captureError}</p>
           </FeedbackBanner>
+        </div>
+      ) : null}
+
+      {cameraFailed ? (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-4 bg-black/90 px-6 text-center">
+          <p className="text-sm font-medium text-white" data-testid="capture-camera-unavailable">
+            Camera unavailable. Upload a video instead.
+          </p>
+          {captureError ? (
+            <p className="text-xs text-white/70">{captureError}</p>
+          ) : null}
+          <div className="flex w-full max-w-sm flex-col gap-2">
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              disabled={busy}
+              data-testid="capture-retry-camera"
+              onClick={() => void handleStart()}
+            >
+              Retry camera
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              fullWidth
+              disabled={busy}
+              data-testid="capture-upload-fallback"
+              onClick={() => {
+                handleCancel();
+                onUploadInstead();
+              }}
+            >
+              Upload video
+            </Button>
+            <Button variant="ghost" size="lg" className="text-white" onClick={handleCancel}>
+              Close
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -526,23 +635,49 @@ export function LiveCapturePanel({
             muted
             playsInline
             className="h-full w-full object-cover"
+            onLoadedMetadata={() => {
+              captureDebug("video_metadata_loaded", {
+                width: videoRef.current?.videoWidth,
+                height: videoRef.current?.videoHeight,
+              });
+            }}
           />
-          <CaptureJointMapOverlay
-            videoRef={videoRef}
-            enabled={previewActive}
-            onPoseChange={handlePoseChange}
-          />
-          <CaptureReadinessOverlay
-            videoRef={videoRef}
-            cameraAngle={cameraAngle}
-            isRecording={isRecording}
-            rhythmEnabled
-            rhythmActive={rhythmActive}
-            rhythmSoundActive={rhythmSoundActive}
-            poseSnapshot={poseSnapshot}
-            showPills={false}
-            onSnapshotChange={setReadinessSnapshot}
-          />
+          <CaptureEnhancementsBoundary
+            onEnhancementFailed={handleEnhancementFailed}
+            fallback={null}
+          >
+            {!enhancementsFailed ? (
+              <>
+                <CaptureJointMapOverlay
+                  videoRef={videoRef}
+                  enabled={previewActive && poseDetectionEnabled}
+                  onPoseChange={handlePoseChange}
+                  onStatusChange={handleJointMapStatusChange}
+                />
+                <CaptureReadinessOverlay
+                  videoRef={videoRef}
+                  cameraAngle={cameraAngle}
+                  isRecording={isRecording}
+                  rhythmEnabled
+                  rhythmActive={rhythmActive}
+                  rhythmSoundActive={rhythmSoundActive}
+                  poseSnapshot={poseSnapshot}
+                  showPills={false}
+                  onSnapshotChange={setReadinessSnapshot}
+                  onReadinessFailed={handleReadinessFailed}
+                />
+              </>
+            ) : null}
+          </CaptureEnhancementsBoundary>
+          {jointMapUnavailable && jointMapErrorMessage ? (
+            <p
+              className="pointer-events-none absolute inset-x-4 top-[calc(max(4.5rem,env(safe-area-inset-top))+1rem)] z-[6] rounded-sm bg-black/70 px-3 py-2 text-center text-xs text-white/90 backdrop-blur-sm"
+              data-testid="capture-joint-map-unavailable-panel"
+              role="status"
+            >
+              {jointMapErrorMessage}
+            </p>
+          ) : null}
         </div>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center bg-black">
