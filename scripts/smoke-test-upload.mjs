@@ -39,10 +39,11 @@ import { randomUUID } from "crypto";
 
 // ─── Config ──────────────────────────────────────────────────────────────────
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+const SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
 const REP_VIDEOS_BUCKET =
-  process.env.SUPABASE_REP_VIDEOS_BUCKET || "rep-videos";
+  (process.env.SUPABASE_REP_VIDEOS_BUCKET || "rep-videos").replace(/\r/g, "").trim() ||
+  "rep-videos";
 
 // Minimum valid ftyp+mdat box — recognized as video/mp4 by most MIME sniffers.
 // Bytes: ftyp box (20 bytes) declaring isom brand + a zero-length mdat box.
@@ -167,13 +168,69 @@ async function main() {
     pass("BUCKET", `"${REP_VIDEOS_BUCKET}" file_size_limit = ${EXPECTED_VIDEO_SIZE_LIMIT} (150 MiB)`);
   }
 
-  // ── Synthetic test IDs ─────────────────────────────────────────────────────
+  // ── Synthetic test IDs + FK-safe athlete fixture ───────────────────────────
+  // sessions.athlete_id → athlete_profiles.id → profiles.id → auth.users.id
 
-  const TEST_ATHLETE_ID = randomUUID();
+  section("1b. Athlete fixture — auth user + profiles (FK prerequisites)");
+
+  const smokeEmail = `smoke-upload-${Date.now()}@vanta.test`;
+  const { data: createdAuth, error: authCreateErr } = await supabase.auth.admin.createUser({
+    email: smokeEmail,
+    password: randomUUID(),
+    email_confirm: true,
+    app_metadata: { role: "athlete" },
+    user_metadata: { role: "athlete", smoke_user: true, smoke_scope: "upload-smoke" },
+  });
+
+  if (authCreateErr || !createdAuth?.user?.id) {
+    fail("FIXTURE", "Create auth user for smoke athlete", authCreateErr?.message || "no user id");
+    summarize(startedAt);
+    process.exit(1);
+  }
+
+  const TEST_ATHLETE_ID = createdAuth.user.id;
   const TEST_SESSION_ID = randomUUID();
   const TEST_REP_ID     = randomUUID();
   const VIDEO_FILENAME  = "smoke-test-2026.mp4";
   const VIDEO_PATH      = buildVideoPath(TEST_ATHLETE_ID, TEST_SESSION_ID, TEST_REP_ID, VIDEO_FILENAME);
+
+  {
+    const { error } = await supabase.from("profiles").upsert(
+      {
+        id: TEST_ATHLETE_ID,
+        role: "athlete",
+        email: smokeEmail,
+        full_name: "Upload Smoke Athlete",
+        onboarding_completed: true,
+        metadata: { smoke_user: true, smoke_scope: "upload-smoke" },
+      },
+      { onConflict: "id" }
+    );
+    if (error) {
+      fail("FIXTURE", "Upsert profiles row", error.message);
+      await supabase.auth.admin.deleteUser(TEST_ATHLETE_ID);
+      summarize(startedAt);
+      process.exit(1);
+    }
+    pass("FIXTURE", "profiles row ready");
+  }
+  {
+    const { error } = await supabase.from("athlete_profiles").upsert(
+      {
+        id: TEST_ATHLETE_ID,
+        display_name: "Upload Smoke Athlete",
+        settings: { smoke_user: true },
+      },
+      { onConflict: "id" }
+    );
+    if (error) {
+      fail("FIXTURE", "Upsert athlete_profiles row", error.message);
+      await supabase.auth.admin.deleteUser(TEST_ATHLETE_ID);
+      summarize(startedAt);
+      process.exit(1);
+    }
+    pass("FIXTURE", "athlete_profiles row ready");
+  }
 
   console.log(`\n  Test IDs (will be cleaned up):`);
   console.log(`    athleteId  : ${TEST_ATHLETE_ID}`);
@@ -206,6 +263,7 @@ async function main() {
 
   if (sessionErr) {
     fail("SESSION", "INSERT into sessions", sessionErr.message);
+    await supabase.auth.admin.deleteUser(TEST_ATHLETE_ID);
     summarize(startedAt);
     process.exit(1);
   }
@@ -514,6 +572,14 @@ async function main() {
     fail("CLEANUP", "Delete sessions row", delSessErr.message);
   } else {
     pass("CLEANUP", "sessions row deleted");
+  }
+
+  // Delete auth user (cascades profiles + athlete_profiles)
+  const { error: delUserErr } = await supabase.auth.admin.deleteUser(TEST_ATHLETE_ID);
+  if (delUserErr) {
+    fail("CLEANUP", "Delete smoke auth user", delUserErr.message);
+  } else {
+    pass("CLEANUP", "Smoke auth user deleted (profile cascade)");
   }
 
   // ── Summary ───────────────────────────────────────────────────────────────
