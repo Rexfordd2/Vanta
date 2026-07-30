@@ -9,6 +9,7 @@
  */
 
 import { z } from "zod";
+import type { Json } from "@/lib/supabase/database.types";
 
 export const AGE_BANDS = ["under_13", "13_to_15", "16_to_17", "18_plus"] as const;
 export type AgeBand = (typeof AGE_BANDS)[number];
@@ -116,7 +117,7 @@ export function buildAthleteTrustSettings(
 export function mergeAthleteSettingsJson(
   existing: unknown,
   trust: AthleteTrustSettings
-): Record<string, unknown> {
+): Json {
   const base =
     existing && typeof existing === "object" && !Array.isArray(existing)
       ? { ...(existing as Record<string, unknown>) }
@@ -124,7 +125,7 @@ export function mergeAthleteSettingsJson(
   return {
     ...base,
     ...trust,
-  };
+  } as Json;
 }
 
 export const AGE_BAND_LABELS: Record<AgeBand, string> = {

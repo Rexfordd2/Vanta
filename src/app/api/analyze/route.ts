@@ -120,7 +120,7 @@ export async function POST(req: NextRequest) {
       "Too many analysis requests. Try again later.",
       429,
       undefined,
-      { "Retry-After": String(limit.retryAfterSec) }
+      { headers: { "Retry-After": String(limit.retryAfterSec) } }
     );
   }
 
