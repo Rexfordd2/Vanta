@@ -62,7 +62,7 @@ as other `/internal/*` routes (no query token).
 | **Outcome** | ☑ PASS |
 | **Date/Time** | 2026-07-30T19:16Z–19:17Z |
 | **Tester** | Playwright `@production-smoke` |
-| **Notes** | Historical MediaPipe CDN CSP console errors blocked real pose WASM. Fixed by self-hosting `/mediapipe/*`; workflow completion alone is not pose-proven grading. |
+| **Notes** | Historical MediaPipe CDN CSP console errors blocked real pose WASM. Fixed by self-hosting `/mediapipe/*` + middleware exclusion; workflow completion alone is not pose-proven grading. Preview asset smoke: `tmp/mediapipe-preview-smoke-result.json` (commit `1d9f19b`). Live real-person pose proof still blocked pending authorized fixture. |
 
 ---
 
