@@ -102,8 +102,20 @@ export async function signupAction(formData: FormData): Promise<void> {
   });
 
   if (error) {
-    if (error.message.toLowerCase().includes("already registered")) {
+    const message = (error.message ?? "").toLowerCase();
+    const code = String((error as { code?: string | null }).code ?? "").toLowerCase();
+    if (message.includes("already registered") || code === "user_already_exists") {
       redirect("/signup?error=already-registered");
+    }
+    if (
+      code === "over_email_send_rate_limit" ||
+      message.includes("email rate limit") ||
+      message.includes("only request this after")
+    ) {
+      redirect("/signup?error=email-rate-limit");
+    }
+    if (code === "email_address_invalid" || message.includes("email_address is invalid")) {
+      redirect("/signup?error=invalid-email");
     }
     redirect("/signup?error=signup-failed");
   }
@@ -122,7 +134,7 @@ export async function signupAction(formData: FormData): Promise<void> {
   // Create profile record immediately so the role is available on first login.
   const fullName = `${firstName} ${lastName}`.trim();
 
-  await admin.from("profiles").upsert(
+  const { error: profileError } = await admin.from("profiles").upsert(
     {
       id: data.user.id,
       role,
@@ -133,8 +145,14 @@ export async function signupAction(formData: FormData): Promise<void> {
     { onConflict: "id" }
   );
 
+  if (profileError) {
+    console.error("[auth/signup] profiles upsert failed:", profileError.message);
+    await admin.auth.admin.deleteUser(data.user.id);
+    redirect("/signup?error=profile-setup-failed");
+  }
+
   if (role === "athlete") {
-    await admin.from("athlete_profiles").upsert(
+    const { error: athleteProfileError } = await admin.from("athlete_profiles").upsert(
       {
         id: data.user.id,
         display_name: fullName,
@@ -143,16 +161,33 @@ export async function signupAction(formData: FormData): Promise<void> {
       },
       { onConflict: "id" }
     );
+    if (athleteProfileError) {
+      console.error(
+        "[auth/signup] athlete_profiles upsert failed:",
+        athleteProfileError.message
+      );
+      await admin.auth.admin.deleteUser(data.user.id);
+      redirect("/signup?error=profile-setup-failed");
+    }
   } else if (role === "coach") {
-    await admin.from("coach_profiles").upsert(
+    const { error: coachProfileError } = await admin.from("coach_profiles").upsert(
       { id: data.user.id },
       { onConflict: "id" }
     );
+    if (coachProfileError) {
+      console.error(
+        "[auth/signup] coach_profiles upsert failed:",
+        coachProfileError.message
+      );
+      await admin.auth.admin.deleteUser(data.user.id);
+      redirect("/signup?error=profile-setup-failed");
+    }
     try {
       await ensureDefaultCoachTeam(admin, data.user.id, `${fullName}'s team`);
     } catch (e) {
       console.error("[auth/signup] default team bootstrap failed:", e);
-      redirect("/signup?error=signup-failed");
+      await admin.auth.admin.deleteUser(data.user.id);
+      redirect("/signup?error=profile-setup-failed");
     }
   }
 

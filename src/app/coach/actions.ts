@@ -8,6 +8,7 @@
  */
 
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { getSessionRole } from "@/lib/auth/session-role";
 import { assignMissionFromRep } from "@/modules/missions";
 import { getScoringModel } from "@/modules/scoring-models";
 import {
@@ -41,6 +42,11 @@ async function getAuthenticatedCoach() {
 
   if (error || !user) {
     throw new Error("Not authenticated");
+  }
+
+  // Middleware is not authorization — server actions re-check coach role.
+  if (getSessionRole(user) !== "coach") {
+    throw new Error("Forbidden: coach role required");
   }
 
   return { user, supabase };

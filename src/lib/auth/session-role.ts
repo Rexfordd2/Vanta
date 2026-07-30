@@ -20,7 +20,7 @@ export function getSessionRole(user: User | null): UserRole | null {
   return null;
 }
 
-/** True when the JWT carries `user_metadata.role === "admin"`. */
+/** True when the JWT carries admin role (`app_metadata` preferred). */
 export function sessionHasAdminRole(user: User | null): boolean {
   return getSessionRole(user) === "admin";
 }

@@ -32,7 +32,13 @@ export default async function SignupPage({ searchParams }: Props) {
                   ? "Please select a valid role."
                   : error === "fields-required"
                     ? "All fields are required."
-                    : "Account creation failed. Please try again."}
+                    : error === "email-rate-limit"
+                      ? "Too many signup emails were requested. Wait a minute and try again."
+                      : error === "invalid-email"
+                        ? "Enter a valid email address."
+                        : error === "profile-setup-failed"
+                          ? "Account setup failed. Please try again."
+                          : "Account creation failed. Please try again."}
           </p>
         </div>
       )}

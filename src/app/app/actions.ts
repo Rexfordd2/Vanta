@@ -132,11 +132,20 @@ async function getAuthenticatedUser() {
   return { user, supabase };
 }
 
+/** Athlete mutations: auth + explicit athlete role (UI hiding is not enough). */
+async function getAuthenticatedAthlete() {
+  const auth = await getAuthenticatedUser();
+  if (getSessionRole(auth.user) !== "athlete") {
+    throw new Error("Forbidden: athlete role required");
+  }
+  return auth;
+}
+
 async function tryAthleteAuth(): Promise<
-  ApiResult<Awaited<ReturnType<typeof getAuthenticatedUser>>>
+  ApiResult<Awaited<ReturnType<typeof getAuthenticatedAthlete>>>
 > {
   try {
-    return apiOk(await getAuthenticatedUser());
+    return apiOk(await getAuthenticatedAthlete());
   } catch {
     return apiFail("UNAUTHORIZED", FRIENDLY_MESSAGES.UNAUTHORIZED);
   }

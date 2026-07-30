@@ -63,7 +63,13 @@ describe("spotify server actions", () => {
     mockCreateSupabase.mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: "athlete-actions-1" } },
+          data: {
+            user: {
+              id: "athlete-actions-1",
+              app_metadata: { role: "athlete" },
+              user_metadata: { role: "athlete" },
+            },
+          },
           error: null,
         }),
       },
@@ -76,32 +82,34 @@ describe("spotify server actions", () => {
 
     mockEnrich.mockResolvedValue(undefined);
 
-    mockCreateMusicTrack.mockResolvedValue({
-      id: "mt-uuid-1",
-      created_by: "athlete-actions-1",
-      provider: "spotify",
-      provider_track_id: TRACK_ID,
-      title: "Test Track",
-      artist: "Artist",
-      bpm: 130,
-      duration_ms: 180000,
-      artwork_url: null,
-      embed_url: "https://open.spotify.com/embed/track/tid-sp",
-      external_url: "https://open.spotify.com/track/tid-sp",
-      storage_path: null,
-      playback_type: "embed",
-      rights_status: "restricted",
-      license_label: null,
-      license_url: null,
-      movement_tags: [],
-      mood_tags: [],
-      visibility: "private",
-      is_app_preset: false,
-      raw_metadata: {},
-      preview_url: null,
-      created_at: "2026-01-01T00:00:00Z",
-      updated_at: "2026-01-01T00:00:00Z",
-    } satisfies Partial<MusicTrackRecord> as MusicTrackRecord);
+    mockCreateMusicTrack.mockImplementation(
+      async (_sb: unknown, _uid: unknown, normalized: { bpm: number | null }) => ({
+        id: "mt-uuid-1",
+        created_by: "athlete-actions-1",
+        provider: "spotify",
+        provider_track_id: TRACK_ID,
+        title: "Test Track",
+        artist: "Artist",
+        bpm: normalized.bpm,
+        duration_ms: 180000,
+        artwork_url: null,
+        embed_url: "https://open.spotify.com/embed/track/tid-sp",
+        external_url: "https://open.spotify.com/track/tid-sp",
+        storage_path: null,
+        playback_type: "embed",
+        rights_status: "restricted",
+        license_label: null,
+        license_url: null,
+        movement_tags: [],
+        mood_tags: [],
+        visibility: "private",
+        is_app_preset: false,
+        raw_metadata: {},
+        preview_url: null,
+        created_at: "2026-01-01T00:00:00Z",
+        updated_at: "2026-01-01T00:00:00Z",
+      })
+    );
   });
 
   it("searchSpotifyTracksAction returns tracks on success", async () => {
@@ -124,6 +132,25 @@ describe("spotify server actions", () => {
     if (!res.success) return;
     expect(res.data.bpmLookupDegraded).toBe(true);
     expect(res.data.tracks).toHaveLength(1);
+  });
+
+  it("importSpotifyTrackAction prefers manual BPM over automatic search BPM", async () => {
+    const picked = baseTrack();
+    picked.bpm = 130;
+    picked.bpmSource = "spotify_audio_features";
+
+    const res = await importSpotifyTrackAction({
+      result: picked,
+      bpm: 94,
+      playbackMode: "embed",
+    });
+
+    expect(res.success).toBe(true);
+    if (!res.success) return;
+    expect(res.data.track.bpm).toBe(94);
+    const [, , normalized] = mockCreateMusicTrack.mock.calls[0] ?? [];
+    expect(normalized).toMatchObject({ bpm: 94 });
+    expect(normalized.rawMetadata.spotify).toMatchObject({ bpm_source: "manual" });
   });
 
   it("importSpotifyTrackAction uses automatic BPM from search result when manual BPM is omitted", async () => {

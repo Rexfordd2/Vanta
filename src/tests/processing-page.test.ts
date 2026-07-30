@@ -210,7 +210,13 @@ function makeSupabaseMock(opts: {
   return {
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: userId } },
+        data: {
+          user: {
+            id: userId,
+            app_metadata: { role: "athlete" },
+            user_metadata: { role: "athlete" },
+          },
+        },
         error: null,
       }),
     },
