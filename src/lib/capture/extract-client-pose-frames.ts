@@ -17,37 +17,74 @@ import {
   type PoseQualityFailureReason,
 } from "@/lib/capture/pose-quality-gates";
 import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
+import { resolveVideoMimeType } from "@/lib/uploads/upload-validation";
 
 /** Default upper bound clips processing time (~6 fps × 72 ≈12s sampled). */
 const DEFAULT_MAX_SAMPLES = 72;
 
-function waitSeeked(video: HTMLVideoElement, timeoutMs = 9000): Promise<void> {
+function waitSeeked(
+  video: HTMLVideoElement,
+  signal?: AbortSignal,
+  timeoutMs = 9000
+): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Pose extraction aborted.", "AbortError"));
+      return;
+    }
     const id = window.setTimeout(() => {
-      video.removeEventListener("seeked", onSeeked);
+      cleanup();
       reject(new Error("Video seek timed out."));
     }, timeoutMs);
     const onSeeked = () => {
-      window.clearTimeout(id);
-      video.removeEventListener("seeked", onSeeked);
+      cleanup();
       resolve();
     };
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException("Pose extraction aborted.", "AbortError"));
+    };
+    const cleanup = () => {
+      window.clearTimeout(id);
+      video.removeEventListener("seeked", onSeeked);
+      signal?.removeEventListener("abort", onAbort);
+    };
     video.addEventListener("seeked", onSeeked);
+    signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+  signal?: AbortSignal
+): Promise<T> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("Pose extraction aborted.", "AbortError"));
+      return;
+    }
     const id = window.setTimeout(() => {
+      cleanup();
       reject(new Error(label));
     }, ms);
+    const onAbort = () => {
+      cleanup();
+      reject(new DOMException("Pose extraction aborted.", "AbortError"));
+    };
+    const cleanup = () => {
+      window.clearTimeout(id);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
     promise.then(
       (value) => {
-        window.clearTimeout(id);
+        cleanup();
         resolve(value);
       },
       (err) => {
-        window.clearTimeout(id);
+        cleanup();
         reject(err);
       }
     );
@@ -76,12 +113,24 @@ function blazeLandmarksRecord(
   return out;
 }
 
+function classifyAbortOrError(error: unknown): PoseQualityFailureReason {
+  if (error instanceof DOMException && error.name === "AbortError") {
+    return "aborted";
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  if (/abort/i.test(message)) return "aborted";
+  if (message.includes("timed out")) return "timeout";
+  return "decode_failed";
+}
+
 export interface ExtractPoseFramesOptions {
   /** Approximate sampled frames budget (spread across clip duration). */
   maxSamples?: number;
   /** Wall-clock budget for the whole extraction (ms). */
   timeoutMs?: number;
   cameraAngle?: string;
+  /** Cancel seek loop / landmarker work when the user navigates away. */
+  signal?: AbortSignal;
 }
 
 export interface ClientPoseExtractionResult {
@@ -89,6 +138,8 @@ export interface ClientPoseExtractionResult {
   ok: boolean;
   reason?: PoseQualityFailureReason;
   frameCount: number;
+  /** Frames that contained at least one pose landmark set (same as frameCount when ok). */
+  usableFrameCount: number;
   durationMs: number;
   sampleAttempts: number;
   multiPersonHits: number;
@@ -104,35 +155,42 @@ export async function extractClientPoseFromVideoFile(
 ): Promise<ClientPoseExtractionResult> {
   const empty = (
     reason: PoseQualityFailureReason,
-    durationMs = 0
+    durationMs = 0,
+    extras?: Partial<ClientPoseExtractionResult>
   ): ClientPoseExtractionResult => ({
     frames: [],
     ok: false,
     reason,
     frameCount: 0,
+    usableFrameCount: 0,
     durationMs,
     sampleAttempts: 0,
     multiPersonHits: 0,
+    ...extras,
   });
 
   if (typeof window === "undefined") {
     return empty("wasm_unavailable");
   }
 
+  const mime = resolveVideoMimeType(file);
+  if (!mime) {
+    return empty("unsupported_mime");
+  }
+
   const timeoutMs = options?.timeoutMs ?? POSE_EXTRACTION_TIMEOUT_MS;
   const started = performance.now();
+  const signal = options?.signal;
 
   try {
     return await withTimeout(
       runExtraction(file, options),
       timeoutMs,
-      "Pose extraction timed out."
+      "Pose extraction timed out.",
+      signal
     );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const reason: PoseQualityFailureReason = message.includes("timed out")
-      ? "timeout"
-      : "decode_failed";
+    const reason = classifyAbortOrError(error);
     const durationMs = Math.round(performance.now() - started);
     emitAnalysisMetric({
       name: "pose_extraction_failed",
@@ -146,12 +204,16 @@ async function runExtraction(
   file: File,
   options?: ExtractPoseFramesOptions
 ): Promise<ClientPoseExtractionResult> {
+  const signal = options?.signal;
   const maxSamples =
     typeof options?.maxSamples === "number" && Number.isFinite(options.maxSamples)
       ? Math.min(120, Math.max(12, Math.floor(options.maxSamples)))
       : DEFAULT_MAX_SAMPLES;
 
   const landmarker = await getPoseLandmarker();
+  if (signal?.aborted) {
+    throw new DOMException("Pose extraction aborted.", "AbortError");
+  }
   if (!landmarker) {
     emitAnalysisMetric({
       name: "pose_extraction_failed",
@@ -162,6 +224,7 @@ async function runExtraction(
       ok: false,
       reason: "wasm_unavailable",
       frameCount: 0,
+      usableFrameCount: 0,
       durationMs: 0,
       sampleAttempts: 0,
       multiPersonHits: 0,
@@ -169,22 +232,41 @@ async function runExtraction(
   }
 
   let objectUrl: string | null = null;
+  let video: HTMLVideoElement | null = null;
   try {
     objectUrl = URL.createObjectURL(file);
-    const video = document.createElement("video");
+    video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
     video.preload = "auto";
     video.src = objectUrl;
 
     await new Promise<void>((resolve, reject) => {
-      video.addEventListener("loadedmetadata", () => resolve(), { once: true });
-      video.addEventListener(
-        "error",
-        () => reject(new Error("Video metadata failed to load.")),
-        { once: true }
-      );
-      void video.load();
+      if (signal?.aborted) {
+        reject(new DOMException("Pose extraction aborted.", "AbortError"));
+        return;
+      }
+      const onAbort = () => {
+        cleanupMeta();
+        reject(new DOMException("Pose extraction aborted.", "AbortError"));
+      };
+      const onMeta = () => {
+        cleanupMeta();
+        resolve();
+      };
+      const onError = () => {
+        cleanupMeta();
+        reject(new Error("Video metadata failed to load."));
+      };
+      const cleanupMeta = () => {
+        video?.removeEventListener("loadedmetadata", onMeta);
+        video?.removeEventListener("error", onError);
+        signal?.removeEventListener("abort", onAbort);
+      };
+      video!.addEventListener("loadedmetadata", onMeta, { once: true });
+      video!.addEventListener("error", onError, { once: true });
+      signal?.addEventListener("abort", onAbort, { once: true });
+      void video!.load();
     });
 
     const durationSecRaw = Number.isFinite(video.duration) ? video.duration : 0;
@@ -202,6 +284,7 @@ async function runExtraction(
         ok: false,
         reason: tooLong,
         frameCount: 0,
+        usableFrameCount: 0,
         durationMs,
         sampleAttempts: 0,
         multiPersonHits: 0,
@@ -222,6 +305,10 @@ async function runExtraction(
     const denom = Math.max(sampleCount - 1, 1);
 
     for (let i = 0; i < sampleCount; i++) {
+      if (signal?.aborted) {
+        throw new DOMException("Pose extraction aborted.", "AbortError");
+      }
+
       const timestampMs =
         effectiveDuration <= 0.05 ? 0 : Math.round((durationMsEff * i) / denom);
 
@@ -230,7 +317,7 @@ async function runExtraction(
         Math.max(effectiveDuration - 1 / 30, 0)
       );
 
-      await waitSeeked(video);
+      await waitSeeked(video, signal);
 
       try {
         const result = landmarker.detectForVideo(video, timestampMs);
@@ -251,6 +338,7 @@ async function runExtraction(
       }
     }
 
+    const usableFrameCount = frames.length;
     const assessment = assessPoseFrames(frames, {
       sampleAttempts: sampleCount,
       multiPersonHits,
@@ -271,6 +359,7 @@ async function runExtraction(
         ok: false,
         reason: assessment.reason,
         frameCount: frames.length,
+        usableFrameCount,
         durationMs,
         sampleAttempts: sampleCount,
         multiPersonHits,
@@ -290,11 +379,15 @@ async function runExtraction(
       frames,
       ok: true,
       frameCount: frames.length,
+      usableFrameCount,
       durationMs,
       sampleAttempts: sampleCount,
       multiPersonHits,
     };
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
     console.error("[pose] extractClientPoseFromVideoFile:", error);
     emitAnalysisMetric({
       name: "pose_extraction_failed",
@@ -305,11 +398,21 @@ async function runExtraction(
       ok: false,
       reason: "decode_failed",
       frameCount: 0,
+      usableFrameCount: 0,
       durationMs: 0,
       sampleAttempts: 0,
       multiPersonHits: 0,
     };
   } finally {
+    if (video) {
+      try {
+        video.removeAttribute("src");
+        video.load();
+      } catch {
+        /* ignore */
+      }
+      video = null;
+    }
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   }
 }

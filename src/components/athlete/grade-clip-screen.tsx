@@ -63,6 +63,7 @@ import {
 } from "@/app/app/actions";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { disposePoseLandmarker } from "@/lib/capture/pose-landmarker-client";
 import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import {
@@ -272,6 +273,15 @@ export function GradeClipScreen() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pipelineLockRef = useRef(false);
   const resumeCheckedRef = useRef(false);
+  const poseAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      poseAbortRef.current?.abort();
+      poseAbortRef.current = null;
+      disposePoseLandmarker();
+    };
+  }, []);
 
   const movementParam = searchParams.get("movement");
   const gameModeIdParam = searchParams.get("gameModeId");
@@ -552,8 +562,14 @@ export function GradeClipScreen() {
       let poseFrameCount = 0;
       if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
         try {
-          const pose = await extractClientPoseFromVideoFile(file, { cameraAngle });
-          poseFrameCount = pose.frameCount;
+          poseAbortRef.current?.abort();
+          const abort = new AbortController();
+          poseAbortRef.current = abort;
+          const pose = await extractClientPoseFromVideoFile(file, {
+            cameraAngle,
+            signal: abort.signal,
+          });
+          poseFrameCount = pose.usableFrameCount || pose.frameCount;
           if (pose.ok && pose.frames.length >= MIN_FRAMES_REQUIRED) {
             await uploadRepPoseSidecarFromClient({
               bucket,
@@ -584,6 +600,9 @@ export function GradeClipScreen() {
             reason: "decode_failed",
             frameCount: 0,
           });
+        } finally {
+          disposePoseLandmarker();
+          poseAbortRef.current = null;
         }
       }
 

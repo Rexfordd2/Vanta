@@ -1,0 +1,16 @@
+MediaPipe Tasks Vision runtime assets
+=====================================
+
+Package: @mediapipe/tasks-vision@0.10.21
+License: Apache License 2.0
+Copyright: Google LLC / MediaPipe authors
+
+The WASM files under public/mediapipe/wasm/ are copied from the npm package
+node_modules/@mediapipe/tasks-vision/wasm for same-origin serving.
+
+The Pose Landmarker lite model under public/mediapipe/models/ is the official
+MediaPipe model asset (float16 lite) hosted by Google and mirrored locally for
+production CSP compliance.
+
+See: https://developers.google.com/mediapipe
+See also the Apache-2.0 license text distributed with @mediapipe/tasks-vision.

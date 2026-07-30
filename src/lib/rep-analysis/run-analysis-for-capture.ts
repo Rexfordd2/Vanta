@@ -24,6 +24,7 @@ import {
   emitAnalysisMetric,
 } from "@/lib/analysis/analysis-metrics";
 import { isInsufficientDataAdapter } from "@/modules/analysis-adapters/insufficient-data-result";
+import { deriveRepCaptureAnalysisStatus } from "@/lib/analysis/derive-capture-analysis-status";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -96,7 +97,6 @@ export async function runAnalysisForCaptureId(
 
     const scoringModel = getScoringModel(movementId);
     const hasPoseFrames = poseFrames != null && poseFrames.length >= MIN_FRAMES_REQUIRED;
-    const supplementaryRawPayload = buildPoseSupplementaryRawPayload(poseFrames);
     const result = orchestrateAnalysis(
       {
         repId: captureId,
@@ -107,6 +107,23 @@ export async function runAnalysisForCaptureId(
       },
       { isDemoMode: false }
     );
+
+    const analysisDurationMs = Date.now() - startedAt;
+    const insufficient = isInsufficientDataAdapter(result);
+    const supplementaryRawPayload = buildPoseSupplementaryRawPayload(poseFrames, {
+      adapterId: result.adapterId,
+      frameCount,
+      usableFrameCount: frameCount,
+      confidence: result.confidenceScore,
+      requiresReview: result.confidenceRating.requiresReview || insufficient,
+      failureReason: insufficient
+        ? result.confidenceRating.reasons[0] ?? "insufficient_movement_data"
+        : null,
+      reviewReason: result.confidenceRating.requiresReview
+        ? result.confidenceRating.reasons[0] ?? "requires_review"
+        : null,
+      analysisDurationMs,
+    });
 
     const videoGrade = await computeVideoGradeForRepCapture(
       supabase,
@@ -134,8 +151,6 @@ export async function runAnalysisForCaptureId(
 
     const written = await writeRepAnalysis(supabase, payload);
 
-    const analysisDurationMs = Date.now() - startedAt;
-    const insufficient = isInsufficientDataAdapter(result);
     const band = confidenceBandFromScore(result.confidenceScore, {
       insufficient,
     });
@@ -172,10 +187,11 @@ export async function runAnalysisForCaptureId(
       totalScore: effectiveScore,
     };
 
+    const captureStatus = deriveRepCaptureAnalysisStatus(result);
     await supabase
       .from("rep_captures")
       .update({
-        analysis_status: "graded",
+        analysis_status: captureStatus,
         primary_score: payload.analysis.primary_score,
         rep_band: payload.analysis.rep_band,
       })

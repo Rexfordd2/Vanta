@@ -292,7 +292,7 @@ Source: `src/config/feature-flags.ts`
 | Stripe API + webhook endpoint | Billing |
 | Spotify Web API | Music Bank / BPM (optional) |
 | SoundCloud API | Music Bank import (optional) |
-| MediaPipe WASM CDN (`cdn.jsdelivr.net` / Google storage model) | Client pose |
+| MediaPipe WASM + model (same-origin `/mediapipe/*`) | Client pose |
 | Vercel | Hosting |
 
 **Contradiction:** README / SHIP_CHECKLIST / LAUNCH_CHECKLIST still say “apply **three** migrations.” Code requires **many more** for video pipeline, music, games, capture manifest.

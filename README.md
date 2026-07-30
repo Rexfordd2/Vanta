@@ -21,6 +21,8 @@ Vanta is a **coach-first movement-correction platform** for football speed-power
 
 **Live camera capture** remains **disabled by default** until separately verified. Rhythm / metronome, Just Lift, and Music Bank may exist as optional utilities and must not obscure the primary correction workflow. Synthetic or seeded analysis is allowed only in explicit demo mode.
 
+**Client pose (MediaPipe):** Production loads WASM + the Pose Landmarker lite model from same-origin `/mediapipe/*` (synced by `npm run mediapipe:sync` / `postinstall`). `analysis_status=graded` requires usable landmark frames and real adapter metrics — workflow completion alone is not a grade. See [`docs/VANTA_ANALYSIS_PIPELINE.md`](docs/VANTA_ANALYSIS_PIPELINE.md).
+
 Canonical contract: [`docs/VANTA_V1_SCOPE.md`](docs/VANTA_V1_SCOPE.md). Decisions log: [`docs/VELOX_TO_VANTA_DECISIONS.md`](docs/VELOX_TO_VANTA_DECISIONS.md). Sequencing: [`docs/VANTA_NOW_NEXT_LATER.md`](docs/VANTA_NOW_NEXT_LATER.md).
 
 ---

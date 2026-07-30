@@ -11,8 +11,10 @@ Upload clip (Grade → file picker)
   → uploadRepVideoWithProgress (Storage bucket rep-videos)
   → stampRepVideoUploadAction (video_path + storage_bucket)
   → extractClientPoseFromVideoFile (browser MediaPipe PoseLandmarker)
+       same-origin WASM: /mediapipe/wasm (synced from @mediapipe/tasks-vision)
+       same-origin model: /mediapipe/models/pose_landmarker_lite.task
        samples ≤ ~6 fps, max 72 frames, rejects > 90s clips
-       quality gates: no person / multi-person / low visibility / timeout
+       quality gates: no person / multi-person / low visibility / timeout / abort
   → uploadRepPoseSidecarFromClient (JSON LandmarkFrame[] sidecar)
   → triggerRepAnalysisFromCaptureAction
   → runRepVideoPipelineWithClient
@@ -23,8 +25,23 @@ Upload clip (Grade → file picker)
          → scoreRep → confidenceRating
        OR insufficient-data (score 0, empty metrics, requiresReview)
   → writeRepAnalysis (rep_analyses + metric_scores / faults / cues)
+  → rep_captures.analysis_status:
+       graded        only when usable observations + non-empty metrics + not requiresReview
+       needs_review  insufficient-data / low confidence / empty metrics
   → /app/processing/[repId] → /app/result/[repId]
 ```
+
+**Self-hosted MediaPipe runtime**
+
+| Asset | Path | Source |
+|-------|------|--------|
+| WASM glue + binaries | `/mediapipe/wasm/*` | `npm run mediapipe:sync` copies from `node_modules/@mediapipe/tasks-vision/wasm` |
+| Pose Landmarker lite | `/mediapipe/models/pose_landmarker_lite.task` | Official Google model mirrored at sync time |
+| License notice | `/mediapipe/NOTICE` | Apache-2.0 attribution |
+
+CSP: same-origin `script-src` / `worker-src 'self' blob:` / `'wasm-unsafe-eval'`. **jsDelivr is not required** for core pose analysis.
+
+`npm run mediapipe:verify` (also run from `preflight:repo` and `prebuild`) fails the gate if assets are missing after a clean install.
 
 **Outputs when automation succeeds**
 
@@ -58,12 +75,17 @@ Failure reasons routed to review (no fake grade):
 | `wasm_unavailable` | MediaPipe failed to load |
 | `decode_failed` | Video could not be decoded |
 | `timeout` | Extraction exceeded 45s |
+| `aborted` | User navigated away / AbortSignal |
 | `clip_too_long` | Duration > 90s |
 | `no_person` | No pose on sampled frames |
 | `multiple_people` | Second pose on ≥25% of samples |
 | `low_visibility` | Mean landmark visibility < 0.35 |
 | `insufficient_frames` | < `MIN_FRAMES_REQUIRED` (5) |
+| `unsupported_mime` | MIME/extension not accepted |
 | Server missing sidecar | Same insufficient-data adapter |
+
+**Status truth rule:** Workflow completion alone is **not** “analysis passed.”
+`rep_captures.analysis_status = graded` requires usable landmarks, production adapter metrics, and no review hold. Otherwise persist `needs_review` (or `failed` / `grading_failed` on hard errors).
 
 `manualReviewFallback` **does not invent scores of 50**. It returns the same insufficient-data shape.
 

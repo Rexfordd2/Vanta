@@ -160,7 +160,7 @@ Screenshots / artifacts:
 
 1. **Stripe deferred** — checkout/webhook env unset; readiness WARN; unit smoke covers handlers.
 2. **Invite email SMTP** — `provider_failure` / 502; use admin invite-link script until provider fixed (`docs/VANTA_EMAIL_DELIVERY_CHECKLIST.md`).
-3. **MediaPipe CDN CSP** — console CSP blocks jsDelivr wasm for live camera path; upload-first grading still completed.
+3. **MediaPipe CDN CSP (historical)** — Production previously loaded WASM from jsDelivr; CSP blocked it, so pose extraction failed while the analysis workflow could still write a terminal status. **Mitigated** on `fix/vanta-mediapipe-production`: same-origin `/mediapipe/wasm` + `/mediapipe/models`, and `analysis_status=graded` only when usable observations produced real metrics (else `needs_review`). Prior “upload smoke passed” evidence is **not** pose-proven analysis.
 4. **Game beat-counter step** — production-smoke FAIL on beat UI; not a V1 hard gate.
 5. **Mobile Safari/Android + Lighthouse** — pending manual / blocked tooling this session.
 6. **Local `.env.local` INTERNAL_READINESS_SECRET** — fingerprint differs from Vercel; use `.env.production.secure` for probes.

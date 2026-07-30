@@ -265,6 +265,7 @@ function runRepoChecks() {
   header("Repo — SHIP_CHECKLIST §1 [C]");
   const steps = [
     ["type-check", "npm run type-check"],
+    ["mediapipe-assets", "npm run mediapipe:verify"],
     ["test",       "npm run test"],
     ["lint",       "npm run lint"],
     ["build",      "npm run build"],

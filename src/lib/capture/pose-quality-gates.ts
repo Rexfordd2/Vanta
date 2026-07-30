@@ -27,7 +27,8 @@ export type PoseQualityFailureReason =
   | "timeout"
   | "wasm_unavailable"
   | "decode_failed"
-  | "unsupported_mime";
+  | "unsupported_mime"
+  | "aborted";
 
 export interface PoseQualityAssessment {
   ok: boolean;

@@ -7,9 +7,9 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 
 | Scenario | Expected athlete outcome | Automated score? | Route |
 |----------|--------------------------|------------------|-------|
-| Valid supported clip (side angle, one athlete, good light, MP4/WebM/MOV) | Graded result + “Automated analysis” | Yes (if landmarks usable) | Auto publish when confidence ≥ medium/high rules |
-| No person detected | Ungraded + tips | No | Manual review |
-| Multiple people in frame | Ungraded | No | Manual review |
+| Valid supported clip (side angle, one athlete, good light, MP4/WebM/MOV) | Graded result + “Automated analysis”; `analysis_status=graded` | Yes (if landmarks usable, ≥5 frames) | Auto publish when confidence ≥ medium/high rules |
+| No person detected | Ungraded + tips; `analysis_status=needs_review` | No | Manual review |
+| Multiple people in frame | Ungraded; `needs_review` | No | Manual review |
 | Low visibility / dark / joints cut off | Ungraded or low-confidence hold | No synthetic metrics | Manual review |
 | Wrong camera angle (front when preferred) | Lower confidence; may abort if below threshold | Only if confidence ≥ abort | Review if low |
 | Clip too long (> 90s) | Pose extraction fails; insufficient-data | No | Manual review |
@@ -17,11 +17,22 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 | Empty `file.type` + valid extension | MIME resolved from extension; upload proceeds | Same as valid | Auto / review per pose |
 | Upload interrupted | Error state; storage cleaned on failed stamp | No | Retry |
 | Pose extraction timeout (> 45s) | Empty frames → insufficient-data | No | Manual review |
-| Low confidence after scoring | Score held; coach banner | Not published | Manual review |
+| WASM/model load failure (historical CDN CSP) | Mitigated by same-origin `/mediapipe/*` | No | Manual review |
+| Low confidence after scoring | Score held; coach banner; **not** `graded` | Not published | Manual review |
 | Manual-review routing | Coach queue | Coach may publish | Coach |
 | No synthetic result (no frames) | Score 0, empty metrics, Ungraded | **Forbidden to invent** | Manual review |
 | Repeated mount/unmount (live overlay when enabled) | No restart-loop crash; dispose landmarker | N/A | Cleanup verified in tests |
 | Duplicate analysis trigger | Pipeline skips terminal / recent duplicate | Idempotent | No double write |
+
+## Runtime assets
+
+| Asset | URL (same origin) | Sync |
+|-------|-------------------|------|
+| WASM | `/mediapipe/wasm/vision_wasm_*.{js,wasm}` | `npm run mediapipe:sync` / `postinstall` |
+| Model | `/mediapipe/models/pose_landmarker_lite.task` | Downloaded at sync time |
+| Min usable frames | `MIN_FRAMES_REQUIRED = 5` | `landmark-extractor.ts` |
+
+**Do not** treat prior “upload smoke passed” evidence as pose-proven analysis when MediaPipe loaded from jsDelivr under a CSP that blocked WASM.
 
 ## Device limitations
 

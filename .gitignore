@@ -23,6 +23,11 @@
 *.pem
 tmp/
 
+# MediaPipe runtime binaries (synced by scripts/sync-mediapipe-assets.mjs / postinstall)
+/public/mediapipe/wasm/
+/public/mediapipe/models/
+!/public/mediapipe/NOTICE
+
 # debug
 npm-debug.log*
 yarn-debug.log*

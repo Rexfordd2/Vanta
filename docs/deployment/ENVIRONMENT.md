@@ -184,7 +184,8 @@ All have safe in-code defaults in `src/config/feature-flags.ts`. Set only to ove
 | `NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK` | `true` | Client + Server | `true` = low-confidence reps routed to coach review queue (production-safe). |
 | `NEXT_PUBLIC_ENABLE_GAME_MODE` | `false` | Client + Server | Enables the game-modes beta surface (`/app/game-modes`, related nav/routes). Keep `false` outside beta rollout. |
 | `NEXT_PUBLIC_CLIENT_POSE` | `true` (when unset / empty) | Client + Server | `false` skips browser MediaPipe pose sampling before `analyzeRepAction`; scoring falls back to paths without frame data. |
-| `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE` | pinned jsDelivr default in code | Client | Optional CDN prefix for Mediapipe WASM assets; set if your CSP blocks the default origin. |
+| `NEXT_PUBLIC_MEDIAPIPE_WASM_BASE` | `/mediapipe/wasm` (same-origin default) | Client | Override only for experiments. Production uses self-hosted assets from `scripts/sync-mediapipe-assets.mjs`. |
+| `NEXT_PUBLIC_MEDIAPIPE_MODEL_URL` | `/mediapipe/models/pose_landmarker_lite.task` | Client | Optional override for the Pose Landmarker model URL. |
 | `ENABLE_DEBUG_LOGGING` | `false` | Server-only | No debug logs emitted. |
 | `SKIP_ANALYSIS_CACHE` | `false` | Server-only | Analysis cache enabled (normal operation). |
 

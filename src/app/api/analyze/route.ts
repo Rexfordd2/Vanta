@@ -48,6 +48,7 @@ import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extrac
 import {
   mapScoringResultToWritePayload,
 } from "@/lib/supabase/repositories/analysis-mapper";
+import { deriveRepCaptureAnalysisStatus } from "@/lib/analysis/derive-capture-analysis-status";
 import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-for-result";
 import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
 import { logServerFailure } from "@/lib/server/server-observability";
@@ -252,7 +253,6 @@ export async function POST(req: NextRequest) {
   const resolvedScoringModelId =
     body.scoringModelId ?? getScoringModel(ownedCapture.movement_id).id;
 
-  const supplementaryRawPayload = buildPoseSupplementaryRawPayload(body.poseFrames);
   const hasPoseFrames =
     body.poseFrames != null && body.poseFrames.length >= MIN_FRAMES_REQUIRED;
 
@@ -287,6 +287,20 @@ export async function POST(req: NextRequest) {
       500
     );
   }
+
+  const supplementaryRawPayload = buildPoseSupplementaryRawPayload(body.poseFrames, {
+    adapterId: result.adapterId,
+    frameCount: body.poseFrames?.length ?? 0,
+    usableFrameCount: body.poseFrames?.length ?? 0,
+    confidence: result.confidenceScore,
+    requiresReview: result.confidenceRating.requiresReview,
+    failureReason: result.confidenceRating.requiresReview
+      ? result.confidenceRating.reasons[0] ?? null
+      : null,
+    reviewReason: result.confidenceRating.requiresReview
+      ? result.confidenceRating.reasons[0] ?? null
+      : null,
+  });
 
   let videoGrade: Awaited<ReturnType<typeof computeVideoGradeForRepCapture>>;
   try {
@@ -328,10 +342,11 @@ export async function POST(req: NextRequest) {
     const written = await writeRepAnalysis(supabase, payload);
     repAnalysisId = written.analysis.id;
 
+    const captureStatus = deriveRepCaptureAnalysisStatus(result);
     await supabase
       .from("rep_captures")
       .update({
-        analysis_status: "graded",
+        analysis_status: captureStatus,
         primary_score: payload.analysis.primary_score,
         rep_band: payload.analysis.rep_band,
       })
