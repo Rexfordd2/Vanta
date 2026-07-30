@@ -1,9 +1,11 @@
 # Beta Rollback Plan
 
+> **V1 note (2026-07-30):** Current production alias is https://vanta-beta.vercel.app @ app commit `5131dd45f722565188540b909b743ebded6d57a4` (`dpl_E3946V51VF5G7tB4gYwojCwa6S8m`). Rollback candidate: promote prior Production deploy `https://vanta-p8u8rr3co-athleteledger.vercel.app`. Full evidence: [`VANTA_V1_RELEASE_REPORT.md`](VANTA_V1_RELEASE_REPORT.md).
+
 - **Phase:** 5 — Closed Beta Week 1
 - **Trigger:** Use this plan when a stop condition is met (see `docs/BETA_COHORT_RUNBOOK.md` §8) or when any Critical-severity bug is confirmed.
 - **Payment posture:** Stripe remains deferred throughout rollback — do not activate billing.
-- **Last updated:** 2026-05-02
+- **Last updated:** 2026-07-30
 
 ---
 

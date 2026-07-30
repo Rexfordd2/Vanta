@@ -11,7 +11,8 @@
 
 | Item | Value |
 |------|--------|
-| Release commit SHA (gate fixes) | `5131dd45f722565188540b909b743ebded6d57a4` |
+| Release commit SHA (gate fixes / verified app) | `5131dd45f722565188540b909b743ebded6d57a4` |
+| Publish commit (docs + preflight isolation) | `314df4f6697a3712a3478af9626f56e8a1840ee5` |
 | Prior feature tip | `ae1888d057ca39c8b922008bc932a4f6a7f52c0c` |
 | Production URL | https://vanta-beta.vercel.app |
 | Also aliased | https://vanta-athleteledger.vercel.app |
@@ -19,7 +20,7 @@
 | Deployment URL | https://vanta-6l907f92i-athleteledger.vercel.app |
 | Preview (SSO-gated) | `dpl_7AWEzzDrXhbWjzpaJHms6P3VPAfE` → https://vanta-hp05hw5d3-athleteledger.vercel.app |
 | Live `appVersion` at smoke | `5131dd45f722565188540b909b743ebded6d57a4` |
-| Tag (after this report lands) | `v1.0.0` |
+| Tag | `v1.0.0` → publish commit `314df4f` |
 | Supabase project host | `puwjpnmlfwaxtrjtxxsj.supabase.co` |
 
 ---
