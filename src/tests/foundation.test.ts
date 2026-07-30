@@ -94,6 +94,10 @@ describe("Feature flags", () => {
   it("gameMode defaults to false", () => {
     expect(FLAGS.gameMode).toBe(false);
   });
+
+  it("liveCamera defaults to false (upload-first)", () => {
+    expect(FLAGS.liveCamera).toBe(false);
+  });
 });
 
 // ─── Movements ────────────────────────────────────────────────────────────────
@@ -338,14 +342,17 @@ describe("Stub analysis adapter", () => {
     });
     expect(result.confidenceRating.level).toBe("low");
     expect(result.publishedToAthlete).toBe(false);
+    expect(result.metricScores).toEqual([]);
+    expect(result.totalScore).toBe(0);
   });
 
-  it("routes low-confidence results to review", async () => {
+  it("routes low-confidence results to review without fabricating metrics", async () => {
     const result = await manualReviewFallback.analyze({
       repId: "low-conf-rep-2",
       movementId: "sprint-mechanics",
       confidenceOverride: 20,
     });
     expect(result.nextAction).toBe("review");
+    expect(result.metricScores).toHaveLength(0);
   });
 });

@@ -62,7 +62,8 @@ import {
   type AthleteHistoryItem,
 } from "@/app/app/actions";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
-import { extractClientPoseFramesFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import {
   deleteRepVideoFromBrowser,
@@ -340,6 +341,7 @@ export function GradeClipScreen() {
     uploadPhase.phase !== "capture_error";
 
   useEffect(() => {
+    if (!FLAGS.liveCamera) return;
     const shouldAutoOpen =
       searchParams.get("capture") === "open" ||
       (gameContext != null && !captureAutoOpenedRef.current);
@@ -526,18 +528,51 @@ export function GradeClipScreen() {
 
       setUploadPhase({ phase: "processing" });
 
+      emitAnalysisMetric({
+        name: "analysis_started",
+        props: {
+          movementId,
+          source: opts.source === "record" ? "record" : "upload",
+          hasPoseFrames: false,
+        },
+      });
+      track("analysis_started", {
+        movementId,
+        source: opts.source === "record" ? "record" : "upload",
+        hasPoseFrames: false,
+      });
+
+      let poseFrameCount = 0;
       if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
         try {
-          const frames = await extractClientPoseFramesFromVideoFile(file);
-          if (frames.length >= MIN_FRAMES_REQUIRED) {
+          const pose = await extractClientPoseFromVideoFile(file, { cameraAngle });
+          poseFrameCount = pose.frameCount;
+          if (pose.ok && pose.frames.length >= MIN_FRAMES_REQUIRED) {
             await uploadRepPoseSidecarFromClient({
               bucket,
               videoStoragePath: path,
-              poseFrames: frames,
+              poseFrames: pose.frames,
+            });
+            track("pose_extraction_completed", {
+              frameCount: pose.frameCount,
+              durationMs: pose.durationMs,
+            });
+          } else {
+            track("pose_extraction_failed", {
+              reason: pose.reason ?? "insufficient_frames",
+              frameCount: pose.frameCount,
+            });
+            track("routed_to_manual_review", {
+              movementId,
+              reason: pose.reason ?? "insufficient_frames",
             });
           }
         } catch (poseErr) {
           console.warn("[GradeClipScreen] pose sidecar skipped", { repCaptureId, error: poseErr });
+          track("pose_extraction_failed", {
+            reason: "decode_failed",
+            frameCount: 0,
+          });
         }
       }
 
@@ -553,15 +588,30 @@ export function GradeClipScreen() {
       }
 
       track("clip_upload", { movementId, source: opts.source, cameraAngle, sessionId });
+      const requiresReview = poseFrameCount < MIN_FRAMES_REQUIRED;
       track("analysis_completed", {
         repId: repCaptureId,
         movementId,
         score:
-          handoff.data.outcome === "triggered" ? handoff.data.totalScore ?? 0 : 0,
-        confidenceLevel: "medium",
-        requiresReview: false,
+          handoff.data.outcome === "triggered"
+            ? handoff.data.totalScore ?? 0
+            : 0,
+        confidenceLevel: requiresReview ? "low" : "medium",
+        requiresReview,
         provider: "production",
+        frameCount: poseFrameCount,
       });
+      if (requiresReview) {
+        emitAnalysisMetric({
+          name: "routed_to_manual_review",
+          props: {
+            movementId,
+            reason: "insufficient_pose_frames",
+            confidenceBand: "low",
+            frameCount: poseFrameCount,
+          },
+        });
+      }
 
       setResultRefreshKey((k) => k + 1);
       setUploadPhase({ phase: "graded" });
@@ -811,24 +861,28 @@ export function GradeClipScreen() {
               </div>
             ) : null}
 
-            <div>
-              <p className="label mb-3">Record live video</p>
-              <Button
-                variant="primary"
-                size="lg"
-                fullWidth
-                disabled={busy}
-                onClick={() => setCaptureOpen(true)}
-              >
-                Record live video
-              </Button>
-              <p className="text-caption mt-2 text-center">
-                Opens full-screen capture with BPM cues and setup guide.
-              </p>
-            </div>
+            {FLAGS.liveCamera ? (
+              <div>
+                <p className="label mb-3">Record live video</p>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  disabled={busy}
+                  onClick={() => setCaptureOpen(true)}
+                >
+                  Record live video
+                </Button>
+                <p className="text-caption mt-2 text-center">
+                  Opens full-screen capture with BPM cues and setup guide.
+                </p>
+              </div>
+            ) : null}
 
-            <div className="border-t border-edge/55 pt-6">
-              <p className="label mb-3">Upload from camera roll</p>
+            <div className={FLAGS.liveCamera ? "border-t border-edge/55 pt-6" : undefined}>
+              <p className="label mb-3">
+                {FLAGS.liveCamera ? "Upload from camera roll" : "Upload a clip"}
+              </p>
               <input
                 ref={fileInputRef}
                 type="file"
@@ -951,41 +1005,43 @@ export function GradeClipScreen() {
 
       </main>
 
-      <FullScreenCaptureViewer
-        open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
-        title={gameChallenge?.name ?? "Grade Clip"}
-        subtitle={
-          gameMode && gameChallenge
-            ? `${gameMode.name} · ${gameTargetBpm != null ? `${gameTargetBpm} BPM` : "No target BPM"}`
-            : undefined
-        }
-        cameraAngleLabel={cameraAngleLabel(cameraAngle)}
-        captureTag={captureTag}
-        soundStatus={captureSoundStatus}
-        soundMode={captureSoundMode}
-      >
-        <LiveCapturePanel
-          movementId={movementId}
-          movementName={ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name}
-          exerciseType={gameCaptureMetadata?.exerciseType}
-          captureMovementToken={gameCaptureMetadata?.captureMovementToken}
-          gameContext={gameContext ?? undefined}
-          onCaptureTagChange={setCaptureTag}
-          onFile={(file, meta) => {
-            setCaptureOpen(false);
-            void handleFileSelected(file, meta);
-          }}
-          busy={busy}
-          targetBpm={gameTargetBpm}
-          cameraAngle={cameraAngle}
-          cameraAngleLabel={cameraAngleLabel(cameraAngle)}
-          onUploadInstead={() => fileInputRef.current?.click()}
+      {FLAGS.liveCamera ? (
+        <FullScreenCaptureViewer
+          open={captureOpen}
           onClose={() => setCaptureOpen(false)}
-          onSoundStatusChange={setCaptureSoundStatus}
-          onSoundModeChange={setCaptureSoundMode}
-        />
-      </FullScreenCaptureViewer>
+          title={gameChallenge?.name ?? "Grade Clip"}
+          subtitle={
+            gameMode && gameChallenge
+              ? `${gameMode.name} · ${gameTargetBpm != null ? `${gameTargetBpm} BPM` : "No target BPM"}`
+              : undefined
+          }
+          cameraAngleLabel={cameraAngleLabel(cameraAngle)}
+          captureTag={captureTag}
+          soundStatus={captureSoundStatus}
+          soundMode={captureSoundMode}
+        >
+          <LiveCapturePanel
+            movementId={movementId}
+            movementName={ACTIVE_MOVEMENTS.find((m) => m.id === movementId)?.name}
+            exerciseType={gameCaptureMetadata?.exerciseType}
+            captureMovementToken={gameCaptureMetadata?.captureMovementToken}
+            gameContext={gameContext ?? undefined}
+            onCaptureTagChange={setCaptureTag}
+            onFile={(file, meta) => {
+              setCaptureOpen(false);
+              void handleFileSelected(file, meta);
+            }}
+            busy={busy}
+            targetBpm={gameTargetBpm}
+            cameraAngle={cameraAngle}
+            cameraAngleLabel={cameraAngleLabel(cameraAngle)}
+            onUploadInstead={() => fileInputRef.current?.click()}
+            onClose={() => setCaptureOpen(false)}
+            onSoundStatusChange={setCaptureSoundStatus}
+            onSoundModeChange={setCaptureSoundMode}
+          />
+        </FullScreenCaptureViewer>
+      ) : null}
 
       {pendingUpload ? (
         <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 p-4 sm:items-center">
@@ -996,7 +1052,11 @@ export function GradeClipScreen() {
               captureQualityScore={pendingUpload.opts.manifest.captureQualityScore}
               onReRecord={() => {
                 setPendingUpload(null);
-                setCaptureOpen(true);
+                if (FLAGS.liveCamera) {
+                  setCaptureOpen(true);
+                } else {
+                  fileInputRef.current?.click();
+                }
               }}
               onSubmitAnyway={() => {
                 const pending = pendingUpload;

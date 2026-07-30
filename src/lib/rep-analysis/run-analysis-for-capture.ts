@@ -19,6 +19,11 @@ import type { SupabaseTypedClient } from "@/lib/supabase/types";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { markRepCaptureGradingFailed } from "@/lib/rep-processing/grading-failure";
 import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-for-result";
+import {
+  confidenceBandFromScore,
+  emitAnalysisMetric,
+} from "@/lib/analysis/analysis-metrics";
+import { isInsufficientDataAdapter } from "@/modules/analysis-adapters/insufficient-data-result";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -45,6 +50,17 @@ export async function runAnalysisForCaptureId(
   }
 ): Promise<RunAnalysisForCaptureResult> {
   const { sessionId, movementId, cameraAngle, poseFrames } = opts;
+  const startedAt = Date.now();
+  const frameCount = poseFrames?.length ?? 0;
+
+  emitAnalysisMetric({
+    name: "analysis_started",
+    props: {
+      movementId,
+      source: "pipeline",
+      hasPoseFrames: frameCount >= MIN_FRAMES_REQUIRED,
+    },
+  });
 
   try {
     const { data: recentCaptures } = await supabase
@@ -117,6 +133,38 @@ export async function runAnalysisForCaptureId(
     });
 
     const written = await writeRepAnalysis(supabase, payload);
+
+    const analysisDurationMs = Date.now() - startedAt;
+    const insufficient = isInsufficientDataAdapter(result);
+    const band = confidenceBandFromScore(result.confidenceScore, {
+      insufficient,
+    });
+
+    emitAnalysisMetric({
+      name: "analysis_completed",
+      props: {
+        movementId,
+        confidenceBand: band,
+        frameCount,
+        analysisDurationMs,
+        publishedToAthlete: result.publishedToAthlete,
+        adapterId: result.adapterId,
+      },
+    });
+
+    if (result.confidenceRating.requiresReview || insufficient) {
+      emitAnalysisMetric({
+        name: "routed_to_manual_review",
+        props: {
+          movementId,
+          reason: insufficient
+            ? "insufficient_movement_data"
+            : "low_confidence",
+          confidenceBand: band,
+          frameCount,
+        },
+      });
+    }
 
     const effectiveScore = payload.analysis.primary_score ?? result.totalScore;
     const missionResult: MovementScoringResult = {

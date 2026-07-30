@@ -98,10 +98,10 @@ describe("capture crash containment wiring", () => {
     );
   });
 
-  it("grade tab still launches fullscreen capture", () => {
-    expect(gradeScreenSource).toContain("FullScreenCaptureViewer");
+  it("grade tab gates live capture behind FLAGS.liveCamera", () => {
+    expect(gradeScreenSource).toContain("FLAGS.liveCamera");
     expect(gradeScreenSource).toContain("LiveCapturePanel");
-    expect(gradeScreenSource).toContain("setCaptureOpen(true)");
+    expect(gradeScreenSource).toContain("FullScreenCaptureViewer");
   });
 });
 

@@ -52,6 +52,38 @@ export type AnalyticsEvent =
         confidenceLevel: "high" | "medium" | "low";
         requiresReview: boolean;
         provider: string;
+        /** Pose frames sampled client-side when available (no PII). */
+        frameCount?: number;
+        analysisDurationMs?: number;
+      };
+    }
+  | {
+      name: "analysis_started";
+      props: {
+        movementId: string;
+        source: "record" | "upload" | "api" | "pipeline";
+        hasPoseFrames: boolean;
+      };
+    }
+  | {
+      name: "pose_extraction_completed";
+      props: {
+        frameCount: number;
+        durationMs: number;
+      };
+    }
+  | {
+      name: "pose_extraction_failed";
+      props: {
+        reason: string;
+        frameCount: number;
+      };
+    }
+  | {
+      name: "routed_to_manual_review";
+      props: {
+        movementId: string;
+        reason: string;
       };
     }
   | {

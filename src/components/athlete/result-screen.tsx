@@ -231,18 +231,46 @@ function RepConfidenceCallouts({ data }: { data: RepResultData }) {
 }
 
 /**
- * Shows a short "beta score" note when confidence data is heuristic / unavailable.
- * The threshold (≤ 35) covers the manualReviewFallback (25) and low-confidence
- * production scores that haven't yet been verified by pose extraction.
+ * Shows provenance when a numeric grade is shown: automated vs coach-reviewed.
+ * Hidden for unconfident / insufficient clips (those use Ungraded + review banners).
+ */
+function AnalysisProvenanceBanner({ data }: { data: RepResultData }) {
+  if (isRepUnconfident(data)) return null;
+
+  const coachReviewed = data.requiresReview && data.publishedToAthlete;
+  return (
+    <Card flush>
+      <div className="p-3 flex items-start gap-2">
+        <span
+          className={`text-xs font-semibold shrink-0 ${
+            coachReviewed ? "text-signal-blue" : "text-signal-green"
+          }`}
+        >
+          {coachReviewed ? "Coach-reviewed" : "Automated analysis"}
+        </span>
+        <p className="text-vanta-smoke text-xs">
+          {coachReviewed
+            ? "Your coach confirmed or adjusted this grade. It is not a raw machine-only score."
+            : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}
+        </p>
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Shows a short practice note when confidence is known but modest.
+ * Never labels an insufficient / ungraded clip as a scored result.
  */
 function BetaScoreBanner({ data }: { data: RepResultData }) {
+  if (isRepUnconfident(data)) return null;
   if (data.confidenceScore > 35 && data.confidenceKnown) return null;
   return (
     <Card flush>
       <div className="p-3 flex items-start gap-2">
-        <span className="text-signal-amber text-xs font-semibold shrink-0">Beta score</span>
+        <span className="text-signal-amber text-xs font-semibold shrink-0">Practice read</span>
         <p className="text-vanta-smoke text-xs">
-          Useful for practice, not final measurement. Upload a clip from a stable angle for a more
+          Useful for practice, not final measurement. Upload a clip from a stable side angle for a more
           precise read.
         </p>
       </div>
@@ -436,6 +464,7 @@ export function RealRepResultScreen() {
           challengeId={data.challengeId}
           attemptId={data.gameAttemptId}
         />
+        {!unconfident ? <AnalysisProvenanceBanner data={data} /> : null}
         {!unconfident ? <BetaScoreBanner data={data} /> : null}
         {!unconfident ? <RepConfidenceCallouts data={data} /> : null}
         {gradeView.unavailableMessages.length > 0 ? (

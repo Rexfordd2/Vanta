@@ -84,7 +84,8 @@ export interface ManualReviewInput {
  *
  * In beta, when pose estimation is not yet running server-side, callers
  * should supply `poseFrames` extracted client-side (e.g. via MediaPipe) or
- * omit them to route immediately to manual review via `manualReviewFallback`.
+ * trusted `metricObservations`. Omitting both yields an insufficient-data
+ * result (no fabricated scores) routed to coach review.
  */
 export interface VideoIngestionRequest {
   /** The rep_captures.id this video belongs to. */

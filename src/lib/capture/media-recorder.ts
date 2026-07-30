@@ -84,7 +84,7 @@ export interface LiveCaptureOptions {
  * Returns "video/webm" as a safe fallback when the browser doesn't
  * implement MediaRecorder.isTypeSupported.
  */
-function pickMimeType(): string {
+export function pickSupportedRecordingMime(): string {
   if (typeof MediaRecorder === "undefined") return "video/webm";
   for (const mime of PREFERRED_MIME_TYPES) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
@@ -136,7 +136,7 @@ export async function requestLiveCaptureSession(
     );
   }
 
-  const mimeType = pickMimeType();
+  const mimeType = pickSupportedRecordingMime();
   captureDebug("camera_stream_acquired", { mimeType });
   let recorder: MediaRecorder | null = null;
   let chunks: Blob[] = [];

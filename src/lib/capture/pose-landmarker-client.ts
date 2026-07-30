@@ -41,7 +41,8 @@ export async function getPoseLandmarker(): Promise<
               delegate,
             },
             runningMode: "VIDEO",
-            numPoses: 1,
+            // Allow a second pose so upload sampling can reject multi-person clips.
+            numPoses: 2,
             minPoseDetectionConfidence: 0.25,
             minPosePresenceConfidence: 0.25,
             minTrackingConfidence: 0.25,

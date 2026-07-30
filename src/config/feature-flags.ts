@@ -9,6 +9,7 @@
  *   NEXT_PUBLIC_BILLING_ENABLED=true
  *   NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK=false
  *   NEXT_PUBLIC_ENABLE_GAME_MODE=true
+ *   NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true — opt-in live record (off by default)
  *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
  */
 
@@ -26,8 +27,8 @@ export interface FeatureFlags {
   demoMode: boolean;
 
   /**
-   * Manual review fallback — routes low-confidence rep analyses to the
-   * coach's manual review queue instead of auto-publishing results.
+   * Manual review fallback — routes low-confidence / unusable clips to the
+   * coach review queue instead of inventing metric scores.
    * Default: true (production-safe; coaches review uncertain reps)
    */
   manualReviewFallback: boolean;
@@ -51,6 +52,13 @@ export interface FeatureFlags {
    * Default: true
    */
   clientPoseExtraction: boolean;
+
+  /**
+   * Live camera capture on Grade. Disabled by default until restart-loop / cleanup
+   * QA is signed off. Upload-from-camera-roll remains the supported path.
+   * Default: false
+   */
+  liveCamera: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -59,6 +67,7 @@ export const FLAGS: FeatureFlags = {
   billingEnabled: envBoolValue(process.env.NEXT_PUBLIC_BILLING_ENABLED, false),
   gameMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_GAME_MODE, false),
   clientPoseExtraction: envBoolValue(process.env.NEXT_PUBLIC_CLIENT_POSE, true),
+  liveCamera: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_CAMERA, false),
 };
 
 /**
