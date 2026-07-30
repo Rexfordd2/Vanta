@@ -10,6 +10,7 @@ import { aggregateAnalyticsEvents } from "@/lib/analytics-aggregates";
  * - Full TypeScript types for every tracked event
  * - localStorage queue; flushed to NEXT_PUBLIC_ANALYTICS_ENDPOINT on idle tick
  * - Set NEXT_PUBLIC_ANALYTICS_ENDPOINT=/api/events to persist to Supabase
+ * - Each event carries eventId (dedupe) + env (demo|staging|production)
  *
  * Usage:
  *   import { track } from "@/lib/analytics";
@@ -18,11 +19,27 @@ import { aggregateAnalyticsEvents } from "@/lib/analytics-aggregates";
 
 // ─── Event Catalogue ─────────────────────────────────────────────────────────
 
+export type AnalyticsEnv = "demo" | "staging" | "production";
+
 export type AnalyticsEvent =
+  | { name: "landing_viewed"; props: { path?: string } }
+  | { name: "beta_cta_clicked"; props: { source: string; href: string } }
   | { name: "coach_signup"; props: { role: "coach" } }
   | { name: "signup"; props: { role: "athlete" | "coach" } }
-  | { name: "athlete_invite_accepted"; props: { athleteId: string; coachId: string } }
-  | { name: "coach_beta_request"; props: { source: string } }
+  | { name: "athlete_invited"; props: { source: string } }
+  | {
+      name: "athlete_invite_accepted";
+      props: { hasCoachParam: boolean };
+    }
+  | { name: "session_started"; props: { movementId: string } }
+  | {
+      name: "rep_upload_started";
+      props: {
+        movementId: string;
+        sessionId: string;
+        source: "record" | "upload" | "model_only";
+      };
+    }
   | {
       name: "rep_uploaded";
       props: {
@@ -80,6 +97,13 @@ export type AnalyticsEvent =
       };
     }
   | {
+      name: "manual_review_required";
+      props: {
+        movementId: string;
+        reason: string;
+      };
+    }
+  | {
       name: "routed_to_manual_review";
       props: {
         movementId: string;
@@ -102,6 +126,13 @@ export type AnalyticsEvent =
         movementId: string;
         scoreDelta: number;
         improved: boolean;
+      };
+    }
+  | {
+      name: "trial_assigned";
+      props: {
+        movementId: string;
+        source: string;
       };
     }
   | {
@@ -145,9 +176,10 @@ export type AnalyticsEvent =
       name: "checkout_completed";
       props: {
         planKey: string;
-        stripeSessionId: string;
+        stripeSessionId?: string;
       };
     }
+  | { name: "coach_beta_request"; props: { source: string } }
   | { name: "demo_reset"; props: { source: "athlete" | "coach" | "demo_page" } }
   | { name: "demo_page_viewed"; props: { section?: string } }
   | { name: "internal_dashboard_viewed"; props: Record<string, never> };
@@ -158,10 +190,31 @@ export type EventProps<N extends EventName> = Extract<
   { name: N }
 >["props"];
 
+/** Canonical commercial funnel — see docs/VANTA_ANALYTICS_CONTRACT.md */
+export const REQUIRED_FUNNEL_EVENTS = [
+  "landing_viewed",
+  "beta_cta_clicked",
+  "coach_signup",
+  "athlete_invited",
+  "athlete_invite_accepted",
+  "session_started",
+  "rep_upload_started",
+  "rep_uploaded",
+  "analysis_completed",
+  "manual_review_required",
+  "coach_review_completed",
+  "trial_assigned",
+  "trial_completed",
+  "checkout_started",
+  "checkout_completed",
+] as const satisfies readonly EventName[];
+
 // ─── Storage ──────────────────────────────────────────────────────────────────
 
 const QUEUE_KEY = "vanta.analytics.queue.v1";
+const FLUSHED_IDS_KEY = "vanta.analytics.flushed.v1";
 const MAX_QUEUE_SIZE = 200;
+const MAX_FLUSHED_IDS = 500;
 const FLUSH_DELAY_MS = 3_000;
 
 export interface QueuedEvent {
@@ -169,6 +222,28 @@ export interface QueuedEvent {
   props: Record<string, unknown>;
   ts: string;
   sessionId: string;
+  eventId: string;
+}
+
+function resolveAnalyticsEnv(): AnalyticsEnv {
+  if (process.env.NEXT_PUBLIC_DEMO_MODE === "true" || process.env.NEXT_PUBLIC_DEMO_MODE === "1") {
+    return "demo";
+  }
+  const explicit = process.env.NEXT_PUBLIC_ANALYTICS_ENV?.trim().toLowerCase();
+  if (explicit === "demo" || explicit === "staging" || explicit === "production") {
+    return explicit;
+  }
+  const vercel = process.env.NEXT_PUBLIC_VERCEL_ENV ?? process.env.VERCEL_ENV;
+  if (vercel === "production") return "production";
+  if (vercel === "preview" || vercel === "development") return "staging";
+  return "staging";
+}
+
+function createEventId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return `e-${Math.random().toString(36).slice(2, 10)}-${Date.now().toString(36)}`;
 }
 
 function getOrCreateSessionId(): string {
@@ -185,7 +260,8 @@ function getOrCreateSessionId(): string {
 function readQueue(): QueuedEvent[] {
   if (typeof window === "undefined") return [];
   try {
-    return JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]") as QueuedEvent[];
+    const raw = JSON.parse(localStorage.getItem(QUEUE_KEY) ?? "[]") as QueuedEvent[];
+    return Array.isArray(raw) ? raw : [];
   } catch {
     return [];
   }
@@ -197,6 +273,26 @@ function writeQueue(queue: QueuedEvent[]) {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(queue.slice(-MAX_QUEUE_SIZE)));
   } catch {
     // localStorage quota — silently drop
+  }
+}
+
+function readFlushedIds(): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(FLUSHED_IDS_KEY) ?? "[]") as string[];
+    return new Set(Array.isArray(raw) ? raw : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeFlushedIds(ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    const trimmed = [...ids].slice(-MAX_FLUSHED_IDS);
+    sessionStorage.setItem(FLUSHED_IDS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore
   }
 }
 
@@ -216,6 +312,7 @@ function scheduleFlush() {
  * Flush the event queue to the configured analytics endpoint.
  * NEXT_PUBLIC_ANALYTICS_ENDPOINT is inlined at build time by Next.js.
  * No-ops gracefully if the endpoint is not configured.
+ * On success, eventIds are remembered so retries do not re-queue duplicates.
  */
 export async function flush() {
   const endpoint = process.env.NEXT_PUBLIC_ANALYTICS_ENDPOINT;
@@ -230,16 +327,26 @@ export async function flush() {
     return;
   }
 
+  const flushed = readFlushedIds();
+  const pending = queue.filter((e) => !flushed.has(e.eventId));
+  if (pending.length === 0) {
+    writeQueue([]);
+    return;
+  }
+
   try {
     const res = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ events: queue }),
+      body: JSON.stringify({ events: pending }),
       keepalive: true,
     });
     if (res.ok) {
+      for (const e of pending) flushed.add(e.eventId);
+      writeFlushedIds(flushed);
       writeQueue([]);
     }
+    // Non-OK: keep queue for retry on next track/flush
   } catch {
     // Network error — keep queue for next attempt
   }
@@ -254,11 +361,20 @@ export async function flush() {
 export function track<N extends EventName>(name: N, props: EventProps<N>) {
   if (typeof window === "undefined") return;
 
+  const eventId = createEventId();
+  const flushed = readFlushedIds();
+  if (flushed.has(eventId)) return;
+
   const event: QueuedEvent = {
     name,
-    props: props as Record<string, unknown>,
+    props: {
+      ...(props as Record<string, unknown>),
+      env: resolveAnalyticsEnv(),
+      eventId,
+    },
     ts: new Date().toISOString(),
     sessionId: getOrCreateSessionId(),
+    eventId,
   };
 
   const queue = readQueue();
@@ -266,7 +382,7 @@ export function track<N extends EventName>(name: N, props: EventProps<N>) {
   writeQueue(queue);
 
   if (process.env.NODE_ENV === "development") {
-    console.debug(`[analytics] ${name}`, props);
+    console.debug(`[analytics] ${name}`, event.props);
   }
 
   scheduleFlush();

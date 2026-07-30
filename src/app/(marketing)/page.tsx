@@ -8,6 +8,10 @@ import {
 } from "@/components/ui/button";
 import { CheckoutButton } from "@/components/marketing/checkout-button";
 import { BillingCheckoutFootnote } from "@/components/marketing/billing-checkout-footnote";
+import {
+  BetaCtaLink,
+  LandingViewBeacon,
+} from "@/components/marketing/funnel-analytics";
 import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
@@ -21,6 +25,7 @@ export default function HomePage() {
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-6 pb-24 pt-20">
+      <LandingViewBeacon path="/" />
       <section className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
         <div className="max-w-3xl">
           <Badge variant="info" className="mb-6">
@@ -33,9 +38,13 @@ export default function HomePage() {
             {MARKETING_COPY.hero.subheadline}
           </p>
           <div className="mt-10 flex flex-wrap gap-4">
-            <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
+            <BetaCtaLink
+              href="/beta"
+              source="landing_hero_primary"
+              className={marketingHeroPrimaryLinkClasses()}
+            >
               {MARKETING_COPY.hero.primaryCta}
-            </Link>
+            </BetaCtaLink>
             <Link
               href="/sample-breakdown"
               className={marketingHeroSecondaryLinkClasses()}
@@ -224,9 +233,13 @@ export default function HomePage() {
                 <BillingCheckoutFootnote readiness={readiness} />
               </div>
             ) : (
-              <Link href="/beta" className={marketingHeroPrimaryLinkClasses()}>
+              <BetaCtaLink
+                href="/beta"
+                source="landing_beta_offer"
+                className={marketingHeroPrimaryLinkClasses()}
+              >
                 {BRAND.cta.beta}
-              </Link>
+              </BetaCtaLink>
             )}
             <Link
               href="/sample-breakdown"

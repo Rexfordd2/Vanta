@@ -24,6 +24,8 @@
     "verify:launch-roles": "node scripts/verify-launch-roles.mjs",
     "verify:origin-auth-db": "node scripts/verify-origin-auth-db.mjs",
     "smoke:staging": "node scripts/smoke-check.mjs",
+    "smoke:billing": "node scripts/billing-test-mode-smoke.mjs",
+    "smoke:analytics": "node scripts/analytics-persistence-smoke.mjs",
     "soundcloud:smoke": "node scripts/soundcloud-smoke.mjs",
     "spotify:smoke": "node scripts/spotify-smoke.mjs",
     "spotify:smoke:ci": "node scripts/spotify-smoke.mjs --require",

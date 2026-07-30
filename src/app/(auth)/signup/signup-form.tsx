@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { FormField } from "@/components/ui/form-field";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { signupAction } from "../actions";
+import { track } from "@/lib/analytics";
 import { AGE_BANDS, AGE_BAND_LABELS, type AgeBand } from "@/lib/trust/age-band";
 
 interface Props {
@@ -61,7 +62,18 @@ export function SignupForm({ error }: Props) {
         <p className="text-vanta-smoke text-sm">{COPY.auth.signupSubtitle}</p>
       </div>
 
-      <form action={signupAction} className="flex flex-col gap-4">
+      <form
+        action={signupAction}
+        className="flex flex-col gap-4"
+        onSubmit={() => {
+          if (role === "coach") {
+            track("coach_signup", { role: "coach" });
+            track("signup", { role: "coach" });
+          } else if (role === "athlete") {
+            track("signup", { role: "athlete" });
+          }
+        }}
+      >
         <div className="grid grid-cols-2 gap-3">
           <FormField
             id="firstName"

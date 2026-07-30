@@ -21,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { MetricCell, MetricGrid, MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { BRAND, COPY } from "@/config/brand";
+import { track } from "@/lib/analytics";
 import {
   getEffectiveRepView,
   getFaultOptions,
@@ -356,6 +357,7 @@ function CoachInviteAthleteCard({
         email: body.email ?? validation.email,
         displayName: athleteDisplayName.trim() || null,
       });
+      track("athlete_invited", { source: "coach_roster" });
       setInviteState("sent");
       setInviteMessage("Invite sent. They also appear below as Invited until they finish signup.");
       setInviteEmail("");

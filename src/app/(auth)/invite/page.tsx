@@ -2,8 +2,8 @@ import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
 import { linkButtonClasses } from "@/components/ui/button";
 import { FormField } from "@/components/ui/form-field";
-import { SubmitButton } from "@/components/ui/submit-button";
 import { Badge } from "@/components/ui/badge";
+import { InviteAcceptSubmitButton } from "@/components/auth/invite-accept-submit";
 import { acceptInviteAction } from "../actions";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
@@ -119,9 +119,7 @@ export default async function InvitePage({ searchParams }: Props) {
             placeholder="Min. 8 characters"
           />
 
-          <SubmitButton pendingLabel="Setting up…" className="mt-2">
-            Accept Invite
-          </SubmitButton>
+          <InviteAcceptSubmitButton />
         </form>
       ) : (
         <div className="border border-vanta-steel rounded-sm p-6 text-center">

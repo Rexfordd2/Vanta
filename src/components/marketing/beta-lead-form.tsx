@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import { useActionState, useEffect, useId, useRef } from "react";
 import { useFormStatus } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/form-field";
 import { submitBetaLead } from "@/app/(marketing)/beta/actions";
 import type { BetaLeadFormState } from "@/app/(marketing)/beta/actions";
+import { track } from "@/lib/analytics";
 
 function SubmitButton() {
   const { pending } = useFormStatus();
@@ -69,6 +70,15 @@ export function BetaLeadForm() {
     submitBetaLead,
     initialState
   );
+
+  const trackedSuccess = useRef(false);
+  useEffect(() => {
+    if (state.status === "success" && !trackedSuccess.current) {
+      trackedSuccess.current = true;
+      track("coach_beta_request", { source: "beta_lead_form" });
+      track("beta_cta_clicked", { source: "beta_lead_submit", href: "/beta" });
+    }
+  }, [state.status]);
 
   const footerTone =
     state.status === "success"

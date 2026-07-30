@@ -4,6 +4,8 @@ import {
   marketingHeroPrimaryLinkClasses,
   marketingHeroSecondaryLinkClasses,
 } from "@/components/ui/button";
+import { CheckoutCompletedBeacon } from "@/components/marketing/funnel-analytics";
+import { FOUNDING_COACH_PLAN_KEY } from "@/modules/billing/plans";
 
 export const metadata = {
   title: "Subscription confirmed — Vanta",
@@ -12,9 +14,19 @@ export const metadata = {
   robots: { index: false },
 };
 
-export default function CheckoutSuccessPage() {
+interface Props {
+  searchParams: Promise<{ session_id?: string }>;
+}
+
+export default async function CheckoutSuccessPage({ searchParams }: Props) {
+  const { session_id: stripeSessionId } = await searchParams;
+
   return (
     <section className="mx-auto flex w-full max-w-2xl flex-col items-center gap-8 px-6 py-24 text-center">
+      <CheckoutCompletedBeacon
+        planKey={FOUNDING_COACH_PLAN_KEY}
+        stripeSessionId={stripeSessionId}
+      />
       <div className="flex h-16 w-16 items-center justify-center rounded-sm border border-signal-green/40 bg-signal-green/10">
         <span className="font-mono text-2xl text-signal-green">✓</span>
       </div>

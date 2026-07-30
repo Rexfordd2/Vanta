@@ -18,6 +18,8 @@ const QueuedEventSchema = z.object({
       message: "ts must be a valid ISO 8601 date string",
     }),
   sessionId: z.string().max(128).optional(),
+  /** Client-generated id for retry/dedupe (also mirrored into props.eventId). */
+  eventId: z.string().min(8).max(128).optional(),
 });
 
 const BatchSchema = z.object({
@@ -79,12 +81,18 @@ export async function POST(request: Request) {
   try {
     const admin = getSupabaseAdminClient();
 
-    const rows = events.map((e) => ({
-      name: e.name,
-      props: e.props as Json,
-      session_id: e.sessionId ?? null,
-      ts: e.ts ? new Date(e.ts).toISOString() : new Date().toISOString(),
-    }));
+    const rows = events.map((e) => {
+      const props: Record<string, unknown> = { ...(e.props ?? {}) };
+      if (e.eventId && props.eventId == null) {
+        props.eventId = e.eventId;
+      }
+      return {
+        name: e.name,
+        props: props as Json,
+        session_id: e.sessionId ?? null,
+        ts: e.ts ? new Date(e.ts).toISOString() : new Date().toISOString(),
+      };
+    });
 
     const { error } = await admin.from("analytics_events").insert(rows);
 

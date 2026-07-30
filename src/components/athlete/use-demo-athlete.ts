@@ -136,6 +136,7 @@ export function useDemoAthlete() {
     try {
       const id = await startSessionAction(movementId);
       setSessionIdCache(id);
+      track("session_started", { movementId });
       return id;
     } catch (error) {
       console.error("[useDemoAthlete] startSessionAction failed", {

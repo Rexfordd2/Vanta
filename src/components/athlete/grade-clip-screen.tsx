@@ -405,7 +405,9 @@ export function GradeClipScreen() {
       (s) => s.movementId === mId && s.finishedAt === null
     );
     if (openSession) return openSession.sessionId;
-    return startSessionAction(mId);
+    const sessionId = await startSessionAction(mId);
+    track("session_started", { movementId: mId });
+    return sessionId;
   }
 
   async function runUploadPipeline(
@@ -423,6 +425,11 @@ export function GradeClipScreen() {
 
     try {
       const sessionId = await ensureSession(movementId);
+      track("rep_upload_started", {
+        movementId,
+        sessionId,
+        source: opts.source,
+      });
       const exerciseType: ExerciseTypeId = gameChallenge?.exerciseType
         ? (gameChallenge.exerciseType as ExerciseTypeId)
         : normalizeExerciseType(undefined, movementId);
@@ -566,6 +573,10 @@ export function GradeClipScreen() {
               movementId,
               reason: pose.reason ?? "insufficient_frames",
             });
+            track("manual_review_required", {
+              movementId,
+              reason: pose.reason ?? "insufficient_frames",
+            });
           }
         } catch (poseErr) {
           console.warn("[GradeClipScreen] pose sidecar skipped", { repCaptureId, error: poseErr });
@@ -588,6 +599,12 @@ export function GradeClipScreen() {
       }
 
       track("clip_upload", { movementId, source: opts.source, cameraAngle, sessionId });
+      track("rep_uploaded", {
+        movementId,
+        sessionId,
+        source: opts.source,
+        cameraAngle,
+      });
       const requiresReview = poseFrameCount < MIN_FRAMES_REQUIRED;
       track("analysis_completed", {
         repId: repCaptureId,
@@ -610,6 +627,14 @@ export function GradeClipScreen() {
             confidenceBand: "low",
             frameCount: poseFrameCount,
           },
+        });
+        track("manual_review_required", {
+          movementId,
+          reason: "insufficient_pose_frames",
+        });
+        track("routed_to_manual_review", {
+          movementId,
+          reason: "insufficient_pose_frames",
         });
       }
 
