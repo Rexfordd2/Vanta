@@ -156,10 +156,10 @@ export const config = {
     /*
      * Match every path except:
      *   - Next.js internals (_next/*)
-     *   - Static files (favicon, images, fonts, etc.)
+     *   - Static files (favicon, images, fonts, MediaPipe WASM/model assets)
      *   - The auth callback route (must be reachable without a session)
      *   - API routes (handled by their own auth guards)
      */
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?)$|auth/callback|api/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|mediapipe/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff2?|wasm|task)$|auth/callback|api/).*)",
   ],
 };

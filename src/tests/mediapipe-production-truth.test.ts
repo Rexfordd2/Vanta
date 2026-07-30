@@ -56,6 +56,13 @@ function framesFromPose(
 }
 
 describe("MediaPipe same-origin assets", () => {
+  it("middleware matcher excludes mediapipe static assets", () => {
+    const src = fs.readFileSync(path.join(process.cwd(), "src/middleware.ts"), "utf8");
+    expect(src).toMatch(/mediapipe\//);
+    expect(src).toMatch(/wasm/);
+    expect(src).toMatch(/task/);
+  });
+
   it("defaults to same-origin WASM and model paths", () => {
     const paths = getMediapipeAssetPaths();
     expect(paths.wasmBase).toBe(MEDIAPIPE_WASM_BASE_DEFAULT);
