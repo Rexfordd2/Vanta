@@ -13,9 +13,6 @@ const ENV_VAR_HINTS: Partial<Record<string, string>> = {
     "Supabase dashboard → Project Settings → API → Project URL",
   NEXT_PUBLIC_SUPABASE_ANON_KEY:
     "Supabase dashboard → Project Settings → API → anon / public",
-  SUPABASE_SERVICE_ROLE_KEY:
-    "Supabase dashboard → Project Settings → API → service_role  " +
-    "(SERVER-ONLY — never add NEXT_PUBLIC_ prefix or expose to the browser)",
 };
 
 function getRequiredEnv(name: string): string {
@@ -58,20 +55,12 @@ export function hasSupabasePublicEnv(): boolean {
   );
 }
 
-export function hasSupabaseServiceRoleEnv(): boolean {
-  return Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-}
-
 export function getSupabaseUrl(): string {
   return getRequiredEnv("NEXT_PUBLIC_SUPABASE_URL");
 }
 
 export function getSupabaseAnonKey(): string {
   return getRequiredEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY");
-}
-
-export function getSupabaseServiceRoleKey(): string {
-  return getRequiredEnv("SUPABASE_SERVICE_ROLE_KEY");
 }
 
 function normalizeBucketEnv(raw: string | undefined, fallback: string): string {
@@ -100,27 +89,10 @@ export function getMusicTracksBucket(): string {
 }
 
 /**
- * Eagerly validates that required Supabase env vars are present.
- *
- * Call this once from a server-side startup point (e.g. root layout server
- * component) so misconfigured deployments surface an obvious error on the
- * first request rather than a silent broken page deep in a user flow.
- *
- * Behaviour:
- *   - Demo mode  : logs a warning; does not throw.
- *   - Production : throws immediately for each missing variable.
- *   - Browser    : only checks NEXT_PUBLIC_* vars (service role is never
- *                  available in the browser bundle).
+ * Eagerly validates that required public Supabase env vars are present.
+ * Privileged server key checks live in `@/lib/supabase/env-server`.
  */
 export function assertSupabaseEnv(): void {
-  // NEXT_PUBLIC_* vars are available on both server and client.
   getSupabaseUrl();
   getSupabaseAnonKey();
-
-  // SUPABASE_SERVICE_ROLE_KEY is server-only — checking it in the browser
-  // would always appear "missing" because Next.js never injects server-only
-  // vars into the client bundle.
-  if (typeof window === "undefined") {
-    getSupabaseServiceRoleKey();
-  }
 }

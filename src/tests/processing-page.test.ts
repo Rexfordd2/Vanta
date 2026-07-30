@@ -31,7 +31,7 @@ const { mockHasServiceRole, mockSchedulePipeline, mockRunVideoPipeline } = vi.ho
 
 // ─── Module mocks (hoisted by Vitest) ─────────────────────────────────────────
 
-vi.mock("@/lib/supabase/env", () => ({
+vi.mock("@/lib/supabase/env-server", () => ({
   hasSupabaseServiceRoleEnv: () => mockHasServiceRole(),
 }));
 

@@ -38,6 +38,13 @@ export function MarketingSectionsNav() {
       >
         Terms
       </Link>
+      <Link
+        href="/support"
+        className={navMuted}
+        aria-current={pathname === "/support" ? "page" : undefined}
+      >
+        Support
+      </Link>
     </nav>
   );
 }

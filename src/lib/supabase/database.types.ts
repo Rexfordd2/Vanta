@@ -47,6 +47,16 @@ export type CameraAngle =
   | "rear_45"
   | "three_quarter";
 export type MovementCategory = "speed" | "power" | "stability" | "agility";
+export type PrivacyRequestKind =
+  | "account_deletion"
+  | "data_export"
+  | "video_deletion";
+export type PrivacyRequestStatus =
+  | "queued"
+  | "in_review"
+  | "completed"
+  | "rejected"
+  | "cancelled";
 
 type WithTimestamps = {
   created_at: string;
@@ -940,6 +950,36 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["analytics_events"]["Insert"]>;
         Relationships: [];
       };
+      privacy_requests: {
+        Row: WithTimestamps & {
+          id: string;
+          requester_id: string;
+          kind: PrivacyRequestKind;
+          status: PrivacyRequestStatus;
+          reason: string | null;
+          details: Json;
+          target_rep_capture_id: string | null;
+          target_session_id: string | null;
+          operator_notes: string | null;
+          completed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          requester_id: string;
+          kind: PrivacyRequestKind;
+          status?: PrivacyRequestStatus;
+          reason?: string | null;
+          details?: Json;
+          target_rep_capture_id?: string | null;
+          target_session_id?: string | null;
+          operator_notes?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["privacy_requests"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;
@@ -953,6 +993,8 @@ export interface Database {
       goal_status: GoalStatus;
       camera_angle: CameraAngle;
       movement_category: MovementCategory;
+      privacy_request_kind: PrivacyRequestKind;
+      privacy_request_status: PrivacyRequestStatus;
     };
     CompositeTypes: Record<string, never>;
   };

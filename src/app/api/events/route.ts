@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 import type { Json } from "@/lib/supabase/database.types";
 import {
   checkAnalyticsIngestRateLimit,
   getIngestClientIp,
 } from "@/lib/server/analytics-ingest-rate-limit";
+import { sanitizeAnalyticsEvents } from "@/lib/server/analytics-sanitize";
 
 const QueuedEventSchema = z.object({
   name: z.string().min(1).max(100),
@@ -20,7 +21,7 @@ const QueuedEventSchema = z.object({
 });
 
 const BatchSchema = z.object({
-  events: z.array(QueuedEventSchema).min(1).max(500),
+  events: z.array(QueuedEventSchema).min(1).max(50),
 });
 
 /**
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         error:
-          "Analytics ingest is not configured: SUPABASE_SERVICE_ROLE_KEY is missing. Set it in the deployment environment so events can be written to analytics_events.",
+          "Analytics ingest is not configured: privileged Supabase server credentials are missing.",
       },
       { status: 503 }
     );
@@ -73,7 +74,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { events } = parsed.data;
+  const events = sanitizeAnalyticsEvents(parsed.data.events);
 
   try {
     const admin = getSupabaseAdminClient();

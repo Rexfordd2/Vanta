@@ -28,6 +28,11 @@ import {
   type ProfileData,
   type SettingsActionResult,
 } from "@/app/app/settings/actions";
+import {
+  requestAccountDeletionAction,
+  requestDataExportAction,
+  type PrivacyActionResult,
+} from "@/app/app/privacy-actions";
 import { logoutAction } from "@/app/(auth)/actions";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
@@ -38,7 +43,11 @@ import {
 
 // ─── Inline feedback ──────────────────────────────────────────────────────────
 
-function InlineFeedback({ result }: { result: SettingsActionResult | null }) {
+function InlineFeedback({
+  result,
+}: {
+  result: SettingsActionResult | PrivacyActionResult | null;
+}) {
   if (!result) return null;
   const ok = result.ok;
 
@@ -251,6 +260,93 @@ function PasswordForm() {
   );
 }
 
+// ─── Privacy / DSAR forms ─────────────────────────────────────────────────────
+
+function PrivacyAndDataForms() {
+  const [exportResult, setExportResult] = useState<PrivacyActionResult | null>(null);
+  const [deleteResult, setDeleteResult] = useState<PrivacyActionResult | null>(null);
+  const [exportPending, startExport] = useTransition();
+  const [deletePending, startDelete] = useTransition();
+
+  return (
+    <Card flush>
+      <div className="p-4 flex flex-col gap-6">
+        <div>
+          <h2 className="label">Privacy &amp; data</h2>
+          <p className="text-vanta-smoke text-xs mt-0.5">
+            Profile and video sharing stay off by default. Deletion and export
+            requests are queued for operator review — they are not instant wipes.
+          </p>
+        </div>
+
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const formData = new FormData(e.currentTarget);
+            setExportResult(null);
+            startExport(async () => {
+              setExportResult(await requestDataExportAction(formData));
+            });
+          }}
+        >
+          <label className="flex items-start gap-2 text-sm text-vanta-ash">
+            <input type="checkbox" name="confirm" required className="mt-1 accent-signal-red" />
+            <span>Request a copy of my account data (operator-fulfilled export).</span>
+          </label>
+          <InlineFeedback result={exportResult} />
+          <Button type="submit" variant="secondary" fullWidth disabled={exportPending}>
+            {exportPending ? "Submitting…" : "Request data export"}
+          </Button>
+        </form>
+
+        <form
+          className="flex flex-col gap-3 border-t border-vanta-steel pt-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const formData = new FormData(e.currentTarget);
+            setDeleteResult(null);
+            startDelete(async () => {
+              setDeleteResult(await requestAccountDeletionAction(formData));
+            });
+          }}
+        >
+          <FormField
+            id="deletionReason"
+            name="reason"
+            label="Deletion reason (optional)"
+            placeholder="Optional context for operators"
+          />
+          <label className="flex items-start gap-2 text-sm text-vanta-ash">
+            <input type="checkbox" name="confirm" required className="mt-1 accent-signal-red" />
+            <span>
+              Request account deletion. Access continues until an operator
+              completes the request.
+            </span>
+          </label>
+          <InlineFeedback result={deleteResult} />
+          <Button type="submit" variant="danger" fullWidth disabled={deletePending}>
+            {deletePending ? "Submitting…" : "Request account deletion"}
+          </Button>
+        </form>
+
+        <p className="text-vanta-smoke text-xs">
+          Video deletion for individual clips is available from session history
+          where owned. See{" "}
+          <a href="/video-data-use" className="underline hover:text-vanta-ash">
+            Video &amp; data use
+          </a>{" "}
+          and{" "}
+          <a href="/support" className="underline hover:text-vanta-ash">
+            Support
+          </a>
+          .
+        </p>
+      </div>
+    </Card>
+  );
+}
+
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export function RealSettingsScreen() {
@@ -316,6 +412,7 @@ export function RealSettingsScreen() {
       <main className={athleteMainComfortable()}>
         <ProfileForm profile={profile} />
         <PasswordForm />
+        <PrivacyAndDataForms />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
           <form action={logoutAction} className="w-full">
@@ -324,7 +421,12 @@ export function RealSettingsScreen() {
             </Button>
           </form>
           <p className="text-vanta-smoke text-xs text-center">
-            To delete your account, contact support.
+            Account deletion and data export requests are submitted above and
+            processed by operators. Support:{" "}
+            <a href="/support" className="underline hover:text-vanta-ash">
+              /support
+            </a>
+            .
           </p>
         </div>
       </main>

@@ -3,7 +3,7 @@ import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { Json } from "@/lib/supabase/database.types";
 import type { SupabaseTypedClient } from "@/lib/supabase/types";
 import type { InsertDto } from "@/lib/supabase/types";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildRepPoseSidecarPath } from "@/lib/supabase/storage";
 import { replacePoseFramesForRep } from "@/lib/supabase/repositories/sessions";

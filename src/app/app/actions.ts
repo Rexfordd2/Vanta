@@ -97,7 +97,7 @@ import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
 import type { LoadInput } from "@/types/load-input";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { runAnalysisForCaptureId } from "@/lib/rep-analysis/run-analysis-for-capture";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   runRepVideoPipelineWithClient,
@@ -497,6 +497,32 @@ export async function createRepCaptureAction(
   const auth = await tryAthleteAuth();
   if (!auth.success) return auth;
 
+  const { checkRateLimit, RATE_LIMITS } = await import("@/lib/server/rate-limit");
+  const uploadLimit = checkRateLimit(
+    `upload:${auth.data.user.id}`,
+    RATE_LIMITS.uploadInit
+  );
+  if (!uploadLimit.allowed) {
+    return apiFail(
+      "RATE_LIMITED",
+      FRIENDLY_MESSAGES.RATE_LIMITED,
+      { retryAfterSec: uploadLimit.retryAfterSec }
+    );
+  }
+
+  // MIME / size gate when client declares file intent (upload initiation).
+  if (input.fileIntent) {
+    const mime = String(input.fileIntent.mimeType ?? "").toLowerCase();
+    const allowed = ["video/mp4", "video/quicktime", "video/webm"];
+    const base = mime.split(";")[0]?.trim() ?? "";
+    if (!allowed.includes(base)) {
+      return apiFail("VALIDATION_ERROR", "Unsupported video type.");
+    }
+    if (input.fileIntent.fileSizeBytes > 157286400) {
+      return apiFail("VALIDATION_ERROR", "Video exceeds the 150 MiB limit.");
+    }
+  }
+
   const { user, supabase } = auth.data;
   const resolvedManifest = resolveCaptureManifestForRepInsert(input);
   const manifestFields = manifestFieldsForRepInsert(resolvedManifest, input.gameContext);
@@ -551,15 +577,6 @@ export async function createRepCaptureAction(
     });
   }
 
-  console.info("[createRepCaptureAction] configured Supabase URL", {
-    projectUrl: process.env.NEXT_PUBLIC_SUPABASE_URL ?? null,
-  });
-  console.info("[createRepCaptureAction] auth user id", { authUserId: user.id });
-  console.info("[createRepCaptureAction] athlete id", { athleteId: insertPayload.athlete_id });
-  console.info("[createRepCaptureAction] session id", { sessionId: input.sessionId });
-  console.info("[createRepCaptureAction] movement id", { movementId: input.movementId });
-  console.info("[createRepCaptureAction] insert payload", insertPayload);
-
   const { data: capture, error } = await supabase
     .from("rep_captures")
     .insert(insertPayload)
@@ -590,8 +607,6 @@ export async function createRepCaptureAction(
     });
     return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
   }
-
-  console.info("[createRepCaptureAction] insert result", capture);
 
   return apiOk({
     repCaptureId: capture.id,

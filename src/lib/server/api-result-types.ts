@@ -14,6 +14,7 @@ export const APP_ERROR_CODES = [
   "SPOTIFY_BPM_UNAVAILABLE",
   "UNAUTHORIZED",
   "VALIDATION_ERROR",
+  "RATE_LIMITED",
 ] as const;
 
 export type AppErrorCode = (typeof APP_ERROR_CODES)[number];
@@ -48,6 +49,7 @@ export const FRIENDLY_MESSAGES: Record<AppErrorCode, string> = {
     "Track found, but tempo (BPM) couldn’t be detected automatically. You can enter BPM manually.",
   UNAUTHORIZED: "Sign in again to continue.",
   VALIDATION_ERROR: "Some information looks incorrect. Check your input and try again.",
+  RATE_LIMITED: "Too many requests. Try again in a moment.",
 };
 
 export function apiOk<T>(data: T): ApiSuccess<T> {

@@ -10,7 +10,7 @@
 import { sessionHasAdminRole } from "@/lib/auth/session-role";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 import {
   aggregateAnalyticsEvents,
   type AnalyticsAggregates,

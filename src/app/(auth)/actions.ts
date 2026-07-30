@@ -49,6 +49,12 @@ export async function loginAction(formData: FormData): Promise<void> {
     redirect("/login?error=fields-required");
   }
 
+  const { checkRateLimit, RATE_LIMITS } = await import("@/lib/server/rate-limit");
+  const authLimit = checkRateLimit(`login:${email}`, RATE_LIMITS.auth);
+  if (!authLimit.allowed) {
+    redirect("/login?error=rate-limited");
+  }
+
   const supabase = await createSupabaseServerComponentClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
@@ -59,8 +65,9 @@ export async function loginAction(formData: FormData): Promise<void> {
   // cookie round-trip in the same server action.
   const role = getSessionRole(data.user ?? null);
 
+  const { isSafeRelativeRedirect } = await import("@/lib/trust/safe-redirect");
   const destination: Route =
-    next && next.startsWith("/") && !next.startsWith("//")
+    next && isSafeRelativeRedirect(next)
       ? (next as Route)
       : roleHome(role);
 
@@ -84,6 +91,68 @@ export async function signupAction(formData: FormData): Promise<void> {
   }
   if (role !== "athlete" && role !== "coach") {
     redirect("/signup?error=invalid-role");
+  }
+
+  const { checkRateLimit, RATE_LIMITS } = await import("@/lib/server/rate-limit");
+  const signupLimit = checkRateLimit(`signup:${email}`, RATE_LIMITS.auth);
+  if (!signupLimit.allowed) {
+    redirect("/signup?error=rate-limited");
+  }
+
+  const {
+    YouthSignupSchema,
+    buildAthleteTrustSettings,
+    mergeAthleteSettingsJson,
+  } = await import("@/lib/trust/age-band");
+
+  const youthParsed = YouthSignupSchema.safeParse({
+    ageBand: String(formData.get("ageBand") ?? ""),
+    guardianEmail: String(formData.get("guardianEmail") ?? ""),
+    guardianAttestation:
+      formData.get("guardianAttestation") === "on" ||
+      formData.get("guardianAttestation") === "true",
+    videoDataConsent:
+      formData.get("videoDataConsent") === "on" ||
+      formData.get("videoDataConsent") === "true",
+    termsAccepted:
+      formData.get("termsAccepted") === "on" ||
+      formData.get("termsAccepted") === "true",
+  });
+
+  // Coaches: terms + video/data acknowledgement only (no age band self-gate).
+  if (role === "coach") {
+    if (!youthParsed.success) {
+      const issues = youthParsed.error.issues.map((i) => i.message);
+      if (issues.includes("terms_required")) redirect("/signup?error=terms-required");
+      if (issues.includes("video_consent_required")) {
+        redirect("/signup?error=video-consent-required");
+      }
+      // Age-band issues are ignored for coaches — re-check terms/consent only.
+      const termsOk =
+        formData.get("termsAccepted") === "on" ||
+        formData.get("termsAccepted") === "true";
+      const videoOk =
+        formData.get("videoDataConsent") === "on" ||
+        formData.get("videoDataConsent") === "true";
+      if (!termsOk) redirect("/signup?error=terms-required");
+      if (!videoOk) redirect("/signup?error=video-consent-required");
+    }
+  } else {
+    if (!youthParsed.success) {
+      const issues = youthParsed.error.issues.map((i) => i.message);
+      if (issues.includes("under_13_blocked")) redirect("/signup?error=under-13-blocked");
+      if (issues.includes("guardian_email_required")) {
+        redirect("/signup?error=guardian-required");
+      }
+      if (issues.includes("guardian_attestation_required")) {
+        redirect("/signup?error=guardian-required");
+      }
+      if (issues.includes("terms_required")) redirect("/signup?error=terms-required");
+      if (issues.includes("video_consent_required")) {
+        redirect("/signup?error=video-consent-required");
+      }
+      redirect("/signup?error=age-band-required");
+    }
   }
 
   const supabase = await createSupabaseServerComponentClient();
@@ -152,12 +221,21 @@ export async function signupAction(formData: FormData): Promise<void> {
   }
 
   if (role === "athlete") {
+    const trust = youthParsed.success
+      ? buildAthleteTrustSettings(youthParsed.data)
+      : null;
     const { error: athleteProfileError } = await admin.from("athlete_profiles").upsert(
       {
         id: data.user.id,
         display_name: fullName,
         first_name: firstName || null,
         last_name: lastName || null,
+        settings: trust
+          ? mergeAthleteSettingsJson({}, trust)
+          : {
+              profile_sharing_enabled: false,
+              video_sharing_enabled: false,
+            },
       },
       { onConflict: "id" }
     );

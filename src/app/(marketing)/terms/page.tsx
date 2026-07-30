@@ -1,5 +1,6 @@
 import { LegalPage } from "@/components/marketing/legal-page";
 import { MARKETING_COPY } from "@/modules/marketing/content";
+import { PRODUCT_CLAIM_GUARDS } from "@/lib/trust/product-claims";
 
 export const metadata = {
   title: "Terms",
@@ -24,7 +25,14 @@ export default function TermsPage() {
           title: "Acceptable use",
           body: [
             "You may use Vanta only for lawful coaching, training, and athlete development purposes. You may not reverse engineer the service, misuse athlete data, or upload content you do not have the right to use.",
-            "Coaches are responsible for ensuring they have appropriate authority to manage athlete seats, invite staff, and upload training footage for their program.",
+            "Coaches are responsible for ensuring they have appropriate authority to manage athlete seats, invite staff, and upload training footage for their program. Invites do not create public athlete exposure.",
+          ],
+        },
+        {
+          title: "Videos and performance data",
+          body: [
+            "Training videos and derived performance metrics are private by default. Access uses short-lived signed URLs. Public bucket access is not used for athlete media.",
+            "See /video-data-use for the product explanation of capture, analysis, coach review, and deletion paths.",
           ],
         },
         {
@@ -37,8 +45,13 @@ export default function TermsPage() {
         {
           title: "Service limits",
           body: [
-            "Vanta supports coaching decisions but does not replace qualified coaching judgment, medical advice, or return-to-play evaluation.",
-            "To the maximum extent allowed by law, the service is provided on an as-available basis during beta, and liability is limited to amounts paid by the customer for the affected service period.",
+            PRODUCT_CLAIM_GUARDS.noCoachReplacement,
+            PRODUCT_CLAIM_GUARDS.noMedicalRecommendation,
+            PRODUCT_CLAIM_GUARDS.noDiagnosis,
+            PRODUCT_CLAIM_GUARDS.noInjuryPreventionGuarantee,
+            PRODUCT_CLAIM_GUARDS.noRecruitingGuarantee,
+            PRODUCT_CLAIM_GUARDS.noUnsupportedAccuracy,
+            "To the maximum extent allowed by law, the service is provided on an as-available basis during beta, and liability is limited to amounts paid by the customer for the affected service period. Final liability language requires attorney review.",
           ],
         },
       ]}

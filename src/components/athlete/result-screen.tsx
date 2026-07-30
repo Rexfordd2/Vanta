@@ -30,6 +30,7 @@ import { MetricRow } from "@/components/ui/metric-row";
 import { ScoreChip } from "@/components/ui/score-chip";
 import Link from "next/link";
 import { GameAttemptRecoveryBanner } from "@/components/athlete/game-attempt-recovery-banner";
+import { RESULT_DISCLAIMER_SHORT } from "@/lib/trust/product-claims";
 import { adaptRepResultToGenericAnalysis } from "@/lib/scoring/analysis-result-adapter";
 import { adaptToGradeResult } from "@/lib/scoring/mode-result-adapters";
 import { ACTIVE_MOVEMENTS } from "@/modules/movements";
@@ -251,7 +252,8 @@ function AnalysisProvenanceBanner({ data }: { data: RepResultData }) {
         <p className="text-vanta-smoke text-xs">
           {coachReviewed
             ? "Your coach confirmed or adjusted this grade. It is not a raw machine-only score."
-            : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}
+            : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}{" "}
+          {RESULT_DISCLAIMER_SHORT}
         </p>
       </div>
     </Card>

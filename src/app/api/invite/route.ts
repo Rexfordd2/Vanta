@@ -7,6 +7,16 @@ import {
   validateInviteEmail,
   type InviteApiResponse,
 } from "@/lib/coach/invite-validation";
+import {
+  checkRateLimit,
+  getClientIp,
+  RATE_LIMITS,
+  rateLimitResponse,
+} from "@/lib/server/rate-limit";
+import {
+  isTrustedMutatingOrigin,
+  untrustedOriginResponse,
+} from "@/lib/server/request-origin";
 
 /**
  * POST /api/invite
@@ -16,20 +26,23 @@ import {
  * Body (JSON):
  *   { email: string }
  *
- * Flow:
- *   1. Verify the caller is an authenticated coach.
- *   2. Use the Supabase Admin API to generate a one-time invite link for the
- *      athlete's email, embedding the coach's ID in the redirect URL.
- *   3. Supabase sends an email with the invite link (if email provider is
- *      configured). The link points to:
- *        /invite/complete?coach=<coachId>#access_token=…&refresh_token=…
- *   4. /invite/complete consumes hash tokens client-side, establishes the
- *      session, then forwards to /invite for profile completion.
+ * Invite does NOT create a public athlete profile or enable video/profile sharing.
+ * Athletes remain private-by-default until they complete onboarding gates.
  *
  * Returns: { invited: true } or { error: string }
  */
 export async function POST(request: NextRequest) {
   try {
+    if (!isTrustedMutatingOrigin(request)) {
+      return untrustedOriginResponse();
+    }
+
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(ip, RATE_LIMITS.invite);
+    if (!limit.allowed) {
+      return rateLimitResponse(limit.retryAfterSec);
+    }
+
     // Verify the requester is an authenticated coach.
     const supabase = await createSupabaseServerComponentClient();
     const {
@@ -44,6 +57,11 @@ export async function POST(request: NextRequest) {
         message: "You must be signed in as a coach to send invites.",
       };
       return NextResponse.json(response, { status: 401 });
+    }
+
+    const userLimit = checkRateLimit(`coach:${user.id}`, RATE_LIMITS.invite);
+    if (!userLimit.allowed) {
+      return rateLimitResponse(userLimit.retryAfterSec);
     }
 
     if (getSessionRole(user) !== "coach") {
@@ -204,7 +222,8 @@ export async function POST(request: NextRequest) {
       state: "success",
       invited: true,
       email: athleteEmail,
-      message: "Invite sent. The athlete will receive an email to join Vanta.",
+      message:
+        "Invite sent. The athlete remains private-by-default (no public profile or video sharing).",
     };
     return NextResponse.json(response, { status: 200 });
   } catch (error) {

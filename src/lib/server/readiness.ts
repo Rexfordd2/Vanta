@@ -11,10 +11,8 @@
 
 import { timingSafeEqual } from "node:crypto";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import {
-  hasSupabasePublicEnv,
-  hasSupabaseServiceRoleEnv,
-} from "@/lib/supabase/env";
+import { hasSupabasePublicEnv } from "@/lib/supabase/env";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 
 export type CheckStatus = "ok" | "warn" | "fail";
 

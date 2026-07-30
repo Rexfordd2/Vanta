@@ -19,10 +19,10 @@ import { aggregateAnalyticsEvents } from "@/lib/analytics-aggregates";
 // ─── Event Catalogue ─────────────────────────────────────────────────────────
 
 export type AnalyticsEvent =
-  | { name: "coach_signup"; props: { email: string } }
+  | { name: "coach_signup"; props: { role: "coach" } }
   | { name: "signup"; props: { role: "athlete" | "coach" } }
   | { name: "athlete_invite_accepted"; props: { athleteId: string; coachId: string } }
-  | { name: "coach_beta_request"; props: { email: string; source: string } }
+  | { name: "coach_beta_request"; props: { source: string } }
   | {
       name: "rep_uploaded";
       props: {

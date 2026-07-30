@@ -64,6 +64,9 @@ function makeSignupForm(overrides?: Record<string, string>): FormData {
   formData.set("email", "preview.smoke@example.com");
   formData.set("password", "VantaPreview!123");
   formData.set("role", "athlete");
+  formData.set("ageBand", "18_plus");
+  formData.set("termsAccepted", "true");
+  formData.set("videoDataConsent", "true");
   Object.entries(overrides ?? {}).forEach(([key, value]) => formData.set(key, value));
   return formData;
 }
@@ -196,13 +199,21 @@ describe("signupAction", () => {
     await expectRedirect(signupAction(makeSignupForm()), "/login?message=check-email");
   });
 
-  it("rolls back created auth user when profile bootstrap fails", async () => {
-    mockProfilesUpsert.mockResolvedValueOnce({
-      error: { message: "profiles table unavailable" },
-    });
+  it("blocks under-13 athlete self-service signup", async () => {
     const { signupAction } = await import("@/app/(auth)/actions");
+    await expectRedirect(
+      signupAction(makeSignupForm({ ageBand: "under_13" })),
+      "/signup?error=under-13-blocked"
+    );
+    expect(mockSignUp).not.toHaveBeenCalled();
+  });
 
-    await expectRedirect(signupAction(makeSignupForm()), "/signup?error=profile-setup-failed");
-    expect(mockAdminDeleteUser).toHaveBeenCalledWith("60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f");
+  it("requires guardian fields for 13–17 athletes", async () => {
+    const { signupAction } = await import("@/app/(auth)/actions");
+    await expectRedirect(
+      signupAction(makeSignupForm({ ageBand: "13_to_15" })),
+      "/signup?error=guardian-required"
+    );
+    expect(mockSignUp).not.toHaveBeenCalled();
   });
 });

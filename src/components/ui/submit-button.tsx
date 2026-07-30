@@ -27,9 +27,11 @@ export function SubmitButton({
   size = "lg",
   fullWidth = true,
   className,
+  disabled,
   ...props
 }: SubmitButtonProps) {
   const { pending } = useFormStatus();
+  const isDisabled = pending || Boolean(disabled);
 
   return (
     <Button
@@ -37,8 +39,8 @@ export function SubmitButton({
       variant={variant}
       size={size}
       fullWidth={fullWidth}
-      disabled={pending}
-      aria-disabled={pending}
+      disabled={isDisabled}
+      aria-disabled={isDisabled}
       aria-busy={pending}
       className={cn("relative", className)}
       {...props}

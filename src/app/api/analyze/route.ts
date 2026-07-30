@@ -52,6 +52,15 @@ import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-f
 import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
 import { logServerFailure } from "@/lib/server/server-observability";
 import { jsonApiOk, jsonApiError } from "@/lib/api/next-json-envelope";
+import {
+  checkRateLimit,
+  getClientIp,
+  RATE_LIMITS,
+} from "@/lib/server/rate-limit";
+import {
+  isTrustedMutatingOrigin,
+  untrustedOriginResponse,
+} from "@/lib/server/request-origin";
 
 // ─── Request Validation ───────────────────────────────────────────────────────
 
@@ -98,6 +107,22 @@ type AnalyzeRequest = z.infer<typeof AnalyzeRequestSchema>;
 
 export async function POST(req: NextRequest) {
   const route = "POST /api/analyze";
+
+  if (!isTrustedMutatingOrigin(req)) {
+    return untrustedOriginResponse();
+  }
+
+  const ip = getClientIp(req);
+  const limit = checkRateLimit(ip, RATE_LIMITS.analyze);
+  if (!limit.allowed) {
+    return jsonApiError(
+      "RATE_LIMITED",
+      "Too many analysis requests. Try again later.",
+      429,
+      undefined,
+      { "Retry-After": String(limit.retryAfterSec) }
+    );
+  }
 
   const authHeader = req.headers.get("Authorization");
   const accessToken = authHeader?.replace(/^Bearer\s+/i, "").trim();

@@ -26,6 +26,10 @@ vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdminClient: vi.fn().mockReturnValue({ from: mockFrom }),
 }));
 
+vi.mock("@/lib/supabase/env-server", () => ({
+  hasSupabaseServiceRoleEnv: vi.fn(() => Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY)),
+}));
+
 vi.mock("@/lib/server/analytics-ingest-rate-limit", async () => {
   const actual = await vi.importActual<
     typeof import("@/lib/server/analytics-ingest-rate-limit")
@@ -153,8 +157,8 @@ describe("POST /api/events — input validation", () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("returns 422 when events array exceeds 500 items", async () => {
-    const events = Array.from({ length: 501 }, () => makeEvent());
+  it("returns 422 when events array exceeds 50 items", async () => {
+    const events = Array.from({ length: 51 }, () => makeEvent());
     const res = await POST(makeRequest({ events }));
     expect(res.status).toBe(422);
     expect(mockInsert).not.toHaveBeenCalled();
@@ -222,14 +226,14 @@ describe("POST /api/events — infrastructure failures", () => {
     vi.mocked(checkAnalyticsIngestRateLimit).mockReturnValue({ allowed: true });
   });
 
-  it("returns 503 with descriptive message when SUPABASE_SERVICE_ROLE_KEY is absent", async () => {
+  it("returns 503 with descriptive message when privileged server credentials are absent", async () => {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     const res = await POST(makeRequest({ events: [makeEvent()] }));
     const body = await res.json() as { error: string };
 
     expect(res.status).toBe(503);
-    expect(body.error).toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
+    expect(body.error).toMatch(/privileged Supabase server credentials/i);
     expect(mockInsert).not.toHaveBeenCalled();
   });
 

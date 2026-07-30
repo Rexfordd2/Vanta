@@ -5,6 +5,16 @@ import {
   isStripeCheckoutSessionConfigured,
 } from "@/modules/billing/plans";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import {
+  checkRateLimit,
+  getClientIp,
+  RATE_LIMITS,
+  rateLimitResponse,
+} from "@/lib/server/rate-limit";
+import {
+  isTrustedMutatingOrigin,
+  untrustedOriginResponse,
+} from "@/lib/server/request-origin";
 
 function getStripe(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY;
@@ -42,6 +52,16 @@ async function resolveProfileId(): Promise<string | null> {
 }
 
 export async function POST(request: Request) {
+  if (!isTrustedMutatingOrigin(request)) {
+    return untrustedOriginResponse();
+  }
+
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(ip, RATE_LIMITS.checkout);
+  if (!limit.allowed) {
+    return rateLimitResponse(limit.retryAfterSec);
+  }
+
   let requestedPlan: string | undefined;
 
   try {
