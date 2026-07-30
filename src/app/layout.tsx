@@ -19,20 +19,19 @@ const barlowDisplay = Barlow_Semi_Condensed({
 
 export const metadata: Metadata = {
   title: {
-    default: `${BRAND.name} — Train smarter. Coach with clarity.`,
+    default: `${BRAND.name} — ${BRAND.tagline}`,
     template: `%s | ${BRAND.name}`,
   },
-  description:
-    "Athletic performance and coaching platform: capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+  description: BRAND.promise,
   keywords: [
-    "athletic performance software",
+    "movement correction",
     "coach athlete platform",
-    "movement analysis",
-    "sports coaching technology",
-    "readiness tracking",
-    "strength training feedback",
-    "coach beta",
+    "football speed power",
+    "biomechanics coaching",
     "rep scoring",
+    "coach review queue",
+    "Vanta Trials",
+    "sports coaching technology",
     "Coaching OS",
     "team training",
   ],
@@ -40,9 +39,8 @@ export const metadata: Metadata = {
   creator: "Vanta",
   metadataBase: new URL(BRAND.url),
   openGraph: {
-    title: `${BRAND.name} — Train smarter. Coach with clarity.`,
-    description:
-      "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+    title: `${BRAND.name} — ${BRAND.tagline}`,
+    description: BRAND.promise,
     type: "website",
     url: BRAND.url,
     siteName: BRAND.name,
@@ -50,9 +48,8 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: `${BRAND.name} — Train smarter. Coach with clarity.`,
-    description:
-      "Athletic performance and coaching platform for clearer training decisions.",
+    title: `${BRAND.name} — ${BRAND.tagline}`,
+    description: BRAND.promise,
   },
   robots: {
     index: true,

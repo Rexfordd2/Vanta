@@ -2,16 +2,16 @@ import { BRAND } from "@/config/brand";
 
 export const MARKETING_COPY = {
   hero: {
-    eyebrow: "Performance platform for athletes and coaches",
-    headline: "Train smarter. Coach with clarity.",
+    eyebrow: "Coach-first movement correction for football speed-power athletes",
+    headline: "Every rep has direction.",
     subheadline:
-      "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+      "Athletes upload short clips. Vanta returns a movement-specific score, confidence, the biggest mechanical leak, and one primary coaching cue — coaches review, override, and assign the next retry.",
     primaryCta: "Join the Beta",
     secondaryCta: "See a sample breakdown",
     supportingPoints: [
-      "Readiness and workload signals that sharpen the next session.",
-      "Movement feedback athletes can use on the very next rep.",
-      "One workspace for roster review, queue, and team trends.",
+      "Movement-specific scores — never a generic athleticism number.",
+      "One primary cue athletes can use on the very next rep.",
+      "Coach review queue, override, and roster trends in one workspace.",
     ],
   },
   problem: {
@@ -39,36 +39,36 @@ export const MARKETING_COPY = {
   howItWorks: [
     {
       step: "01",
-      title: "Capture the session",
-      body: "Record or upload training clips from the gym.",
+      title: "Upload the rep",
+      body: "Athletes submit a short training clip for one of the four V1 movements.",
     },
     {
       step: "02",
       title: "Grade the movement",
       body:
-        "Vanta analyzes reps for movement quality, readiness signals, and training feedback.",
+        "When pose observations are available, Vanta returns a movement-specific score, confidence, biggest leak, and one primary cue.",
     },
     {
       step: "03",
-      title: "Review the signal",
-      body: "Athletes see history, trends, and next-step guidance.",
+      title: "Act on the cue",
+      body: "Athletes see the leak, the cue, and the next action — then retry with direction.",
     },
     {
       step: "04",
       title: "Coach the roster",
       body:
-        "Coaches manage athletes, review clips, and spot team-wide trends from one dashboard.",
+        "Coaches review low-confidence reps, override when needed, and assign Vanta Trials for proof of improvement.",
     },
   ],
   coachBenefits: [
-    "Turn training clips into actionable movement feedback between live sets.",
-    "Prioritize athletes and sessions that need attention in one review queue.",
-    "Roster intelligence: a clearer view of every athlete’s training status.",
+    "Turn uploaded clips into actionable movement feedback with coach override authority.",
+    "Prioritize uncertain or leaking reps in one review queue.",
+    "See movement-specific trends across the roster — not a wellness dashboard.",
   ],
   athleteBenefits: [
-    "See whether today is a push day, a technique day, or a recovery day.",
-    "Capture a rep and get one clear cue for the next attempt.",
-    "Track reps, results, and feedback over time in your history.",
+    "Upload a rep and get one clear mechanical cue for the next attempt.",
+    "See score, confidence, and the biggest leak — including when confidence is low.",
+    "Prove improvement through Vanta Trials retries, not arcade points.",
   ],
   trials: {
     title: BRAND.gameMode,
@@ -85,7 +85,7 @@ export const MARKETING_COPY = {
     stats: [
       { label: "Rep output", value: "score + fault + cue" },
       { label: "Coach control", value: "review and override ready" },
-      { label: "Athlete loop", value: "record, retry, improve" },
+      { label: "Athlete loop", value: "upload, retry, improve" },
     ],
     quotes: [
       {

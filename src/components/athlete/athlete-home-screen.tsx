@@ -191,19 +191,19 @@ export function AthleteHomeScreen() {
 
   const heroTitle = "Today";
   const heroSupport = FLAGS.gameMode
-    ? "Your daily training signal — Just Lift keeps missions, cues, and proof in one lane."
-    : "Your daily training signal — upload reps, track readiness, and see cues and trends in one place.";
+    ? `Your daily training signal — ${BRAND.gameMode} keeps missions, cues, and proof in one lane.`
+    : "Upload a clip, get a movement-specific score and cue, then retry with direction.";
 
   const primaryCtaLabel = FLAGS.gameMode
     ? openSession?.movementId === focus.movement.id
       ? "Continue live mission"
-      : "Open Just Lift"
-    : "Start capture";
+      : `Open ${BRAND.gameMode}`
+    : "Upload clip";
 
   const secondaryCtas = FLAGS.gameMode
     ? [{ label: "Game modes", href: "/app/game-modes" as Route }]
     : [
-        { label: "Capture", href: "/app/capture" as Route },
+        { label: "Grade", href: "/app/grade" as Route },
         { label: "Progress", href: "/app/progress" as Route },
       ];
 
@@ -225,7 +225,7 @@ export function AthleteHomeScreen() {
         ? `${focusProgress.currentMission.title} is the active mission for ${focusProgress.trial.title}.`
         : latestAnalysis
           ? `Latest: ${analyzerHeadline}. ${latestAnalysis.topIssue ? `Focus: ${latestAnalysis.topIssue}` : "Open the breakdown for cues."}`
-          : "Capture a rep — score, cues, and trends land here after analysis.";
+          : "Upload a clip — score, cues, and trends land here after analysis.";
 
   return (
     <>

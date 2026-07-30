@@ -12,9 +12,8 @@ import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Train smarter. Coach with clarity.",
-  description:
-    "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+  title: "Every rep has direction.",
+  description: BRAND.promise,
 };
 
 export default function HomePage() {
@@ -91,10 +90,10 @@ export default function HomePage() {
         <div className="max-w-2xl">
           <p className="label mb-4">How Vanta Works</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
-            Readiness, form grading, and coaching insight in one loop.
+            Upload, grade, correct, and prove improvement.
           </h2>
         </div>
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {MARKETING_COPY.howItWorks.map((item) => (
             <div key={item.step} className="surface p-6">
               <p className="font-mono text-xs uppercase tracking-widest text-signal-blue">

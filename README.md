@@ -2,7 +2,13 @@
 
 **Every rep has direction.**
 
-Vanta is a coach-first movement feedback platform for football speed and power training. Athletes submit short video clips (upload) for analysis; the hybrid scoring engine assigns confidence and routes low-confidence reps to coach review. Coaches override scores, assign missions, and track athlete progress over time. In-browser camera recording is not part of the current beta UI—upload or model-only scoring paths are supported where configured.
+Vanta is a **coach-first movement-correction platform** for football speed-power athletes. Coaches are the buyers; athletes are the daily users. Athletes submit short video clips (**upload-first**) for analysis. When pose observations are available, the hybrid scoring engine returns a **movement-specific score**, **confidence**, the **biggest mechanical leak**, **one primary coaching cue**, and a **next action**. Low-confidence reps are labeled and routed to coach review. Coaches override, assign **Vanta Trials** (structured retry / proof-of-improvement — not an arcade), and track progress.
+
+**V1 movements:** first-step acceleration, sprint mechanics, basic jump takeoff, landing mechanics.
+
+**Live camera capture** remains **disabled by default** until separately verified. Rhythm / metronome, Just Lift, and Music Bank may exist as optional utilities and must not obscure the primary correction workflow. Synthetic or seeded analysis is allowed only in explicit demo mode.
+
+Canonical contract: [`docs/VANTA_V1_SCOPE.md`](docs/VANTA_V1_SCOPE.md). Decisions log: [`docs/VELOX_TO_VANTA_DECISIONS.md`](docs/VELOX_TO_VANTA_DECISIONS.md). Sequencing: [`docs/VANTA_NOW_NEXT_LATER.md`](docs/VANTA_NOW_NEXT_LATER.md).
 
 ---
 
@@ -209,11 +215,14 @@ curl -sS -H "Authorization: Bearer <INTERNAL_READINESS_SECRET>" \
 
 | File | Purpose |
 |---|---|
+| `docs/VANTA_V1_SCOPE.md` | **Frozen V1 production contract** |
+| `docs/VELOX_TO_VANTA_DECISIONS.md` | Retained / deferred / rejected from origin vision |
+| `docs/VANTA_NOW_NEXT_LATER.md` | Now / next / later sequencing |
+| `docs/product-constitution.md` | Product principles and design rules |
 | `SHIP_CHECKLIST.md` | Production / closed-beta release gate + GO / NO-GO |
 | `docs/closed-beta-launch-runbook.md` | Ordered launch procedure for operators |
 | `BLOCKERS.md` | Known gaps, severities, resolution status |
 | `LAUNCH_CHECKLIST.md` | Pre-launch gate checklist (historical detail) |
-| `docs/product-constitution.md` | Product principles and design rules |
 | `docs/production-readiness.md` | Readiness diagnostics reference |
 | `docs/supabase-storage-ops.md` | Storage bucket setup and verification |
 | `docs/live-beta-verification.md` | Pre-beta gate verification procedures |

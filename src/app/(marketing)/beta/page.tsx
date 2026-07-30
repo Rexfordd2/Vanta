@@ -25,8 +25,8 @@ export default function BetaPage() {
         </h1>
         <p className="mt-5 text-base leading-relaxed text-vanta-ash">
           Monthly coach subscription. 25 athlete seats included. Request early
-          access for your team: faster feedback, clearer readiness signals, and
-          a shared view of training quality.
+          access for your team: faster movement feedback, coach review and
+          override, and a shared view of correction quality.
         </p>
 
         <div className="mt-8 grid gap-4">

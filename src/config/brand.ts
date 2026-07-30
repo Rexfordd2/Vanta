@@ -8,7 +8,8 @@
 
 export const BRAND = {
   name: "Vanta",
-  gameMode: "Just Lift",
+  /** Canonical skill loop name — see docs/VANTA_V1_SCOPE.md */
+  gameMode: "Vanta Trials",
   tagline: "Every rep has direction.",
   url: "https://vanta.app",
 
@@ -17,7 +18,7 @@ export const BRAND = {
 
   /** What the product promises */
   promise:
-    "Vanta helps athletes capture training, grade movement, track readiness, and give coaches a clearer view of progress.",
+    "Vanta is a coach-first movement-correction platform for football speed-power athletes. Every rep returns a movement-specific score, confidence, biggest leak, and one primary cue.",
 
   /** Brand positioning feel — not copy, used to guide tone decisions */
   feel: ["weapon first", "lab second", "movement third"] as const,
@@ -67,7 +68,7 @@ export const BRAND = {
       grade: "Grade",
       capture: "Grade",
       /** Trials hub tab — shortened for bottom bar (see gameMode for full name). */
-      trials: "Lift",
+      trials: "Trials",
       /** Rep history / trends hub */
       progress: "History",
     },
@@ -135,9 +136,9 @@ export const COPY = {
     },
   },
   trials: {
-    title: "Just Lift",
+    title: "Vanta Trials",
     description:
-      "Assigned coaching loops — stay in rhythm, log reps, and prove the cue stuck.",
+      "Assigned coaching loops — retry the cue, log reps, and prove improvement.",
     complete: "Trial Complete — Proof of Improvement Generated",
     expired: "Trial Expired",
     inProgress: "Trial In Progress",
