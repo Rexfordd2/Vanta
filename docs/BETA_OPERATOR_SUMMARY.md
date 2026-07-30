@@ -1,5 +1,7 @@
 # Tiny Beta Operator Summary
 
+> **HISTORICAL / SUPERSEDED (2026-07-30):** Runtime and GO/NO-GO for V1 are recorded in [`VANTA_V1_RELEASE_REPORT.md`](VANTA_V1_RELEASE_REPORT.md). This summary retains cohort operating notes from the earlier tiny-beta period and must not be treated as the current release authority.
+
 - **Staging URL:** https://vanta-beta.vercel.app  
 - **Cohort posture:** Tiny beta cohort is **GO** — 1 coach, **3–5 athletes only**. Do **not** widen beyond this band.  
 - **Verified staging revision (runtime):** `2c4884b` — prefer this deploy alignment when auditing production traffic.  

@@ -2,6 +2,19 @@
 
 **Every rep has direction.**
 
+## Production status (V1)
+
+| Item | Value |
+|------|--------|
+| Status | **Live on production alias** |
+| URL | https://vanta-beta.vercel.app |
+| Tag | `v1.0.0` |
+| Verified app commit | `5131dd45f722565188540b909b743ebded6d57a4` |
+| Deployment | `dpl_E3946V51VF5G7tB4gYwojCwa6S8m` |
+| Release report | [`docs/VANTA_V1_RELEASE_REPORT.md`](docs/VANTA_V1_RELEASE_REPORT.md) |
+| Demo mode | `NEXT_PUBLIC_DEMO_MODE=false` |
+| Billing | Deferred (Stripe unset; checkout disabled) |
+
 Vanta is a **coach-first movement-correction platform** for football speed-power athletes. Coaches are the buyers; athletes are the daily users. Athletes submit short video clips (**upload-first**) for analysis. When pose observations are available, the hybrid scoring engine returns a **movement-specific score**, **confidence**, the **biggest mechanical leak**, **one primary coaching cue**, and a **next action**. Low-confidence reps are labeled and routed to coach review. Coaches override, assign **Vanta Trials** (structured retry / proof-of-improvement — not an arcade), and track progress.
 
 **V1 movements:** first-step acceleration, sprint mechanics, basic jump takeoff, landing mechanics.
@@ -216,6 +229,7 @@ curl -sS -H "Authorization: Bearer <INTERNAL_READINESS_SECRET>" \
 | File | Purpose |
 |---|---|
 | `docs/VANTA_V1_SCOPE.md` | **Frozen V1 production contract** |
+| `docs/VANTA_V1_RELEASE_REPORT.md` | **V1 release evidence + GO/NO-GO** |
 | `docs/VELOX_TO_VANTA_DECISIONS.md` | Retained / deferred / rejected from origin vision |
 | `docs/VANTA_NOW_NEXT_LATER.md` | Now / next / later sequencing |
 | `docs/product-constitution.md` | Product principles and design rules |

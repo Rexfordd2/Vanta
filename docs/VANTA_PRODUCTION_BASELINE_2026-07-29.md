@@ -1,5 +1,7 @@
 # Vanta Production Baseline Audit
 
+> **HISTORICAL (2026-07-30):** This audit’s working-tree **NO-GO** was superseded by release candidate `release/vanta-v1` @ `5131dd4` after repo-gate fixes and live verification. Current authority: [`VANTA_V1_RELEASE_REPORT.md`](VANTA_V1_RELEASE_REPORT.md).
+
 > **Audit date:** 2026-07-30 (document id retained as `2026-07-29` per release request)  
 > **Auditor role:** Staff engineer / release auditor  
 > **Repository:** Rexfordd2/Vanta  
@@ -11,7 +13,7 @@
 
 ## Current release verdict
 
-### **NO-GO**
+### **NO-GO** (historical — superseded)
 
 Closed-beta / production release is **NO-GO** on this working tree.
 

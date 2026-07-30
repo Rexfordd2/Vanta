@@ -270,8 +270,21 @@ function runRepoChecks() {
     ["build",      "npm run build"],
   ];
   const shell = process.platform === "win32";
+  // Isolate repo gates from operator shell overrides used for HTTP probes.
+  // NEXT_PUBLIC_APP_URL / LAUNCH_BASE_URL pollute unit tests that expect localhost.
+  const repoEnv = { ...process.env };
+  for (const key of [
+    "NEXT_PUBLIC_APP_URL",
+    "LAUNCH_BASE_URL",
+    "STAGING_BASE_URL",
+    "PRODUCTION_BASE_URL",
+    "PLAYWRIGHT_BASE_URL",
+    "APP_URL",
+  ]) {
+    delete repoEnv[key];
+  }
   for (const [name, cmd] of steps) {
-    const r = spawnSync(cmd, { cwd: ROOT, stdio: "inherit", shell });
+    const r = spawnSync(cmd, { cwd: ROOT, stdio: "inherit", shell, env: repoEnv });
     if (r.status === 0) {
       ok(`${name} exited 0`);
     } else {
