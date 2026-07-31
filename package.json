@@ -23,6 +23,7 @@
     "seed:demo": "node scripts/seed-demo.mjs",
     "preflight": "node scripts/launch-preflight.mjs",
     "preflight:repo": "node scripts/launch-preflight.mjs --repo",
+    "preflight:env": "node scripts/env-preflight.mjs",
     "preflight:closed-beta": "node scripts/launch-preflight.mjs --closed-beta",
     "preflight:ship": "node scripts/launch-preflight.mjs --closed-beta --repo",
     "verify:launch-roles": "node scripts/verify-launch-roles.mjs",

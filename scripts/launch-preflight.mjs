@@ -263,6 +263,24 @@ function runClosedBetaShellChecks() {
 
 function runRepoChecks() {
   header("Repo — SHIP_CHECKLIST §1 [C]");
+
+  // Environment module gate (no secrets required — local mode soft readiness).
+  {
+    const envGate = spawnSync(
+      process.execPath,
+      [path.join(ROOT, "scripts/env-preflight.mjs"), "--mode", "local", "--no-require-readiness"],
+      { encoding: "utf8", cwd: ROOT, env: { ...process.env } }
+    );
+    if (envGate.status === 0) {
+      ok("preflight:env --mode local (module + policy checks)");
+    } else {
+      // Local shells often lack full Supabase keys; do not block --repo on that.
+      warn(
+        "preflight:env local reported failures (non-blocking for --repo). Run `npm run preflight:env -- --mode preview` with Preview secrets before deploy."
+      );
+    }
+  }
+
   const steps = [
     ["type-check", "npm run type-check"],
     ["mediapipe-assets", "npm run mediapipe:verify"],

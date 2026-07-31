@@ -50,12 +50,12 @@
     {
       "id": "GHSA-F88M-G3JW-G9CJ",
       "package": "sharp",
-      "note": "Deferred sharp@0.35 override — breaks Vercel/Next 15 file tracing. Vanta does not decode attacker-controlled images via sharp."
+      "note": "Option A: images.unoptimized=true disables Next optimizer/Sharp decode path. Transitive via next@15.5.22 optionalDependency sharp@0.34.5. sharp@0.35 override rejected (Vercel nft / ERR_DLOPEN_FAILED). Review 2026-08-31."
     },
     {
       "id": "GHSA-F88M-G3JW-G9CJ",
       "package": "next",
-      "note": "Inherited sharp advisory only; Next major upgrade deferred. PostCSS nested dep remediated via overrides."
+      "note": "Inherited sharp advisory only; optimizer disabled. Next major upgrade deferred. PostCSS nested dep remediated via overrides. Review 2026-08-31."
     }
   ]
 }

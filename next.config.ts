@@ -37,6 +37,19 @@ const nextConfig: NextConfig = {
   typedRoutes: true,
   outputFileTracingRoot: appRoot,
   poweredByHeader: false,
+  /**
+   * Option A — disable Next.js image optimization (Sharp runtime path).
+   * Vanta does not use next/image; athlete media is private video via signed
+   * URLs. Empty remotePatterns / domains prevent arbitrary remote fetches if
+   * optimization were re-enabled without an explicit allowlist review.
+   */
+  images: {
+    unoptimized: true,
+    remotePatterns: [],
+    dangerouslyAllowSVG: false,
+    contentDispositionType: "attachment",
+    contentSecurityPolicy: "default-src 'none'; script-src 'none'; sandbox;",
+  },
   async headers() {
     return [
       {

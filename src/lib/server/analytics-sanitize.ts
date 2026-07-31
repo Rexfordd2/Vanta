@@ -5,7 +5,7 @@
  */
 
 const BLOCKED_KEY_PATTERN =
-  /(email|e-?mail|phone|mobile|ssn|password|token|authorization|cookie|guardian|full.?name|first.?name|last.?name|display.?name|video.?url|signed.?url|storage.?url|playback.?url|thumbnail.?url|file.?url|raw.?url)/i;
+  /(email|e-?mail|phone|mobile|ssn|password|token|authorization|cookie|guardian|full.?name|first.?name|last.?name|display.?name|video.?url|signed.?url|storage.?url|playback.?url|thumbnail.?url|image.?url|img.?url|avatar.?url|artwork.?url|file.?url|raw.?url)/i;
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i;
 const URL_RE = /https?:\/\/[^\s"']+/i;
