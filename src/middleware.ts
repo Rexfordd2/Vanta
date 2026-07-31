@@ -139,7 +139,16 @@ export async function middleware(request: NextRequest) {
 function redirectToLogin(request: NextRequest, intendedPath: string) {
   const origin = resolveRequestOrigin(request);
   const url = new URL("/login", origin);
-  url.searchParams.set("next", intendedPath);
+  // Keep next as a path-only value (no absolute/external targets).
+  const safeNext =
+    intendedPath.startsWith("/") &&
+    !intendedPath.startsWith("//") &&
+    !intendedPath.includes("\\")
+      ? intendedPath
+      : "/";
+  if (safeNext !== "/login" && safeNext !== "/signup" && safeNext !== "/forgot-password") {
+    url.searchParams.set("next", safeNext);
+  }
   return NextResponse.redirect(url);
 }
 

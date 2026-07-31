@@ -17,6 +17,7 @@ import {
   isTrustedMutatingOrigin,
   untrustedOriginResponse,
 } from "@/lib/server/request-origin";
+import { resolveAuthEmailOrigin } from "@/lib/server/canonical-app-origin";
 
 /**
  * POST /api/invite
@@ -99,26 +100,13 @@ export async function POST(request: NextRequest) {
     }
 
     const athleteEmail = validation.email;
-    const appUrlRaw = process.env.NEXT_PUBLIC_APP_URL?.trim();
-    if (!appUrlRaw) {
+    const appUrl = resolveAuthEmailOrigin(request);
+    if (!appUrl) {
       const response: InviteApiResponse = {
         state: "provider_failure",
         invited: false,
         message:
-          "Invite configuration is incomplete: NEXT_PUBLIC_APP_URL is missing.",
-      };
-      return NextResponse.json(response, { status: 503 });
-    }
-    let appUrl: string;
-    try {
-      const parsed = new URL(appUrlRaw);
-      appUrl = `${parsed.protocol}//${parsed.host}`;
-    } catch {
-      const response: InviteApiResponse = {
-        state: "provider_failure",
-        invited: false,
-        message:
-          "Invite configuration is invalid: NEXT_PUBLIC_APP_URL must be a valid origin URL.",
+          "Invite configuration is incomplete: no trusted application origin is available.",
       };
       return NextResponse.json(response, { status: 503 });
     }

@@ -79,16 +79,44 @@ describe("safe redirect + origin", () => {
     expect(isSafeRelativeRedirect("/app")).toBe(true);
     expect(isSafeRelativeRedirect("//evil.com")).toBe(false);
     expect(isSafeRelativeRedirect("https://evil.com")).toBe(false);
+    expect(isSafeRelativeRedirect("/\\evil.com")).toBe(false);
   });
 
   it("rejects mismatched Origin when app origin configured", () => {
     const prev = process.env.NEXT_PUBLIC_APP_URL;
+    const prevEnv = process.env.VERCEL_ENV;
     process.env.NEXT_PUBLIC_APP_URL = "https://app.vanta.test";
+    delete process.env.VERCEL_ENV;
     const req = new Request("https://app.vanta.test/api/invite", {
       headers: { Origin: "https://evil.test" },
     });
     expect(isTrustedMutatingOrigin(req)).toBe(false);
     process.env.NEXT_PUBLIC_APP_URL = prev;
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+  });
+
+  it("allows Preview deployment Origin when APP_URL is beta", () => {
+    const prevUrl = process.env.NEXT_PUBLIC_APP_URL;
+    const prevEnv = process.env.VERCEL_ENV;
+    const prevVercelUrl = process.env.VERCEL_URL;
+    process.env.NEXT_PUBLIC_APP_URL = "https://vanta-beta.vercel.app";
+    process.env.VERCEL_ENV = "preview";
+    process.env.VERCEL_URL = "vanta-prev-athleteledger.vercel.app";
+    const req = new Request(
+      "https://vanta-prev-athleteledger.vercel.app/api/invite",
+      {
+        headers: {
+          Origin: "https://vanta-prev-athleteledger.vercel.app",
+        },
+      }
+    );
+    expect(isTrustedMutatingOrigin(req)).toBe(true);
+    process.env.NEXT_PUBLIC_APP_URL = prevUrl;
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+    if (prevVercelUrl === undefined) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = prevVercelUrl;
   });
 });
 

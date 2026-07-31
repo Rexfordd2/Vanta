@@ -97,4 +97,32 @@ describe("GET /auth/callback", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe("http://localhost:3000/");
   });
+
+  it("keeps Preview callbacks on the Preview host when APP_URL is beta", async () => {
+    const prevEnv = process.env.VERCEL_ENV;
+    const prevApp = process.env.NEXT_PUBLIC_APP_URL;
+    const prevUrl = process.env.VERCEL_URL;
+    process.env.VERCEL_ENV = "preview";
+    process.env.NEXT_PUBLIC_APP_URL = "https://vanta-beta.vercel.app";
+    process.env.VERCEL_URL = "vanta-cb-athleteledger.vercel.app";
+
+    const { NextRequest } = await import("next/server");
+    const req = new NextRequest(
+      "https://vanta-cb-athleteledger.vercel.app/auth/callback?code=pkce-code&next=/app"
+    );
+    const response = await GET(req);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://vanta-cb-athleteledger.vercel.app/app"
+    );
+    expect(response.headers.get("location")).not.toContain("vanta-beta");
+
+    if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = prevEnv;
+    if (prevApp === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = prevApp;
+    if (prevUrl === undefined) delete process.env.VERCEL_URL;
+    else process.env.VERCEL_URL = prevUrl;
+  });
 });

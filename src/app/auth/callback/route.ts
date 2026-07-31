@@ -3,7 +3,8 @@ import type { NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
-import { resolveRedirectOrigin } from "@/lib/server/canonical-app-origin";
+import { resolveRequestOrigin } from "@/lib/server/canonical-app-origin";
+import { sanitizeInternalRedirect } from "@/lib/trust/safe-redirect";
 
 function callbackErrorRedirectPath(
   safeNext: string,
@@ -66,7 +67,8 @@ function inviteCompletionPath(nextPath: string): string {
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const origin = resolveRedirectOrigin(new URL(request.url).origin);
+  // Preview stays on the Preview deployment; Production uses canonical origin.
+  const origin = resolveRequestOrigin(request);
 
   const code = searchParams.get("code");
   const tokenHash = searchParams.get("token_hash");
@@ -76,9 +78,8 @@ export async function GET(request: NextRequest) {
   // Default to home; it will be resolved to the role-appropriate page by middleware.
   const next = searchParams.get("next") ?? "/";
 
-  // Safety: only allow relative paths to avoid open-redirect attacks.
-  const safeNext =
-    next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  // Safety: only allow sanitized relative paths to avoid open-redirect attacks.
+  const safeNext = sanitizeInternalRedirect(next, "/");
   const safeDestination = inviteCompletionPath(safeNext);
 
   const supabase = await createSupabaseServerComponentClient();

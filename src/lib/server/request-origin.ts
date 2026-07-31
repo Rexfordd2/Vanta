@@ -4,7 +4,11 @@
  * cover explicit Route Handlers (invite, checkout, analyze).
  */
 
-import { parseConfiguredAppOrigin } from "@/lib/server/canonical-app-origin";
+import {
+  isTrustedPreviewOrigin,
+  parseConfiguredAppOrigin,
+  isLocalDevHost,
+} from "@/lib/server/canonical-app-origin";
 
 function parseOrigin(value: string | null): string | null {
   if (!value) return null;
@@ -18,7 +22,7 @@ function parseOrigin(value: string | null): string | null {
 
 /**
  * Returns true when Origin (preferred) or Referer matches the configured app
- * origin, or when both are absent (non-browser / same-network tooling).
+ * origin, a trusted Preview deployment origin, or approved local origins.
  * Rejects cross-site browser POSTs with a mismatched Origin.
  */
 export function isTrustedMutatingOrigin(request: Request): boolean {
@@ -34,6 +38,32 @@ export function isTrustedMutatingOrigin(request: Request): boolean {
   const candidate = origin ?? referer;
   if (!candidate) return false;
 
+  if (configured && candidate === configured) {
+    return true;
+  }
+
+  // Preview deployments: allow this project's trusted Vercel origins even when
+  // NEXT_PUBLIC_APP_URL points at the canonical beta alias.
+  if (process.env.VERCEL_ENV === "preview" && isTrustedPreviewOrigin(candidate)) {
+    return true;
+  }
+
+  try {
+    const host = new URL(candidate).hostname;
+    if (
+      (process.env.NODE_ENV !== "production" || !process.env.VERCEL) &&
+      isLocalDevHost(host) &&
+      (candidate.startsWith("http://localhost:") ||
+        candidate.startsWith("http://127.0.0.1:") ||
+        candidate.startsWith("https://localhost:") ||
+        candidate.startsWith("https://127.0.0.1:"))
+    ) {
+      return !configured;
+    }
+  } catch {
+    return false;
+  }
+
   // Local / preview without NEXT_PUBLIC_APP_URL: allow localhost origins only.
   if (!configured) {
     return (
@@ -42,7 +72,7 @@ export function isTrustedMutatingOrigin(request: Request): boolean {
     );
   }
 
-  return candidate === configured;
+  return false;
 }
 
 export function untrustedOriginResponse(): Response {

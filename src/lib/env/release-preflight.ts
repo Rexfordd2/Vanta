@@ -226,15 +226,14 @@ export function runReleaseEnvPreflight(
 
     const redirectsToBeta =
       appUrlPresent && host !== null && host === betaAliasHost;
-    // Middleware/canonical redirects are disabled when VERCEL_ENV=preview, so
-    // browser auth stays on the Preview host. Fail only when APP_URL is set to
-    // an unparseable value; beta-alias APP_URL is recorded as a soft pass with
-    // an explicit compensating-control message (invite emails may still use beta).
+    // Preview auth redirects use trusted Preview deployment origin (not APP_URL).
+    // Beta-alias APP_URL remains valid as the canonical public URL for emails
+    // when intentionally used from Production; Preview request routing ignores it.
     push(
       "production_url_as_preview_origin",
       true,
       redirectsToBeta
-        ? `Preview APP_URL host is beta alias (${betaAliasHost}); VERCEL_ENV=preview disables canonical redirects (invite emails may still use beta)`
+        ? `Preview APP_URL host is beta alias (${betaAliasHost}); Preview auth redirects use trusted deployment origin (not APP_URL)`
         : "Preview APP_URL does not force beta alias as auth origin"
     );
   } else if (mode === "production") {

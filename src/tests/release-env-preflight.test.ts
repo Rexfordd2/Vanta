@@ -135,7 +135,7 @@ describe("release environment preflight", () => {
     expect(
       betaApp.checks.find((c) => c.id === "production_url_as_preview_origin")
         ?.message
-    ).toMatch(/VERCEL_ENV=preview disables canonical redirects/);
+    ).toMatch(/Preview auth redirects use trusted deployment origin/);
 
     const invalid = runReleaseEnvPreflight({
       mode: "preview",

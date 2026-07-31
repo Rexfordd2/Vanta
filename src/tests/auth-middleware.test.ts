@@ -294,3 +294,46 @@ describe("middleware — next param preservation", () => {
     expect(location).toContain("next=%2Fapp%2Fsession%2Fabc-123");
   });
 });
+
+describe("middleware — Preview auth origin isolation", () => {
+  const envBackup = { ...process.env };
+
+  beforeEach(() => {
+    setDemoMode(false);
+    process.env.VERCEL_ENV = "preview";
+    process.env.NEXT_PUBLIC_APP_URL = "https://vanta-beta.vercel.app";
+    process.env.VERCEL_URL = "vanta-preview-xyz-athleteledger.vercel.app";
+  });
+
+  afterEach(() => {
+    process.env = { ...envBackup };
+  });
+
+  it("redirects Preview /app to login on the same Preview host", async () => {
+    mockNoUser();
+    const req = new NextRequest(
+      "https://vanta-preview-xyz-athleteledger.vercel.app/app"
+    );
+    const res = await middleware(req);
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toMatch(
+      /^https:\/\/vanta-preview-xyz-athleteledger\.vercel\.app\/login/
+    );
+    expect(location).toContain("next=%2Fapp");
+    expect(location).not.toContain("vanta-beta.vercel.app");
+  });
+
+  it("redirects Preview /coach to login on the same Preview host", async () => {
+    mockNoUser();
+    const req = new NextRequest(
+      "https://vanta-preview-xyz-athleteledger.vercel.app/coach"
+    );
+    const res = await middleware(req);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toMatch(
+      /^https:\/\/vanta-preview-xyz-athleteledger\.vercel\.app\/login/
+    );
+    expect(location).not.toContain("vanta-beta.vercel.app");
+  });
+});

@@ -209,6 +209,8 @@ describe("POST /api/invite", () => {
 
   it("returns provider_failure when NEXT_PUBLIC_APP_URL is missing", async () => {
     delete process.env.NEXT_PUBLIC_APP_URL;
+    delete process.env.VERCEL_ENV;
+    delete process.env.VERCEL_URL;
     const request = new Request("http://localhost:3000/api/invite", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -225,6 +227,8 @@ describe("POST /api/invite", () => {
 
   it("refuses malformed NEXT_PUBLIC_APP_URL with label prefix", async () => {
     process.env.NEXT_PUBLIC_APP_URL = "Site URL: https://vanta-beta.vercel.app";
+    delete process.env.VERCEL_ENV;
+    delete process.env.VERCEL_URL;
     const request = new Request("http://localhost:3000/api/invite", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -236,7 +240,7 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(503);
     expect(body.state).toBe("provider_failure");
-    expect(String(body.message)).toContain("NEXT_PUBLIC_APP_URL");
+    expect(String(body.message)).toMatch(/trusted application origin|NEXT_PUBLIC_APP_URL/i);
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 });

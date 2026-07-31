@@ -11,8 +11,10 @@ import { ensureDefaultCoachTeam } from "@/lib/auth/coach-team-bootstrap";
 import { getSessionRole } from "@/lib/auth/session-role";
 import {
   buildCanonicalAbsoluteUrl,
+  resolveAuthEmailOrigin,
   shouldUseCanonicalAbsoluteRedirects,
 } from "@/lib/server/canonical-app-origin";
+import { sanitizeInternalRedirect } from "@/lib/trust/safe-redirect";
 
 function authRedirect(destination: Route): never {
   if (shouldUseCanonicalAbsoluteRedirects()) {
@@ -25,17 +27,6 @@ function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value
   );
-}
-
-function getConfiguredAppOrigin(): string | null {
-  const raw = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    return `${url.protocol}//${url.host}`;
-  } catch {
-    return null;
-  }
 }
 
 // ─── Login ───────────────────────────────────────────────────────────────────
@@ -68,7 +59,7 @@ export async function loginAction(formData: FormData): Promise<void> {
   const { isSafeRelativeRedirect } = await import("@/lib/trust/safe-redirect");
   const destination: Route =
     next && isSafeRelativeRedirect(next)
-      ? (next as Route)
+      ? (sanitizeInternalRedirect(next, roleHome(role)) as Route)
       : roleHome(role);
 
   authRedirect(destination);
@@ -483,10 +474,10 @@ export async function requestPasswordResetAction(
     redirect("/forgot-password?error=email-required");
   }
 
-  const appOrigin = getConfiguredAppOrigin();
+  const appOrigin = resolveAuthEmailOrigin();
   if (!appOrigin) {
     console.error(
-      "[auth] NEXT_PUBLIC_APP_URL missing/malformed. Password reset redirect cannot be built safely."
+      "[auth] No trusted auth email origin. Password reset redirect cannot be built safely."
     );
     redirect("/forgot-password?error=app-url-invalid");
   }

@@ -166,7 +166,7 @@ export function runReleaseEnvPreflight(input) {
       "production_url_as_preview_origin",
       true,
       redirectsToBeta
-        ? `Preview APP_URL host is beta alias (${betaAliasHost}); VERCEL_ENV=preview disables canonical redirects (invite emails may still use beta)`
+        ? `Preview APP_URL host is beta alias (${betaAliasHost}); Preview auth redirects use trusted deployment origin (not APP_URL)`
         : "Preview APP_URL does not force beta alias as auth origin"
     );
   } else if (mode === "production") {
