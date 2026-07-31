@@ -258,3 +258,24 @@ describe("pose landmarker cleanup", () => {
     mod.resetPoseLandmarkerSingletonForTests();
   });
 });
+
+describe("pose sidecar storage contract", () => {
+  it("builds sidecar path beside the video object", async () => {
+    const { buildRepPoseSidecarPath } = await import("@/lib/supabase/storage");
+    expect(buildRepPoseSidecarPath("athlete/session/rep/clip.mp4")).toBe(
+      "athlete/session/rep/clip.mp4.pose.json"
+    );
+  });
+
+  it("documents application/json as required rep-videos MIME for sidecars", () => {
+    const migration = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/20260731031344_rep_videos_allow_pose_json_sidecar.sql"
+      ),
+      "utf8"
+    );
+    expect(migration).toContain("application/json");
+    expect(migration).toContain("rep-videos");
+  });
+});

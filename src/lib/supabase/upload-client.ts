@@ -316,7 +316,9 @@ export async function uploadRepPoseSidecarFromClient(input: {
 }): Promise<void> {
   const client = getSupabaseBrowserClient();
   const path = buildRepPoseSidecarPath(input.videoStoragePath);
-  const body = JSON.stringify(input.poseFrames);
+  const body = new Blob([JSON.stringify(input.poseFrames)], {
+    type: "application/json",
+  });
   const { error } = await client.storage.from(input.bucket).upload(path, body, {
     contentType: "application/json",
     upsert: true,

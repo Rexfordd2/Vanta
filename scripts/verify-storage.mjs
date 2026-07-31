@@ -43,7 +43,13 @@ const EXPECTED_BUCKETS = [
     id: "rep-videos",
     public: false,
     fileSizeLimit: 157_286_400, // 150 MiB — matches migration
-    allowedMimeTypes: ["video/mp4", "video/quicktime", "video/webm"],
+    // application/json: MediaPipe pose sidecar `{videoPath}.pose.json`
+    allowedMimeTypes: [
+      "video/mp4",
+      "video/quicktime",
+      "video/webm",
+      "application/json",
+    ],
   },
   {
     id: "rep-thumbnails",
