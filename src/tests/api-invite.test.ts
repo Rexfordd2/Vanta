@@ -7,6 +7,8 @@ const {
   mockTeamCoachesResult,
   mockExistingProfile,
   mockExistingMembership,
+  mockCreateEnrollmentInvitation,
+  mockMarkInvitationDelivery,
 } = vi.hoisted(() => ({
   mockAuthGetUser: vi.fn(),
   mockInviteUserByEmail: vi.fn(),
@@ -14,6 +16,20 @@ const {
   mockTeamCoachesResult: vi.fn(),
   mockExistingProfile: vi.fn(),
   mockExistingMembership: vi.fn(),
+  mockCreateEnrollmentInvitation: vi.fn(),
+  mockMarkInvitationDelivery: vi.fn(),
+}));
+
+vi.mock("@/lib/server/durable-rate-limit", () => ({
+  checkDurableRateLimit: vi.fn(async () => ({ allowed: true })),
+  DURABLE_AUTH_LIMITS: {
+    inviteCreate: { name: "invite-create", windowMs: 60_000, maxRequests: 10 },
+  },
+}));
+
+vi.mock("@/lib/auth/enrollment-invitations", () => ({
+  createEnrollmentInvitation: mockCreateEnrollmentInvitation,
+  markInvitationDelivery: mockMarkInvitationDelivery,
 }));
 
 vi.mock("@/lib/supabase/ssr", () => ({
@@ -28,7 +44,9 @@ vi.mock("@/lib/supabase/ssr", () => ({
       return {
         select: () => ({
           eq: () => ({
-            eq: async () => mockTeamCoachesResult(),
+            eq: () => ({
+              order: async () => mockTeamCoachesResult(),
+            }),
           }),
         }),
       };
@@ -49,7 +67,10 @@ vi.mock("@/lib/supabase/admin", () => ({
         return {
           select: () => ({
             ilike: () => ({
-              maybeSingle: async () => ({ data: mockExistingProfile(), error: null }),
+              maybeSingle: async () => ({
+                data: mockExistingProfile(),
+                error: null,
+              }),
             }),
           }),
         };
@@ -62,7 +83,10 @@ vi.mock("@/lib/supabase/admin", () => ({
               eq: () => ({
                 in: () => ({
                   limit: () => ({
-                    maybeSingle: async () => ({ data: mockExistingMembership(), error: null }),
+                    maybeSingle: async () => ({
+                      data: mockExistingMembership(),
+                      error: null,
+                    }),
                   }),
                 }),
               }),
@@ -97,6 +121,17 @@ describe("POST /api/invite", () => {
       error: null,
     });
     mockUpdateUserById.mockResolvedValue({ data: null, error: null });
+    mockCreateEnrollmentInvitation.mockResolvedValue({
+      ok: true,
+      invitation: {
+        id: "enrollment-1",
+        email: "athlete@example.com",
+        role: "athlete",
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      rawToken: "a".repeat(64),
+    });
+    mockMarkInvitationDelivery.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -115,6 +150,22 @@ describe("POST /api/invite", () => {
     expect(response.status).toBe(400);
     expect(body.state).toBe("invalid_email");
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("ignores client-supplied role escalation attempts", async () => {
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com", role: "admin" }),
+    });
+    const response = await POST(request as never);
+    expect(response.status).toBe(200);
+    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
+      "athlete@example.com",
+      expect.objectContaining({
+        data: expect.objectContaining({ role: "athlete" }),
+      })
+    );
   });
 
   it("returns already_connected when athlete is already on the coach roster", async () => {
@@ -191,18 +242,21 @@ describe("POST /api/invite", () => {
     expect(response.status).toBe(200);
     expect(body.state).toBe("success");
     expect(body.invited).toBe(true);
+    expect(mockCreateEnrollmentInvitation).toHaveBeenCalledOnce();
     expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
     expect(mockInviteUserByEmail).toHaveBeenCalledWith("athlete@example.com", {
       redirectTo: "http://localhost:3000/invite/complete?coach=coach-1",
       data: {
         role: "athlete",
         invited_by_coach_id: "coach-1",
+        enrollment_invitation_id: "enrollment-1",
       },
     });
     expect(mockUpdateUserById).toHaveBeenCalledWith("athlete-user-1", {
       app_metadata: {
         role: "athlete",
         invited_by_coach_id: "coach-1",
+        enrollment_invitation_id: "enrollment-1",
       },
     });
   });
@@ -240,7 +294,9 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(503);
     expect(body.state).toBe("provider_failure");
-    expect(String(body.message)).toMatch(/trusted application origin|NEXT_PUBLIC_APP_URL/i);
+    expect(String(body.message)).toMatch(
+      /trusted application origin|NEXT_PUBLIC_APP_URL/i
+    );
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 });

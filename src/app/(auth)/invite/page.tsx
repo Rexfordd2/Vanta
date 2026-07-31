@@ -83,16 +83,18 @@ export default async function InvitePage({ searchParams }: Props) {
         >
           <p className="text-signal-red text-sm">
             {error === "session-expired"
-              ? "Your invite link has expired. Ask your coach to resend it."
+              ? "Your invite link has expired. Ask your coach or operator to resend it."
               : error === "fields-required"
                 ? "Name and password are required."
                 : error === "password-too-short"
                   ? "Password must be at least 8 characters."
                   : error === "update-failed"
-                    ? "We could not finish setup. Try again, or ask your coach to resend the invite."
+                    ? "We could not finish setup. Try again, or ask for a new invite."
                     : error === "no-team-for-coach"
                       ? "Your coach’s workspace is missing a team. Ask them to contact support."
-                      : "Something went wrong. Please try again."}
+                      : error === "rate-limited"
+                        ? "Too many attempts. Wait a minute and try again."
+                        : "Something went wrong. Please try again."}
           </p>
         </div>
       )}

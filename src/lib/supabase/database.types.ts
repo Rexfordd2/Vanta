@@ -57,6 +57,18 @@ export type PrivacyRequestStatus =
   | "completed"
   | "rejected"
   | "cancelled";
+export type EnrollmentInvitationRole = "athlete" | "coach";
+export type EnrollmentInvitationStatus =
+  | "pending"
+  | "accepted"
+  | "revoked"
+  | "expired"
+  | "superseded";
+export type EnrollmentDeliveryStatus =
+  | "pending"
+  | "sent"
+  | "provider_failure"
+  | "suppressed";
 
 type WithTimestamps = {
   created_at: string;
@@ -980,9 +992,76 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["privacy_requests"]["Insert"]>;
         Relationships: [];
       };
+      enrollment_invitations: {
+        Row: WithTimestamps & {
+          id: string;
+          email: string;
+          role: EnrollmentInvitationRole;
+          invited_by: string | null;
+          team_id: string | null;
+          token_hash: string;
+          status: EnrollmentInvitationStatus;
+          expires_at: string;
+          accepted_at: string | null;
+          revoked_at: string | null;
+          auth_user_id: string | null;
+          delivery_status: EnrollmentDeliveryStatus;
+          delivery_error_code: string | null;
+          metadata: Json;
+        };
+        Insert: {
+          id?: string;
+          email: string;
+          role: EnrollmentInvitationRole;
+          invited_by?: string | null;
+          team_id?: string | null;
+          token_hash: string;
+          status?: EnrollmentInvitationStatus;
+          expires_at: string;
+          accepted_at?: string | null;
+          revoked_at?: string | null;
+          auth_user_id?: string | null;
+          delivery_status?: EnrollmentDeliveryStatus;
+          delivery_error_code?: string | null;
+          metadata?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["enrollment_invitations"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      auth_abuse_limits: {
+        Row: {
+          bucket: string;
+          rate_key: string;
+          window_start: string;
+          hit_count: number;
+          updated_at: string;
+        };
+        Insert: {
+          bucket: string;
+          rate_key: string;
+          window_start: string;
+          hit_count?: number;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["auth_abuse_limits"]["Insert"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      consume_enrollment_invitation: {
+        Args: {
+          p_invitation_id: string;
+          p_auth_user_id: string;
+          p_email: string;
+        };
+        Returns: Database["public"]["Tables"]["enrollment_invitations"]["Row"] | null;
+      };
+    };
     Enums: {
       user_role: UserRole;
       analysis_status: AnalysisStatus;
@@ -995,6 +1074,9 @@ export interface Database {
       movement_category: MovementCategory;
       privacy_request_kind: PrivacyRequestKind;
       privacy_request_status: PrivacyRequestStatus;
+      enrollment_invitation_role: EnrollmentInvitationRole;
+      enrollment_invitation_status: EnrollmentInvitationStatus;
+      enrollment_delivery_status: EnrollmentDeliveryStatus;
     };
     CompositeTypes: Record<string, never>;
   };

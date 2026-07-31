@@ -53,6 +53,20 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: "/invite",
+        headers: [
+          ...securityHeaders.filter((h) => h.key !== "Referrer-Policy"),
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+      {
+        source: "/invite/:path*",
+        headers: [
+          ...securityHeaders.filter((h) => h.key !== "Referrer-Policy"),
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+      {
         source: "/:path*",
         headers: securityHeaders,
       },

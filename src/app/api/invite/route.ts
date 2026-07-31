@@ -8,29 +8,26 @@ import {
   type InviteApiResponse,
 } from "@/lib/coach/invite-validation";
 import {
-  checkRateLimit,
-  getClientIp,
-  RATE_LIMITS,
-  rateLimitResponse,
-} from "@/lib/server/rate-limit";
+  checkDurableRateLimit,
+  DURABLE_AUTH_LIMITS,
+} from "@/lib/server/durable-rate-limit";
+import { getClientIp, rateLimitResponse } from "@/lib/server/rate-limit";
 import {
   isTrustedMutatingOrigin,
   untrustedOriginResponse,
 } from "@/lib/server/request-origin";
 import { resolveAuthEmailOrigin } from "@/lib/server/canonical-app-origin";
+import {
+  createEnrollmentInvitation,
+  markInvitationDelivery,
+} from "@/lib/auth/enrollment-invitations";
 
 /**
  * POST /api/invite
  *
  * Allows an authenticated coach to invite an athlete by email.
- *
- * Body (JSON):
- *   { email: string }
- *
- * Invite does NOT create a public athlete profile or enable video/profile sharing.
- * Athletes remain private-by-default until they complete onboarding gates.
- *
- * Returns: { invited: true } or { error: string }
+ * Role is always athlete (server-determined). Creates an enrollment_invitations
+ * row (hashed token) and delivers via Supabase Auth inviteUserByEmail.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -39,12 +36,14 @@ export async function POST(request: NextRequest) {
     }
 
     const ip = getClientIp(request);
-    const limit = checkRateLimit(ip, RATE_LIMITS.invite);
-    if (!limit.allowed) {
-      return rateLimitResponse(limit.retryAfterSec);
+    const ipLimit = await checkDurableRateLimit(
+      `invite-ip:${ip}`,
+      DURABLE_AUTH_LIMITS.inviteCreate
+    );
+    if (!ipLimit.allowed) {
+      return rateLimitResponse(ipLimit.retryAfterSec);
     }
 
-    // Verify the requester is an authenticated coach.
     const supabase = await createSupabaseServerComponentClient();
     const {
       data: { user },
@@ -60,7 +59,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 401 });
     }
 
-    const userLimit = checkRateLimit(`coach:${user.id}`, RATE_LIMITS.invite);
+    const userLimit = await checkDurableRateLimit(
+      `invite-coach:${user.id}`,
+      DURABLE_AUTH_LIMITS.inviteCreate
+    );
     if (!userLimit.allowed) {
       return rateLimitResponse(userLimit.retryAfterSec);
     }
@@ -74,7 +76,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 403 });
     }
 
-    // Parse body.
     let body: unknown;
     try {
       body = await request.json();
@@ -82,10 +83,9 @@ export async function POST(request: NextRequest) {
       body = null;
     }
 
+    // Ignore any client-supplied role — athletes only on this route.
     const emailCandidate =
-      typeof body === "object" &&
-      body !== null &&
-      "email" in body
+      typeof body === "object" && body !== null && "email" in body
         ? (body as Record<string, unknown>).email
         : null;
     const validation = validateInviteEmail(emailCandidate);
@@ -112,12 +112,12 @@ export async function POST(request: NextRequest) {
     }
     const admin = getSupabaseAdminClient();
 
-    // Permission gate: coach needs at least one active team.
     const { data: coachTeams, error: coachTeamsError } = await supabase
       .from("team_coaches")
       .select("team_id")
       .eq("coach_id", user.id)
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .order("assigned_at", { ascending: true });
 
     if (coachTeamsError || !coachTeams || coachTeams.length === 0) {
       const response: InviteApiResponse = {
@@ -128,8 +128,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 403 });
     }
 
-    // If the athlete already has a profile and is on one of this coach's teams,
-    // report an already-connected state before sending a new invite.
+    const primaryTeamId = coachTeams[0]!.team_id;
+
     const { data: existingProfile } = await admin
       .from("profiles")
       .select("id")
@@ -159,17 +159,51 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const invitation = await createEnrollmentInvitation(admin, {
+      email: athleteEmail,
+      role: "athlete",
+      invitedBy: user.id,
+      teamId: primaryTeamId,
+      metadata: {
+        authority: "coach",
+        // Never store raw token. Correlation only.
+      },
+    });
+
+    if (!invitation.ok) {
+      const response: InviteApiResponse = {
+        state: "unknown_failure",
+        invited: false,
+        message: "Something unexpected happened. Please try again.",
+      };
+      return NextResponse.json(response, { status: 500 });
+    }
+
+    // Raw token used only to prove hashing path; Auth invite link is the delivery vehicle.
+    void invitation.rawToken;
+
     const { data: inviteData, error: inviteError } =
       await admin.auth.admin.inviteUserByEmail(athleteEmail, {
         redirectTo: `${appUrl}/invite/complete?coach=${user.id}`,
         data: {
           role: "athlete",
           invited_by_coach_id: user.id,
+          enrollment_invitation_id: invitation.invitation.id,
         },
       });
 
     if (inviteError) {
       const lowerMessage = inviteError.message.toLowerCase();
+      const errorCode = lowerMessage.includes("already")
+        ? "already_registered"
+        : lowerMessage.includes("rate")
+          ? "rate_limited"
+          : "provider_failure";
+
+      await markInvitationDelivery(admin, invitation.invitation.id, {
+        status: "provider_failure",
+        errorCode,
+      });
 
       if (lowerMessage.includes("already")) {
         const response: InviteApiResponse = {
@@ -189,8 +223,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response, { status: 502 });
     }
 
-    // Write role to app_metadata (admin-controlled, not user-editable) so the
-    // invited athlete's JWT carries a tamper-proof authorization claim.
     if (inviteData?.user?.id) {
       const { error: metaError } = await admin.auth.admin.updateUserById(
         inviteData.user.id,
@@ -198,12 +230,22 @@ export async function POST(request: NextRequest) {
           app_metadata: {
             role: "athlete",
             invited_by_coach_id: user.id,
+            enrollment_invitation_id: invitation.invitation.id,
           },
         }
       );
       if (metaError) {
         console.error("[api/invite] app_metadata update error:", metaError.message);
       }
+
+      await markInvitationDelivery(admin, invitation.invitation.id, {
+        status: "sent",
+        authUserId: inviteData.user.id,
+      });
+    } else {
+      await markInvitationDelivery(admin, invitation.invitation.id, {
+        status: "sent",
+      });
     }
 
     const response: InviteApiResponse = {

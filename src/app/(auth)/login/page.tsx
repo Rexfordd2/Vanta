@@ -104,7 +104,7 @@ export default async function LoginPage({ searchParams }: Props) {
 
       <div className="mt-6 pt-6 border-t border-vanta-steel text-center">
         <p className="text-vanta-smoke text-xs">
-          Don&apos;t have an account?{" "}
+          Need access?{" "}
           <Link
             href="/signup"
             className={cn(
@@ -112,7 +112,17 @@ export default async function LoginPage({ searchParams }: Props) {
               "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
             )}
           >
-            Sign up
+            Invitation required
+          </Link>
+          {" · "}
+          <Link
+            href="/beta"
+            className={cn(
+              focusRingClass,
+              "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+            )}
+          >
+            Request beta access
           </Link>
         </p>
       </div>
