@@ -39,9 +39,11 @@ import { FLAGS } from "@/config/feature-flags";
 import {
   getRepResultForAthleteAction,
   getRepCaptureForAthleteAction,
+  getAthleteRepVideoPlaybackAction,
   type RepCaptureSnapshot,
   type RepResultData,
 } from "@/app/app/actions";
+import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
 import {
   athleteMainDenseFlow,
   athleteMainSpaced,
@@ -500,6 +502,17 @@ export function RealRepResultScreen() {
             Vanta Capture Tag: {data.captureTag}
           </p>
         ) : null}
+
+        <section aria-label="Rep video replay" className="space-y-2">
+          <p className="label">Your capture</p>
+          <SecureRepVideoPlayer
+            key={data.repId}
+            repCaptureId={data.repId}
+            hasStoredVideo={data.hasStoredVideo}
+            fetchSignedUrl={getAthleteRepVideoPlaybackAction}
+            replayLabel="Replay your rep"
+          />
+        </section>
 
         {data.coachReviewNote && (
           <Card flush className="border border-signal-blue/25">

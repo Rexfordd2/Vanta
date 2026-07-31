@@ -74,6 +74,20 @@ Canonical list (`REQUIRED_FUNNEL_EVENTS` in `src/lib/analytics.ts`):
 
 Legacy aliases still accepted for continuity: `clip_upload` (≈ `rep_uploaded`), `routed_to_manual_review` (≈ `manual_review_required`), `signup`, `coach_beta_request`.
 
+### Private-video playback diagnostics
+
+Non-PII diagnostics for secure rep replay (`SecureRepVideoPlayer` / `logPlaybackDiagnostic`). **Never** include signed URLs, capture IDs, emails, or storage paths.
+
+| Event | When | Key props (non-PII) |
+|-------|------|---------------------|
+| `playback_request_succeeded` | Signed URL minted after authorization | — |
+| `playback_request_denied` | Auth rejected (`forbidden`, `unauthenticated`) | `reason` |
+| `playback_asset_missing` | No stored clip / not found | optional `reason` |
+| `playback_url_refreshed` | One-time refresh after expiry | `refreshed: true` |
+| `playback_failed` | Storage, rate limit, unsupported, or post-refresh failure | `reason` |
+
+Server sanitization drops `signedUrl` / `playbackUrl` / `videoUrl` keys and redacts URL-shaped strings if they ever reach ingest.
+
 **Trial note:** `trial_assigned` / `trial_completed` are catalogue-defined; wire call sites when game-mode trial assignment ships. Aggregates already count them when present.
 
 ---

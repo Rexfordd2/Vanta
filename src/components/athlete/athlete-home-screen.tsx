@@ -30,6 +30,9 @@ import { ScreenLoading } from "@/components/athlete/screen-loading";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import { cn } from "@/lib/utils";
 import type { AthleteHistoryItem } from "@/app/app/actions";
+import { getAthleteRepVideoPlaybackAction } from "@/app/app/actions";
+import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
+import { useState } from "react";
 
 function formatCapturedBrief(iso: string): string {
   const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -79,30 +82,59 @@ function MomentumStat({
 }
 
 function RecentRowProduction({ item }: { item: AthleteHistoryItem }) {
+  const [replayOpen, setReplayOpen] = useState(false);
+
   return (
-    <Link
-      href={`/app/result/${item.repId}` as Route}
-      className={cn(
-        "flex items-center justify-between gap-3 rounded-sm border border-transparent px-3 py-2.5",
-        "transition-[background-color,border-color,box-shadow] duration-vanta ease-vanta",
-        "hover:border-edge-strong hover:bg-depth/72 hover:shadow-vanta-sm"
-      )}
-    >
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-fg">
-          {EXERCISE_LABELS[item.exerciseType]}
-        </p>
-        <p className="truncate text-[11px] text-fg-subtle">
-          {item.topIssue ? `Top cue: ${item.topIssue}` : "Analysis on file"}
-          {" · "}
-          {formatCapturedBrief(item.capturedAt)}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="font-mono text-sm font-semibold tabular-nums text-fg">{item.movementScore}</span>
-        <ArrowRight className="h-4 w-4 text-fg-subtle" aria-hidden />
-      </div>
-    </Link>
+    <div className="rounded-sm border border-transparent hover:border-edge-strong hover:bg-depth/72 hover:shadow-vanta-sm">
+      <Link
+        href={`/app/result/${item.repId}` as Route}
+        className={cn(
+          "flex items-center justify-between gap-3 px-3 py-2.5",
+          "transition-[background-color,border-color,box-shadow] duration-vanta ease-vanta"
+        )}
+      >
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-fg">
+            {EXERCISE_LABELS[item.exerciseType]}
+          </p>
+          <p className="truncate text-[11px] text-fg-subtle">
+            {item.topIssue ? `Top cue: ${item.topIssue}` : "Analysis on file"}
+            {" · "}
+            {formatCapturedBrief(item.capturedAt)}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <ScoreChip score={item.movementScore} size="sm" />
+          <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden />
+        </div>
+      </Link>
+      {item.hasStoredVideo ? (
+        <div className="border-t border-edge/40 px-3 py-2">
+          {!replayOpen ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start"
+              onClick={() => setReplayOpen(true)}
+              aria-label="Replay your rep"
+              data-testid="history-replay-your-rep"
+            >
+              Replay your rep
+            </Button>
+          ) : (
+            <SecureRepVideoPlayer
+              key={item.repId}
+              repCaptureId={item.repId}
+              hasStoredVideo={item.hasStoredVideo}
+              fetchSignedUrl={getAthleteRepVideoPlaybackAction}
+              replayLabel="Replay your rep"
+              autoActivate
+            />
+          )}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

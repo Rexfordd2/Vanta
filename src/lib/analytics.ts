@@ -182,7 +182,28 @@ export type AnalyticsEvent =
   | { name: "coach_beta_request"; props: { source: string } }
   | { name: "demo_reset"; props: { source: "athlete" | "coach" | "demo_page" } }
   | { name: "demo_page_viewed"; props: { section?: string } }
-  | { name: "internal_dashboard_viewed"; props: Record<string, never> };
+  | { name: "internal_dashboard_viewed"; props: Record<string, never> }
+  /** Private-video playback diagnostics — never include signed URLs or emails. */
+  | {
+      name: "playback_request_succeeded";
+      props: { reason?: string; refreshed?: boolean };
+    }
+  | {
+      name: "playback_request_denied";
+      props: { reason?: string; refreshed?: boolean };
+    }
+  | {
+      name: "playback_asset_missing";
+      props: { reason?: string; refreshed?: boolean };
+    }
+  | {
+      name: "playback_url_refreshed";
+      props: { reason?: string; refreshed?: boolean };
+    }
+  | {
+      name: "playback_failed";
+      props: { reason?: string; refreshed?: boolean };
+    };
 
 export type EventName = AnalyticsEvent["name"];
 export type EventProps<N extends EventName> = Extract<

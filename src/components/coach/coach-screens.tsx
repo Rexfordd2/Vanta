@@ -31,12 +31,13 @@ import {
 } from "@/lib/coach-workspace";
 import { getCuesForFault } from "@/modules/cues/library";
 import {
-  getRepVideoUrlAction,
+  getCoachRepVideoPlaybackAction,
   listRepCoachCommentsAction,
   listAthleteCoachCommentsAction,
   createRepCoachCommentAction,
   type CoachCommentDto,
 } from "@/app/coach/actions";
+import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
 import type { CoachRepRecord } from "@/lib/coach-workspace";
 import {
   getLoadVelocityContext,
@@ -62,64 +63,32 @@ import { CoachReportPreview } from "@/components/coach/report-preview";
 import { buildCoachReportData } from "@/lib/coach/report-data";
 
 /**
- * VideoThumb — loads a signed URL for a clip rep and renders either a video
- * element (autoplay muted loop for preview) or a static Play placeholder when
- * no video is stored for the rep.
+ * VideoThumb — lazy secure playback for clip-list previews.
+ * Does not mint a signed URL until the coach activates replay.
  */
 function VideoThumb({ rep }: { rep: CoachRepRecord }) {
-  const [url, setUrl] = useState<string | null | "loading">("loading");
-
-  useEffect(() => {
-    if (!rep.videoPath) { setUrl(null); return; }
-    let cancelled = false;
-    getRepVideoUrlAction(rep.repId)
-      .then((u) => { if (!cancelled) setUrl(u); })
-      .catch(() => { if (!cancelled) setUrl(null); });
-    return () => { cancelled = true; };
-  }, [rep.repId, rep.videoPath]);
-
-  if (url === "loading") {
+  if (!rep.videoPath) {
     return (
       <div className="aspect-video bg-vanta-black flex items-center justify-center">
-        <div className="h-5 w-5 rounded-full border-2 border-vanta-ash border-t-transparent animate-spin" />
+        <div className="flex items-center gap-2 text-vanta-ash">
+          <Play className="w-4 h-4" />
+          <span className="text-xs font-mono uppercase tracking-widest">
+            {rep.clipLabel}
+          </span>
+        </div>
       </div>
-    );
-  }
-
-  if (url) {
-    const playVideo = (e: React.SyntheticEvent<HTMLVideoElement>) =>
-      (e.currentTarget as HTMLVideoElement).play();
-    const resetVideo = (e: React.SyntheticEvent<HTMLVideoElement>) => {
-      (e.currentTarget as HTMLVideoElement).pause();
-      (e.currentTarget as HTMLVideoElement).currentTime = 0;
-    };
-    return (
-      <video
-        src={url}
-        muted
-        playsInline
-        loop
-        preload="metadata"
-        tabIndex={0}
-        aria-label={`${rep.clipLabel ?? "Rep"} video preview — focus or hover to play`}
-        className="w-full aspect-video object-cover bg-vanta-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-blue focus-visible:ring-offset-2 focus-visible:ring-offset-vanta-black"
-        onMouseEnter={playVideo}
-        onMouseLeave={resetVideo}
-        onFocus={playVideo}
-        onBlur={resetVideo}
-      />
     );
   }
 
   return (
-    <div className="aspect-video bg-vanta-black flex items-center justify-center">
-      <div className="flex items-center gap-2 text-vanta-ash">
-        <Play className="w-4 h-4" />
-        <span className="text-xs font-mono uppercase tracking-widest">
-          {rep.clipLabel}
-        </span>
-      </div>
-    </div>
+    <SecureRepVideoPlayer
+      key={rep.repId}
+      repCaptureId={rep.repId}
+      hasStoredVideo={Boolean(rep.videoPath)}
+      fetchSignedUrl={getCoachRepVideoPlaybackAction}
+      replayLabel={`Replay ${rep.clipLabel ?? "rep"}`}
+      className="border-0 rounded-none bg-transparent"
+    />
   );
 }
 
@@ -1247,23 +1216,6 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
 
   const reviewComplete = effective ? effective.status !== "pending" : false;
 
-  // Video signed URL — loaded once on mount when a videoPath is present
-  const [videoUrl, setVideoUrl] = useState<string | null | "loading">("loading");
-
-  useEffect(() => {
-    if (!rep?.videoPath) {
-      setVideoUrl(null);
-      return;
-    }
-    let cancelled = false;
-    getRepVideoUrlAction(repId).then((url) => {
-      if (!cancelled) setVideoUrl(url);
-    }).catch(() => {
-      if (!cancelled) setVideoUrl(null);
-    });
-    return () => { cancelled = true; };
-  }, [repId, rep?.videoPath]);
-
   useEffect(() => {
     setScore(effective?.score ?? 0);
     setFaultId(effective?.fault?.faultId ?? defaultFaultId);
@@ -1369,44 +1321,13 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                   </Badge>
                 </div>
               </div>
-              {videoUrl === "loading" ? (
-                <div
-                  className="aspect-video bg-vanta-black border border-vanta-steel rounded-sm flex items-center justify-center"
-                  role="status"
-                  aria-live="polite"
-                  aria-busy="true"
-                  aria-label="Loading video"
-                >
-                  <div
-                    className="h-6 w-6 rounded-full border-2 border-vanta-ash border-t-transparent animate-spin"
-                    aria-hidden="true"
-                  />
-                </div>
-              ) : videoUrl ? (
-                <video
-                  src={videoUrl}
-                  controls
-                  playsInline
-                  className="w-full rounded-sm border border-vanta-steel bg-vanta-black"
-                  style={{ aspectRatio: "16/9" }}
-                  title={`Rep video: ${rep.clipLabel}`}
-                >
-                  Your browser does not support video playback.
-                </video>
-              ) : (
-                <div className="aspect-video bg-vanta-black border border-vanta-steel rounded-sm flex flex-col items-center justify-center gap-3">
-                  <div className="w-12 h-12 rounded-full border border-vanta-steel flex items-center justify-center">
-                    <Play className="w-5 h-5 text-vanta-ash" />
-                  </div>
-                  <p className="text-vanta-white text-sm font-medium">{rep.clipLabel}</p>
-                  <p className="text-vanta-smoke text-xs">
-                    {formatDateTime(rep.createdAt)} · angle {rep.cameraAngle.replace("_", " ")}
-                  </p>
-                  <p className="text-vanta-smoke text-xs">
-                    No video file uploaded for this rep.
-                  </p>
-                </div>
-              )}
+              <SecureRepVideoPlayer
+                key={repId}
+                repCaptureId={repId}
+                hasStoredVideo={Boolean(rep.videoPath)}
+                fetchSignedUrl={getCoachRepVideoPlaybackAction}
+                replayLabel={`Replay ${rep.clipLabel ?? "rep"}`}
+              />
             </div>
           </Card>
 

@@ -73,9 +73,11 @@ import { BPM_TRUSTED_MAX, BPM_TRUSTED_MIN } from "@/lib/music/bpm-training";
 import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
 import {
   authorizeAthleteRepVideoPlayback,
+  logPlaybackDiagnostic,
   mintAuthorizedRepVideoSignedUrl,
   REP_VIDEO_SIGNED_URL_TTL_SECONDS,
 } from "@/lib/rep-analysis/rep-video-authorization";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
 import { getSoundCloudReadiness, type SoundCloudReadiness } from "@/lib/soundcloud/soundcloud-config";
@@ -1355,6 +1357,8 @@ export interface RepResultData {
   gameModeId: string | null;
   challengeId: string | null;
   gameAttemptId: string | null;
+  /** True when a private storage object exists for this capture (no path leaked). */
+  hasStoredVideo: boolean;
 }
 
 export interface VideoGradingUi {
@@ -1588,6 +1592,7 @@ export async function getRepResultForAthleteAction(
     gameModeId: trainingGame?.gameModeId ?? null,
     challengeId: trainingGame?.challengeId ?? null,
     gameAttemptId: trainingGame?.attemptId ?? null,
+    hasStoredVideo: Boolean(capture.video_path && capture.storage_bucket),
   };
 
   if (publishedToAthlete) {
@@ -1794,6 +1799,7 @@ export interface SessionRepSummary {
   band: string;
   primaryCueText: string | null;
   confidenceLevel: "high" | "medium" | "low";
+  hasStoredVideo: boolean;
 }
 
 export interface SessionSummaryData {
@@ -1915,6 +1921,7 @@ export async function getSessionSummaryForAthleteAction(
       band,
       primaryCueText,
       confidenceLevel,
+      hasStoredVideo: Boolean(capture.video_path && capture.storage_bucket),
     });
   }
 
@@ -2061,6 +2068,7 @@ export interface AthleteHistoryItem {
   coachingSummary: string | null;
   coachingTopPriority: string | null;
   coachingNextSessionFocus: string | null;
+  hasStoredVideo: boolean;
 }
 
 export async function listAthleteHistoryAction(
@@ -2071,7 +2079,9 @@ export async function listAthleteHistoryAction(
 
   const { data: captures } = await supabase
     .from("rep_captures")
-    .select("id, session_id, movement_id, captured_at, analysis_status, upload_metadata")
+    .select(
+      "id, session_id, movement_id, captured_at, analysis_status, upload_metadata, video_path, storage_bucket"
+    )
     .eq("athlete_id", user.id)
     .order("captured_at", { ascending: false })
     .limit(maxRows);
@@ -2162,6 +2172,7 @@ export async function listAthleteHistoryAction(
       coachingSummary: coachingNote.summary,
       coachingTopPriority: coachingNote.topPriority,
       coachingNextSessionFocus: coachingNote.nextSessionFocus,
+      hasStoredVideo: Boolean(capture.video_path && capture.storage_bucket),
     };
   });
 }
@@ -2339,8 +2350,9 @@ export async function uploadMp3MusicTrackAction(
 const SIGNED_PLAYBACK_TTL_SECONDS = 60;
 
 /**
- * Athlete-owned private rep video playback. Mints a bounded signed URL only after
- * ownership authorization. Does not log the URL.
+ * Athlete-owned private rep video playback probe. Authorizes and mints, but
+ * intentionally omits the signed URL from the return surface (for tests/logs).
+ * Prefer getAthleteRepVideoPlaybackAction for the browser player.
  */
 export async function getAthleteRepVideoUrlAction(
   repCaptureId: string
@@ -2348,39 +2360,22 @@ export async function getAthleteRepVideoUrlAction(
   | { ok: true; expiresInSeconds: number; hasUrl: true }
   | { ok: false; reason: string }
 > {
-  const auth = await tryAthleteAuth();
-  if (!auth.success) {
-    return { ok: false, reason: "unauthenticated" };
+  const full = await getAthleteRepVideoPlaybackAction(repCaptureId);
+  if (!full.ok) {
+    return { ok: false, reason: full.reason };
   }
-
-  const { user, supabase } = auth.data;
-  const decision = await authorizeAthleteRepVideoPlayback(
-    supabase,
-    user.id,
-    repCaptureId
-  );
-  if (!decision.allowed) {
-    return { ok: false, reason: decision.reason };
-  }
-
-  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
-  if (!minted) {
-    return { ok: false, reason: "storage_error" };
-  }
-
-  // Intentionally omit signedUrl from the typed success surface used by tests /
-  // logs; callers that need the URL use getAthleteRepVideoPlaybackAction.
-  void minted.signedUrl;
+  // Never return or log the URL from this probe helper.
+  void full.signedUrl;
   return {
     ok: true,
-    expiresInSeconds: minted.expiresInSeconds,
+    expiresInSeconds: full.expiresInSeconds,
     hasUrl: true,
   };
 }
 
 /**
  * Full athlete playback helper returning the signed URL to the browser player only.
- * Never log the returned URL.
+ * Never log the returned URL. Responses are user-specific — do not CDN-cache.
  */
 export async function getAthleteRepVideoPlaybackAction(
   repCaptureId: string
@@ -2390,24 +2385,50 @@ export async function getAthleteRepVideoPlaybackAction(
 > {
   const auth = await tryAthleteAuth();
   if (!auth.success) {
+    logPlaybackDiagnostic("playback_request_denied", {
+      reason: "unauthenticated",
+      role: "athlete",
+    });
     return { ok: false, reason: "unauthenticated" };
   }
 
   const { user, supabase } = auth.data;
+  const limit = checkRateLimit(`athlete:${user.id}`, RATE_LIMITS.playback);
+  if (!limit.allowed) {
+    logPlaybackDiagnostic("playback_request_denied", {
+      reason: "rate_limited",
+      role: "athlete",
+    });
+    return { ok: false, reason: "rate_limited" };
+  }
+
   const decision = await authorizeAthleteRepVideoPlayback(
     supabase,
     user.id,
     repCaptureId
   );
   if (!decision.allowed) {
+    if (decision.reason === "missing_video") {
+      logPlaybackDiagnostic("playback_asset_missing", { role: "athlete" });
+    } else {
+      logPlaybackDiagnostic("playback_request_denied", {
+        reason: decision.reason,
+        role: "athlete",
+      });
+    }
     return { ok: false, reason: decision.reason };
   }
 
   const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
   if (!minted) {
+    logPlaybackDiagnostic("playback_failed", {
+      reason: "storage_error",
+      role: "athlete",
+    });
     return { ok: false, reason: "storage_error" };
   }
 
+  logPlaybackDiagnostic("playback_request_succeeded", { role: "athlete" });
   return {
     ok: true,
     signedUrl: minted.signedUrl,

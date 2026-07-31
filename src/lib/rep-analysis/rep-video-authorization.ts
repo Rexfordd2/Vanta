@@ -10,6 +10,10 @@ import { createRepVideoSignedUrl } from "@/lib/supabase/storage";
 
 export const REP_VIDEO_SIGNED_URL_TTL_SECONDS = 60 * 15;
 
+/** Cache-Control for any HTTP wrapper around playback minting. */
+export const REP_VIDEO_PLAYBACK_CACHE_CONTROL =
+  "private, no-store, max-age=0, must-revalidate";
+
 export type RepVideoAuthDecision =
   | {
       allowed: true;
@@ -23,8 +27,48 @@ export type RepVideoAuthDecision =
         | "not_found"
         | "forbidden"
         | "missing_video"
-        | "storage_error";
+        | "storage_error"
+        | "rate_limited";
     };
+
+export type PlaybackDiagnosticEvent =
+  | "playback_request_succeeded"
+  | "playback_request_denied"
+  | "playback_asset_missing"
+  | "playback_url_refreshed"
+  | "playback_failed";
+
+/**
+ * Reject empty, path-like, or oversized capture ids before any storage lookup.
+ * Real rows use UUIDs; unit tests may use opaque hyphenated tokens.
+ */
+export function isPlausibleRepCaptureId(repCaptureId: string): boolean {
+  if (typeof repCaptureId !== "string") return false;
+  const id = repCaptureId.trim();
+  if (id.length < 4 || id.length > 64) return false;
+  if (id.includes("/") || id.includes("\\") || id.includes("..") || id.includes("?")) {
+    return false;
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+    return true;
+  }
+  return /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(id);
+}
+
+/**
+ * Structured non-PII diagnostic. Never include signed URLs, emails, or raw
+ * user identifiers. Optional opaque eventRef may be a non-reversible hash.
+ */
+export function logPlaybackDiagnostic(
+  event: PlaybackDiagnosticEvent,
+  detail: { reason?: string; role?: "athlete" | "coach"; refreshed?: boolean } = {}
+): void {
+  console.info(`[playback] ${event}`, {
+    reason: detail.reason ?? null,
+    role: detail.role ?? null,
+    refreshed: detail.refreshed === true,
+  });
+}
 
 /**
  * Athlete owner: may mint a signed URL for their own capture.
@@ -34,6 +78,14 @@ export async function authorizeAthleteRepVideoPlayback(
   athleteId: string,
   repCaptureId: string
 ): Promise<RepVideoAuthDecision> {
+  if (!athleteId) {
+    return { allowed: false, reason: "unauthenticated" };
+  }
+
+  if (!isPlausibleRepCaptureId(repCaptureId)) {
+    return { allowed: false, reason: "not_found" };
+  }
+
   const { data: capture } = await client
     .from("rep_captures")
     .select("video_path, athlete_id")
@@ -64,6 +116,14 @@ export async function authorizeCoachRepVideoPlayback(
   coachId: string,
   repCaptureId: string
 ): Promise<RepVideoAuthDecision> {
+  if (!coachId) {
+    return { allowed: false, reason: "unauthenticated" };
+  }
+
+  if (!isPlausibleRepCaptureId(repCaptureId)) {
+    return { allowed: false, reason: "not_found" };
+  }
+
   const { data: capture } = await client
     .from("rep_captures")
     .select("video_path, athlete_id")

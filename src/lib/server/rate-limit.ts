@@ -105,6 +105,8 @@ export const RATE_LIMITS = {
   checkout: { name: "checkout", windowMs: 60_000, maxRequests: 10 },
   uploadInit: { name: "upload-init", windowMs: 60_000, maxRequests: 30 },
   privacyRequest: { name: "privacy-request", windowMs: 60_000, maxRequests: 5 },
+  /** Bounded signed-URL minting for private rep playback. */
+  playback: { name: "playback", windowMs: 60_000, maxRequests: 40 },
 } as const satisfies Record<string, RateLimitBucketConfig>;
 
 export function rateLimitResponse(retryAfterSec: number): Response {

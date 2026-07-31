@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "policy": "See docs/VANTA_DEPENDENCY_SECURITY_AUDIT.md. Only document accepted high/critical here.",
+  "accepted": [
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "brace-expansion",
+      "note": "Pinned to 1.1.18 (patched v1 backport). npm advisory range still over-reports <=5.0.7."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "minimatch",
+      "note": "Dev-only via eslint; brace-expansion override to 1.1.18."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "eslint",
+      "note": "Dev-only tooling; transitive minimatch/brace-expansion."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "eslint-config-next",
+      "note": "Dev-only tooling chain."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "@eslint/config-array",
+      "note": "Dev-only."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "@eslint/eslintrc",
+      "note": "Dev-only."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "eslint-plugin-import",
+      "note": "Dev-only."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "eslint-plugin-jsx-a11y",
+      "note": "Dev-only."
+    },
+    {
+      "id": "GHSA-MH99-V99M-4GVG",
+      "package": "eslint-plugin-react",
+      "note": "Dev-only."
+    },
+    {
+      "id": "GHSA-F88M-G3JW-G9CJ",
+      "package": "sharp",
+      "note": "Deferred sharp@0.35 override — breaks Vercel/Next 15 file tracing. Vanta does not decode attacker-controlled images via sharp."
+    },
+    {
+      "id": "GHSA-F88M-G3JW-G9CJ",
+      "package": "next",
+      "note": "Inherited sharp advisory only; Next major upgrade deferred. PostCSS nested dep remediated via overrides."
+    }
+  ]
+}

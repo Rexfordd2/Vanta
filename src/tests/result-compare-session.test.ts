@@ -311,6 +311,26 @@ describe("getRepResultForAthleteAction — result page loads real data", () => {
     expect(result!.confidenceKnown).toBe(true);
     expect(result!.confidenceReasons).toEqual([]);
     expect(result!.coachReviewNote).toBeNull();
+    expect(result!.hasStoredVideo).toBe(false);
+  });
+
+  it("sets hasStoredVideo when capture has private storage object", async () => {
+    const capture = {
+      ...makeCapture(REP_A),
+      video_path: "athlete/session/rep/clip.mp4",
+      storage_bucket: "rep-videos",
+    };
+    mockedCreateClient.mockResolvedValue(
+      makeSupabaseMock({
+        userId: ATHLETE_ID,
+        tableData: { rep_captures: capture },
+      }) as never
+    );
+    mockedGetBundle.mockResolvedValue(makeAnalysisBundle(REP_A, 78) as never);
+    mockedReconstruct.mockReturnValue(makeScoringResult(REP_A, 78) as never);
+
+    const result = await getRepResultForAthleteAction(REP_A);
+    expect(result!.hasStoredVideo).toBe(true);
   });
 
   it("merges published coach override and note into RepResultData", async () => {

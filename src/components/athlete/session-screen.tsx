@@ -28,8 +28,10 @@ import { BRAND } from "@/config/brand";
 import {
   getSessionSummaryForAthleteAction,
   finishSessionAction,
+  getAthleteRepVideoPlaybackAction,
   type SessionSummaryData,
 } from "@/app/app/actions";
+import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
 import type { Route } from "next";
 import { cn } from "@/lib/utils";
 import {
@@ -210,24 +212,39 @@ export function RealSessionScreen() {
           ) : (
             <div className="flex flex-col gap-2">
               {data.reps.map((rep, index) => (
-                <Link
+                <div
                   key={rep.repId}
-                  href={`/app/result/${rep.repId}`}
-                  className="border border-vanta-steel rounded-sm bg-vanta-obsidian px-4 py-3 flex items-center justify-between"
+                  className="border border-vanta-steel rounded-sm bg-vanta-obsidian overflow-hidden"
                 >
-                  <div>
-                    <p className="text-vanta-white text-sm font-medium">
-                      Rep {index + 1}
-                    </p>
-                    <p className="text-vanta-smoke text-xs">
-                      {rep.primaryCueText ?? "Stack another clean rep."}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <ConfidenceBadge confidence={rep.confidenceLevel} />
-                    <ScoreChip score={rep.totalScore} size="sm" />
-                  </div>
-                </Link>
+                  <Link
+                    href={`/app/result/${rep.repId}`}
+                    className="px-4 py-3 flex items-center justify-between"
+                  >
+                    <div>
+                      <p className="text-vanta-white text-sm font-medium">
+                        Rep {index + 1}
+                      </p>
+                      <p className="text-vanta-smoke text-xs">
+                        {rep.primaryCueText ?? "Stack another clean rep."}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <ConfidenceBadge confidence={rep.confidenceLevel} />
+                      <ScoreChip score={rep.totalScore} size="sm" />
+                    </div>
+                  </Link>
+                  {rep.hasStoredVideo ? (
+                    <div className="border-t border-vanta-steel px-3 py-3">
+                      <SecureRepVideoPlayer
+                        key={rep.repId}
+                        repCaptureId={rep.repId}
+                        hasStoredVideo={rep.hasStoredVideo}
+                        fetchSignedUrl={getAthleteRepVideoPlaybackAction}
+                        replayLabel="Replay your rep"
+                      />
+                    </div>
+                  ) : null}
+                </div>
               ))}
             </div>
           )}

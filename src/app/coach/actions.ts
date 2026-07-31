@@ -28,8 +28,10 @@ import { readCoachStateFromDb } from "@/lib/supabase/repositories/coach-state-re
 import { reconstructScoringResultFromBundle } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
 import {
   authorizeCoachRepVideoPlayback,
+  logPlaybackDiagnostic,
   mintAuthorizedRepVideoSignedUrl,
 } from "@/lib/rep-analysis/rep-video-authorization";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
 import type { CoachWorkspaceState } from "@/lib/coach-workspace";
 import type { MovementId } from "@/types/movements";
 import type { CoachCommentRecord } from "@/lib/supabase/types";
@@ -385,24 +387,109 @@ export async function upsertMissionAction(input: UpsertMissionInput): Promise<vo
  *   - The rep has no stored video (video_path is null)
  *   - The athlete is not on this coach's roster
  *   - Storage is not configured or the bucket is missing
+ *   - Rate limit exceeded
  *
  * The coach view should render a placeholder for null responses rather than
  * surfacing an error — video may not exist for all reps.
+ * Never log the signed URL. Do not CDN-cache this user-specific response.
  */
 export async function getRepVideoUrlAction(
   repCaptureId: string
 ): Promise<string | null> {
   const { user, supabase } = await getAuthenticatedCoach();
 
+  const limit = checkRateLimit(`coach:${user.id}`, RATE_LIMITS.playback);
+  if (!limit.allowed) {
+    logPlaybackDiagnostic("playback_request_denied", {
+      reason: "rate_limited",
+      role: "coach",
+    });
+    return null;
+  }
+
   const decision = await authorizeCoachRepVideoPlayback(
     supabase,
     user.id,
     repCaptureId
   );
-  if (!decision.allowed) return null;
+  if (!decision.allowed) {
+    if (decision.reason === "missing_video") {
+      logPlaybackDiagnostic("playback_asset_missing", { role: "coach" });
+    } else {
+      logPlaybackDiagnostic("playback_request_denied", {
+        reason: decision.reason,
+        role: "coach",
+      });
+    }
+    return null;
+  }
 
   const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
-  return minted?.signedUrl ?? null;
+  if (!minted) {
+    logPlaybackDiagnostic("playback_failed", {
+      reason: "storage_error",
+      role: "coach",
+    });
+    return null;
+  }
+
+  logPlaybackDiagnostic("playback_request_succeeded", { role: "coach" });
+  return minted.signedUrl;
+}
+
+/**
+ * Structured coach playback helper matching the athlete player contract.
+ * Prefer this from SecureRepVideoPlayer so error reasons stay typed.
+ */
+export async function getCoachRepVideoPlaybackAction(
+  repCaptureId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number }
+  | { ok: false; reason: string }
+> {
+  const { user, supabase } = await getAuthenticatedCoach();
+
+  const limit = checkRateLimit(`coach:${user.id}`, RATE_LIMITS.playback);
+  if (!limit.allowed) {
+    logPlaybackDiagnostic("playback_request_denied", {
+      reason: "rate_limited",
+      role: "coach",
+    });
+    return { ok: false, reason: "rate_limited" };
+  }
+
+  const decision = await authorizeCoachRepVideoPlayback(
+    supabase,
+    user.id,
+    repCaptureId
+  );
+  if (!decision.allowed) {
+    if (decision.reason === "missing_video") {
+      logPlaybackDiagnostic("playback_asset_missing", { role: "coach" });
+    } else {
+      logPlaybackDiagnostic("playback_request_denied", {
+        reason: decision.reason,
+        role: "coach",
+      });
+    }
+    return { ok: false, reason: decision.reason };
+  }
+
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  if (!minted) {
+    logPlaybackDiagnostic("playback_failed", {
+      reason: "storage_error",
+      role: "coach",
+    });
+    return { ok: false, reason: "storage_error" };
+  }
+
+  logPlaybackDiagnostic("playback_request_succeeded", { role: "coach" });
+  return {
+    ok: true,
+    signedUrl: minted.signedUrl,
+    expiresInSeconds: minted.expiresInSeconds,
+  };
 }
 
 // ─── Athlete note ─────────────────────────────────────────────────────────────
