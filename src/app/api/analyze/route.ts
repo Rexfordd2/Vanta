@@ -50,6 +50,13 @@ import {
 } from "@/lib/supabase/repositories/analysis-mapper";
 import { deriveRepCaptureAnalysisStatus } from "@/lib/analysis/derive-capture-analysis-status";
 import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-for-result";
+import { applyAutomatedResultContract } from "@/modules/faults/primary-leak-contract";
+import {
+  findCoachReviewBlockingWrite,
+  resolveAnalysisIdempotency,
+} from "@/lib/rep-analysis/analysis-idempotency";
+import { getRepAnalysisBundle } from "@/lib/supabase/repositories/sessions";
+import { reconstructScoringResultFromBundle } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
 import { FRIENDLY_MESSAGES } from "@/lib/server/api-result-types";
 import { logServerFailure } from "@/lib/server/server-observability";
 import { jsonApiOk, jsonApiError } from "@/lib/api/next-json-envelope";
@@ -250,6 +257,51 @@ export async function POST(req: NextRequest) {
     return jsonApiError("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR, 400);
   }
 
+  const idempotency = await resolveAnalysisIdempotency(supabase, body.repCaptureId, {
+    athleteId: userId,
+  });
+  if (
+    idempotency.decision === "return_existing" &&
+    (idempotency.reason === "terminal_result" ||
+      idempotency.reason === "coach_reviewed")
+  ) {
+    if (idempotency.analysisId) {
+      const bundle = await getRepAnalysisBundle(supabase, body.repCaptureId);
+      if (bundle) {
+        const existingResult = reconstructScoringResultFromBundle(
+          bundle.analysis,
+          bundle.metrics,
+          bundle.faults,
+          bundle.cues
+        );
+        return jsonApiOk({
+          result: existingResult,
+          repAnalysisId: bundle.analysis.id,
+          idempotent: true,
+          reason: idempotency.reason,
+        });
+      }
+    }
+  }
+
+  if (await findCoachReviewBlockingWrite(supabase, body.repCaptureId)) {
+    const bundle = await getRepAnalysisBundle(supabase, body.repCaptureId);
+    if (bundle) {
+      const existingResult = reconstructScoringResultFromBundle(
+        bundle.analysis,
+        bundle.metrics,
+        bundle.faults,
+        bundle.cues
+      );
+      return jsonApiOk({
+        result: existingResult,
+        repAnalysisId: bundle.analysis.id,
+        idempotent: true,
+        reason: "coach_reviewed",
+      });
+    }
+  }
+
   const resolvedScoringModelId =
     body.scoringModelId ?? getScoringModel(ownedCapture.movement_id).id;
 
@@ -328,7 +380,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const payload = mapScoringResultToWritePayload(result, {
+  const displayScore =
+    videoGrade != null &&
+    videoGrade.sufficient &&
+    videoGrade.overall_score != null
+      ? videoGrade.overall_score
+      : null;
+  const contracted = applyAutomatedResultContract(result, { displayScore });
+
+  const payload = mapScoringResultToWritePayload(contracted, {
     repCaptureId: body.repCaptureId,
     sessionId: ownedCapture.session_id,
     athleteId: userId,
@@ -337,12 +397,30 @@ export async function POST(req: NextRequest) {
     videoGrade,
   });
 
+  if (await findCoachReviewBlockingWrite(supabase, body.repCaptureId)) {
+    const bundle = await getRepAnalysisBundle(supabase, body.repCaptureId);
+    if (bundle) {
+      const existingResult = reconstructScoringResultFromBundle(
+        bundle.analysis,
+        bundle.metrics,
+        bundle.faults,
+        bundle.cues
+      );
+      return jsonApiOk({
+        result: existingResult,
+        repAnalysisId: bundle.analysis.id,
+        idempotent: true,
+        reason: "coach_reviewed",
+      });
+    }
+  }
+
   let repAnalysisId: string;
   try {
     const written = await writeRepAnalysis(supabase, payload);
     repAnalysisId = written.analysis.id;
 
-    const captureStatus = deriveRepCaptureAnalysisStatus(result);
+    const captureStatus = deriveRepCaptureAnalysisStatus(contracted);
     await supabase
       .from("rep_captures")
       .update({
@@ -369,7 +447,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const validated = MovementScoringResultSchema.safeParse(result);
+  const validated = MovementScoringResultSchema.safeParse(contracted);
   if (!validated.success) {
     logServerFailure({
       route,

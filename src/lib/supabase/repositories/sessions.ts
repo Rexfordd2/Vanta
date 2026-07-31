@@ -218,6 +218,30 @@ export async function writeRepAnalysis(
   client: SupabaseTypedClient,
   payload: AnalysisWritePayload
 ): Promise<AnalysisWriteResult> {
+  const captureId = payload.analysis.rep_capture_id;
+  if (captureId) {
+    const { data: existingAnalysis } = await client
+      .from("rep_analyses")
+      .select("id")
+      .eq("rep_capture_id", captureId)
+      .maybeSingle();
+
+    if (existingAnalysis?.id) {
+      const { data: review } = await client
+        .from("coach_reviews")
+        .select("id")
+        .eq("rep_analysis_id", existingAnalysis.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (review?.id) {
+        throw new Error(
+          "ANALYSIS_IDEMPOTENCY_COACH_REVIEWED: automated write blocked for coach-reviewed analysis"
+        );
+      }
+    }
+  }
+
   const { data: analysis, error: analysisError } = await client
     .from("rep_analyses")
     .upsert(payload.analysis, {

@@ -143,26 +143,88 @@ export function reconstructScoringResultFromBundle(
       ? detectedFaults.find((d) => d.faultId === primaryFaultRow.fault_id)
       : null) ?? null;
 
+  const primaryCueRow = cues.find((c) => c.is_primary);
   const recommendedCues: RecommendedCue[] = cues.map((c) => {
     const cueDef = getCueDefinition(movementId, c.cue_id);
+    if (cueDef) {
+      return {
+        cueId: c.cue_id,
+        movementId,
+        faultId: cueDef.faultId,
+        athleteCue: cueDef.athleteCue,
+        shortCue: cueDef.shortCue,
+        detailedCue: cueDef.detailedCue,
+        coachNote: cueDef.coachNote,
+        priority: c.rank,
+        reason: c.rationale ?? `Addresses ${c.cue_id}.`,
+      };
+    }
+
+    // Contract keep-stacking cue (no_material_leak) is not in the movement cue library.
+    if (
+      c.cue_id === `${movementId}:keep-stacking` ||
+      c.cue_id.endsWith(":keep-stacking")
+    ) {
+      const threshold =
+        typeof (scoreBd.leakClassification as JsonObj | undefined)?.threshold ===
+        "number"
+          ? Number((scoreBd.leakClassification as JsonObj).threshold)
+          : null;
+      return {
+        cueId: c.cue_id,
+        movementId,
+        faultId: "no_material_leak",
+        athleteCue: "Keep stacking this clean shape.",
+        shortCue: "Keep stacking.",
+        detailedCue:
+          "No material mechanical leak was tagged against the movement pass threshold. Repeat the same clean pattern.",
+        coachNote:
+          threshold != null
+            ? `Automated no-material-leak classification: score at or above pass threshold (${threshold}).`
+            : "Automated no-material-leak classification.",
+        priority: c.rank,
+        reason: c.rationale ?? "No material leak detected.",
+      };
+    }
+
     return {
       cueId: c.cue_id,
       movementId,
-      faultId: cueDef?.faultId ?? "",
-      athleteCue: cueDef?.athleteCue ?? c.cue_id,
-      shortCue: cueDef?.shortCue,
-      detailedCue: cueDef?.detailedCue,
-      coachNote: cueDef?.coachNote ?? "",
+      faultId: "",
+      athleteCue: c.cue_id,
+      coachNote: "",
       priority: c.rank,
       reason: c.rationale ?? `Addresses ${c.cue_id}.`,
     };
   });
 
-  const primaryCueRow = cues.find((c) => c.is_primary);
   const primaryCue =
     (primaryCueRow
       ? recommendedCues.find((rc) => rc.cueId === primaryCueRow.cue_id)
       : null) ?? null;
+
+  const leakRaw = scoreBd.leakClassification;
+  const leakClassification =
+    leakRaw && typeof leakRaw === "object"
+      ? ({
+          kind: String((leakRaw as JsonObj).kind ?? "ungraded") as
+            | "material_leak"
+            | "no_material_leak"
+            | "ungraded",
+          rule: String((leakRaw as JsonObj).rule ?? ""),
+          threshold:
+            typeof (leakRaw as JsonObj).threshold === "number"
+              ? Number((leakRaw as JsonObj).threshold)
+              : null,
+          evidenceMetricIds: Array.isArray((leakRaw as JsonObj).evidenceMetricIds)
+            ? ((leakRaw as JsonObj).evidenceMetricIds as string[])
+            : [],
+          effectiveScore:
+            typeof (leakRaw as JsonObj).effectiveScore === "number"
+              ? Number((leakRaw as JsonObj).effectiveScore)
+              : null,
+        } satisfies MovementScoringResult["leakClassification"])
+      : undefined;
 
   return {
     repId: analysis.rep_capture_id,
@@ -191,5 +253,6 @@ export function reconstructScoringResultFromBundle(
     analyzedAt: analysis.analyzed_at ?? analysis.created_at,
     notes: Array.isArray(rawOut.notes) ? (rawOut.notes as string[]) : [],
     publishedToAthlete: analysis.published_to_athlete,
+    leakClassification,
   };
 }

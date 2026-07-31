@@ -124,6 +124,9 @@ export function mapScoringResultToWritePayload(
       outputScore: result.outputScore,
       consistencyScore: result.consistencyScore,
       band: result.band,
+      ...(result.leakClassification
+        ? { leakClassification: result.leakClassification }
+        : {}),
       ...(videoGrade ? { videoGrade } : {}),
     } as unknown as Json,
     raw_output: {

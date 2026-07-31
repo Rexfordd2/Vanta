@@ -238,21 +238,38 @@ function RepConfidenceCallouts({ data }: { data: RepResultData }) {
 function AnalysisProvenanceBanner({ data }: { data: RepResultData }) {
   if (isRepUnconfident(data)) return null;
 
-  const coachReviewed = data.requiresReview && data.publishedToAthlete;
+  const provenance =
+    data.resultProvenance ??
+    (data.requiresReview && data.publishedToAthlete
+      ? "coach_reviewed"
+      : "automated");
+  const coachReviewed = provenance === "coach_reviewed";
+  const insufficient = provenance === "insufficient_data";
+
   return (
     <Card flush>
       <div className="p-3 flex items-start gap-2">
         <span
           className={`text-xs font-semibold shrink-0 ${
-            coachReviewed ? "text-signal-blue" : "text-signal-green"
+            coachReviewed
+              ? "text-signal-blue"
+              : insufficient
+                ? "text-signal-amber"
+                : "text-signal-green"
           }`}
         >
-          {coachReviewed ? "Coach-reviewed" : "Automated analysis"}
+          {coachReviewed
+            ? "Coach-reviewed"
+            : insufficient
+              ? "Insufficient data"
+              : "Automated analysis"}
         </span>
         <p className="text-vanta-smoke text-xs">
           {coachReviewed
             ? "Your coach confirmed or adjusted this grade. It is not a raw machine-only score."
-            : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}{" "}
+            : insufficient
+              ? "This capture needs more usable movement data before an automated grade can publish."
+              : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}{" "}
           {RESULT_DISCLAIMER_SHORT}
         </p>
       </div>
@@ -538,7 +555,11 @@ export function RealRepResultScreen() {
         {!unconfident ? (
         <Card
           accent={
-            data.primaryFaultSeverity === "critical" ? "red" : "amber"
+            data.leakClassification?.kind === "no_material_leak"
+              ? undefined
+              : data.primaryFaultSeverity === "critical"
+                ? "red"
+                : "amber"
           }
           flush
         >
@@ -546,22 +567,38 @@ export function RealRepResultScreen() {
             <div>
               <p className="label mb-1">{COPY.repAnalysis.primaryFault}</p>
               <p className="text-vanta-white text-lg font-semibold">
-                {data.primaryFaultName ?? "No hard leak tagged"}
+                {data.leakClassification?.kind === "no_material_leak"
+                  ? "No material leak"
+                  : data.primaryFaultName ?? "Primary leak unavailable"}
               </p>
               <p className="text-vanta-smoke text-sm mt-1">
-                {data.primaryFaultObservation ??
-                  "This rep is clean enough to keep stacking."}
+                {data.leakClassification?.kind === "no_material_leak"
+                  ? `Clean relative to the pass threshold${
+                      data.leakClassification.threshold != null
+                        ? ` (${data.leakClassification.threshold})`
+                        : ""
+                    }.`
+                  : data.primaryFaultObservation ??
+                    "No structured primary leak was stored for this result."}
               </p>
+              {data.leakClassification?.kind === "material_leak" &&
+              data.primaryFaultId ? (
+                <p className="text-vanta-smoke text-xs mt-2 font-mono">
+                  Leak id: {data.primaryFaultId}
+                </p>
+              ) : null}
             </div>
 
             <div className="border-t border-vanta-steel pt-4">
               <p className="label mb-1">{COPY.repAnalysis.primaryCue}</p>
               <p className="text-vanta-white text-2xl font-semibold">
-                {data.primaryCueText ?? "Repeat the same clean shape."}
+                {data.primaryCueText ?? "Cue unavailable"}
               </p>
               <p className="text-vanta-smoke text-sm mt-1">
                 {data.primaryCueCoachNote ??
-                  "No extra coaching note needed here."}
+                  (data.nextAction
+                    ? `Next action: ${data.nextAction}`
+                    : "No coaching note stored.")}
               </p>
             </div>
           </div>

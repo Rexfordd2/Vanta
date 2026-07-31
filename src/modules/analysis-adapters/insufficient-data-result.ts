@@ -45,6 +45,13 @@ export function buildInsufficientMovementResult(input: {
     analyzedAt: new Date().toISOString(),
     notes,
     publishedToAthlete: false,
+    leakClassification: {
+      kind: "ungraded",
+      rule: "requires_review_or_insufficient",
+      threshold: null,
+      evidenceMetricIds: [],
+      effectiveScore: null,
+    },
   };
 }
 

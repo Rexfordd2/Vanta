@@ -16,8 +16,26 @@ vi.mock("@/lib/supabase/server", () => ({
       getUser: mockAuthGetUser,
     },
     from: vi.fn((table: string) => {
+      if (table === "rep_analyses" || table === "coach_reviews") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              limit: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+              })),
+              maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+            })),
+          })),
+        };
+      }
+
       if (table !== "rep_captures") {
         return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+            })),
+          })),
           update: vi.fn(() => ({
             eq: vi.fn(() => Promise.resolve({ error: null })),
           })),
@@ -32,6 +50,10 @@ vi.mock("@/lib/supabase/server", () => ({
                 data: await mockRepLookupRow(),
                 error: await mockRepLookupError(),
               })),
+            })),
+            maybeSingle: vi.fn(async () => ({
+              data: await mockRepLookupRow(),
+              error: await mockRepLookupError(),
             })),
           })),
         })),
@@ -135,6 +157,7 @@ describe("POST /api/analyze — success path", () => {
       athlete_id: AUTH_USER_ID,
       session_id: "550e8400-e29b-41d4-a716-446655440002",
       movement_id: "first-step-acceleration",
+      analysis_status: "queued",
     });
     mockRepLookupError.mockResolvedValue(null);
   });
@@ -188,6 +211,7 @@ describe("POST /api/analyze — failure envelope", () => {
       athlete_id: AUTH_USER_ID,
       session_id: "550e8400-e29b-41d4-a716-446655440002",
       movement_id: "first-step-acceleration",
+      analysis_status: "queued",
     });
     mockRepLookupError.mockResolvedValue(null);
   });

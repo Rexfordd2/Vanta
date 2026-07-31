@@ -25,6 +25,11 @@ import {
 } from "@/lib/analysis/analysis-metrics";
 import { isInsufficientDataAdapter } from "@/modules/analysis-adapters/insufficient-data-result";
 import { deriveRepCaptureAnalysisStatus } from "@/lib/analysis/derive-capture-analysis-status";
+import { applyAutomatedResultContract } from "@/modules/faults/primary-leak-contract";
+import {
+  findCoachReviewBlockingWrite,
+  resolveAnalysisIdempotency,
+} from "@/lib/rep-analysis/analysis-idempotency";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -64,6 +69,44 @@ export async function runAnalysisForCaptureId(
   });
 
   try {
+    const idempotency = await resolveAnalysisIdempotency(supabase, captureId, {
+      athleteId: userId,
+    });
+    if (idempotency.decision === "return_existing" && idempotency.analysisId) {
+      const { data: existing } = await supabase
+        .from("rep_analyses")
+        .select("id, primary_score, confidence_summary, manual_review_required")
+        .eq("id", idempotency.analysisId)
+        .maybeSingle();
+
+      if (existing) {
+        const conf = (existing.confidence_summary ?? {}) as {
+          level?: "high" | "medium" | "low";
+          requiresReview?: boolean;
+        };
+        return {
+          repCaptureId: captureId,
+          repAnalysisId: existing.id,
+          totalScore: Number(existing.primary_score) || 0,
+          confidenceLevel: conf.level ?? "medium",
+          requiresReview: Boolean(
+            conf.requiresReview ?? existing.manual_review_required
+          ),
+        };
+      }
+    }
+
+    const coachBlockedId = await findCoachReviewBlockingWrite(supabase, captureId);
+    if (coachBlockedId) {
+      return {
+        repCaptureId: captureId,
+        repAnalysisId: coachBlockedId,
+        totalScore: 0,
+        confidenceLevel: "medium",
+        requiresReview: false,
+      };
+    }
+
     const { data: recentCaptures } = await supabase
       .from("rep_captures")
       .select("id")
@@ -133,6 +176,14 @@ export async function runAnalysisForCaptureId(
       poseFrames
     );
 
+    const displayScore =
+      videoGrade != null &&
+      videoGrade.sufficient &&
+      videoGrade.overall_score != null
+        ? videoGrade.overall_score
+        : null;
+    const contracted = applyAutomatedResultContract(result, { displayScore });
+
     const scoringModelId =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
         scoringModel.id
@@ -140,7 +191,7 @@ export async function runAnalysisForCaptureId(
         ? scoringModel.id
         : null;
 
-    const payload = mapScoringResultToWritePayload(result, {
+    const payload = mapScoringResultToWritePayload(contracted, {
       repCaptureId: captureId,
       sessionId,
       athleteId: userId,
@@ -149,9 +200,24 @@ export async function runAnalysisForCaptureId(
       videoGrade,
     });
 
+    // Re-check coach review immediately before upsert (concurrent race).
+    const blockedBeforeWrite = await findCoachReviewBlockingWrite(
+      supabase,
+      captureId
+    );
+    if (blockedBeforeWrite) {
+      return {
+        repCaptureId: captureId,
+        repAnalysisId: blockedBeforeWrite,
+        totalScore: Number(payload.analysis.primary_score) || contracted.totalScore,
+        confidenceLevel: contracted.confidenceRating.level,
+        requiresReview: false,
+      };
+    }
+
     const written = await writeRepAnalysis(supabase, payload);
 
-    const band = confidenceBandFromScore(result.confidenceScore, {
+    const band = confidenceBandFromScore(contracted.confidenceScore, {
       insufficient,
     });
 
@@ -162,12 +228,12 @@ export async function runAnalysisForCaptureId(
         confidenceBand: band,
         frameCount,
         analysisDurationMs,
-        publishedToAthlete: result.publishedToAthlete,
-        adapterId: result.adapterId,
+        publishedToAthlete: contracted.publishedToAthlete,
+        adapterId: contracted.adapterId,
       },
     });
 
-    if (result.confidenceRating.requiresReview || insufficient) {
+    if (contracted.confidenceRating.requiresReview || insufficient) {
       emitAnalysisMetric({
         name: "routed_to_manual_review",
         props: {
@@ -181,13 +247,13 @@ export async function runAnalysisForCaptureId(
       });
     }
 
-    const effectiveScore = payload.analysis.primary_score ?? result.totalScore;
+    const effectiveScore = payload.analysis.primary_score ?? contracted.totalScore;
     const missionResult: MovementScoringResult = {
-      ...result,
+      ...contracted,
       totalScore: effectiveScore,
     };
 
-    const captureStatus = deriveRepCaptureAnalysisStatus(result);
+    const captureStatus = deriveRepCaptureAnalysisStatus(contracted);
     await supabase
       .from("rep_captures")
       .update({
@@ -262,8 +328,8 @@ export async function runAnalysisForCaptureId(
           due_at: nextMission.expiresAt,
           config: {
             basedOnRepId: captureId,
-            primaryFaultId: result.primaryFault?.faultId ?? null,
-            primaryCueId: result.primaryCue?.cueId ?? null,
+            primaryFaultId: contracted.primaryFault?.faultId ?? null,
+            primaryCueId: contracted.primaryCue?.cueId ?? null,
           },
         });
       }
@@ -272,9 +338,9 @@ export async function runAnalysisForCaptureId(
     return {
       repCaptureId: captureId,
       repAnalysisId: written.analysis.id,
-      totalScore: payload.analysis.primary_score ?? result.totalScore,
-      confidenceLevel: result.confidenceRating.level,
-      requiresReview: result.confidenceRating.requiresReview,
+      totalScore: payload.analysis.primary_score ?? contracted.totalScore,
+      confidenceLevel: contracted.confidenceRating.level,
+      requiresReview: contracted.confidenceRating.requiresReview,
     };
   } catch (err) {
     const msg = (err instanceof Error ? err.message : "Grading failed unexpectedly.").slice(

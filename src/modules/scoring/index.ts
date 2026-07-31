@@ -9,6 +9,7 @@ import {
   inferDetectedFaults,
   selectPrimaryFault,
 } from "@/modules/faults";
+import { applyAutomatedResultContract } from "@/modules/faults/primary-leak-contract";
 import {
   buildRecommendedCues,
   selectPrimaryCue,
@@ -212,7 +213,7 @@ export function scoreRep({
     scoringModel.trialPassThreshold
   );
 
-  return {
+  const unscored: MovementScoringResult = {
     repId,
     movementId,
     totalScore,
@@ -234,6 +235,9 @@ export function scoreRep({
     notes: confidenceRating.reasons,
     publishedToAthlete: !confidenceRating.requiresReview,
   };
+
+  return applyAutomatedResultContract(unscored);
 }
 
 export { getBand, getScoringProfile, selectPrimaryFault, selectPrimaryCue };
+export { applyAutomatedResultContract } from "@/modules/faults/primary-leak-contract";

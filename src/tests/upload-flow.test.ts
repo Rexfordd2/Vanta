@@ -184,7 +184,26 @@ function makeAuthClient(
             Promise.resolve({ data: lastInsertResult, error: null }).then(res);
         }
         if (prop === "maybeSingle" || prop === "single") {
-          return () => Promise.resolve({ data: lastInsertResult, error: null });
+          return () => {
+            if (fromTable === "rep_captures") {
+              return Promise.resolve({
+                data:
+                  lastInsertResult ??
+                  repCaptureInsertResult ?? {
+                    id: REP_CAPTURE_ID,
+                    analysis_status: "queued",
+                    athlete_id: userId,
+                    movement_id: "first-step-acceleration",
+                    session_id: SESSION_ID,
+                  },
+                error: null,
+              });
+            }
+            if (fromTable === "rep_analyses" || fromTable === "coach_reviews") {
+              return Promise.resolve({ data: null, error: null });
+            }
+            return Promise.resolve({ data: lastInsertResult, error: null });
+          };
         }
         if (prop === "update") {
           return (payload: unknown) => {

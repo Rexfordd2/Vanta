@@ -71,6 +71,11 @@ import {
 import { normalizeManualMusicTrackForm, BPM_MAX, BPM_MIN } from "@/lib/music/music-track-validation";
 import { BPM_TRUSTED_MAX, BPM_TRUSTED_MIN } from "@/lib/music/bpm-training";
 import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
+import {
+  authorizeAthleteRepVideoPlayback,
+  mintAuthorizedRepVideoSignedUrl,
+  REP_VIDEO_SIGNED_URL_TTL_SECONDS,
+} from "@/lib/rep-analysis/rep-video-authorization";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
 import { getSoundCloudReadiness, type SoundCloudReadiness } from "@/lib/soundcloud/soundcloud-config";
@@ -1300,8 +1305,23 @@ export interface RepResultData {
   primaryFaultName: string | null;
   primaryFaultSeverity: "critical" | "major" | "minor" | null;
   primaryFaultObservation: string | null;
+  primaryFaultId: string | null;
   primaryCueText: string | null;
   primaryCueCoachNote: string | null;
+  nextAction: string | null;
+  /** Structured automated leak classification from score_breakdown. */
+  leakClassification: {
+    kind: "material_leak" | "no_material_leak" | "ungraded";
+    rule: string;
+    threshold: number | null;
+    evidenceMetricIds: string[];
+    effectiveScore: number | null;
+  } | null;
+  /**
+   * Provenance label for the athlete UI:
+   * automated | coach_reviewed | insufficient_data
+   */
+  resultProvenance: "automated" | "coach_reviewed" | "insufficient_data";
   metricScores: Array<{
     metricId: string;
     label: string;
@@ -1443,6 +1463,7 @@ function mergePublishedCoachReviewIntoRepResult(
     primaryCueText,
     primaryCueCoachNote,
     coachReviewNote: note,
+    resultProvenance: "coach_reviewed",
   };
 }
 
@@ -1501,6 +1522,12 @@ export async function getRepResultForAthleteAction(
   }
 
   const publishedToAthlete = bundle.analysis.published_to_athlete;
+  const leakClassification =
+    (result.leakClassification as RepResultData["leakClassification"]) ?? null;
+  const insufficient =
+    result.adapterId === "insufficient-data-v1" ||
+    result.metricScores.length === 0 ||
+    leakClassification?.kind === "ungraded";
 
   const base: RepResultData = {
     repId: capture.id,
@@ -1522,8 +1549,14 @@ export async function getRepResultForAthleteAction(
     primaryFaultName: result.primaryFault?.name ?? null,
     primaryFaultSeverity: result.primaryFault?.severity ?? null,
     primaryFaultObservation: result.primaryFault?.observation ?? null,
+    primaryFaultId: result.primaryFault?.faultId ?? null,
     primaryCueText: result.primaryCue?.athleteCue ?? null,
     primaryCueCoachNote: result.primaryCue?.coachNote ?? null,
+    nextAction: result.nextAction ?? null,
+    leakClassification,
+    resultProvenance: insufficient
+      ? "insufficient_data"
+      : "automated",
     metricScores: result.metricScores.map((m) => ({
       metricId: m.metricId,
       label: m.label,
@@ -2304,6 +2337,83 @@ export async function uploadMp3MusicTrackAction(
 }
 
 const SIGNED_PLAYBACK_TTL_SECONDS = 60;
+
+/**
+ * Athlete-owned private rep video playback. Mints a bounded signed URL only after
+ * ownership authorization. Does not log the URL.
+ */
+export async function getAthleteRepVideoUrlAction(
+  repCaptureId: string
+): Promise<
+  | { ok: true; expiresInSeconds: number; hasUrl: true }
+  | { ok: false; reason: string }
+> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) {
+    return { ok: false, reason: "unauthenticated" };
+  }
+
+  const { user, supabase } = auth.data;
+  const decision = await authorizeAthleteRepVideoPlayback(
+    supabase,
+    user.id,
+    repCaptureId
+  );
+  if (!decision.allowed) {
+    return { ok: false, reason: decision.reason };
+  }
+
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  if (!minted) {
+    return { ok: false, reason: "storage_error" };
+  }
+
+  // Intentionally omit signedUrl from the typed success surface used by tests /
+  // logs; callers that need the URL use getAthleteRepVideoPlaybackAction.
+  void minted.signedUrl;
+  return {
+    ok: true,
+    expiresInSeconds: minted.expiresInSeconds,
+    hasUrl: true,
+  };
+}
+
+/**
+ * Full athlete playback helper returning the signed URL to the browser player only.
+ * Never log the returned URL.
+ */
+export async function getAthleteRepVideoPlaybackAction(
+  repCaptureId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number }
+  | { ok: false; reason: string }
+> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) {
+    return { ok: false, reason: "unauthenticated" };
+  }
+
+  const { user, supabase } = auth.data;
+  const decision = await authorizeAthleteRepVideoPlayback(
+    supabase,
+    user.id,
+    repCaptureId
+  );
+  if (!decision.allowed) {
+    return { ok: false, reason: decision.reason };
+  }
+
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  if (!minted) {
+    return { ok: false, reason: "storage_error" };
+  }
+
+  return {
+    ok: true,
+    signedUrl: minted.signedUrl,
+    expiresInSeconds: minted.expiresInSeconds || REP_VIDEO_SIGNED_URL_TTL_SECONDS,
+  };
+}
 
 export async function getMusicTrackSignedPlaybackUrlAction(
   trackId: string

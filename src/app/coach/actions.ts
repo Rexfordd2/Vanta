@@ -26,7 +26,10 @@ import {
 } from "@/lib/supabase/repositories/coach-comments";
 import { readCoachStateFromDb } from "@/lib/supabase/repositories/coach-state-reader";
 import { reconstructScoringResultFromBundle } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
-import { createRepVideoSignedUrl } from "@/lib/supabase/storage";
+import {
+  authorizeCoachRepVideoPlayback,
+  mintAuthorizedRepVideoSignedUrl,
+} from "@/lib/rep-analysis/rep-video-authorization";
 import type { CoachWorkspaceState } from "@/lib/coach-workspace";
 import type { MovementId } from "@/types/movements";
 import type { CoachCommentRecord } from "@/lib/supabase/types";
@@ -391,42 +394,15 @@ export async function getRepVideoUrlAction(
 ): Promise<string | null> {
   const { user, supabase } = await getAuthenticatedCoach();
 
-  // Load capture row; verify the athlete is on this coach's roster via team
-  const { data: capture } = await supabase
-    .from("rep_captures")
-    .select("video_path, storage_bucket, athlete_id")
-    .eq("id", repCaptureId)
-    .maybeSingle();
+  const decision = await authorizeCoachRepVideoPlayback(
+    supabase,
+    user.id,
+    repCaptureId
+  );
+  if (!decision.allowed) return null;
 
-  if (!capture?.video_path) return null;
-
-  // Quick membership check — athlete must be on at least one of coach's teams
-  const { data: coachTeams } = await supabase
-    .from("team_coaches")
-    .select("team_id")
-    .eq("coach_id", user.id)
-    .eq("is_active", true);
-
-  const teamIds = (coachTeams ?? []).map((t) => t.team_id);
-  if (teamIds.length === 0) return null;
-
-  const { data: membership } = await supabase
-    .from("team_athletes")
-    .select("id")
-    .eq("athlete_id", capture.athlete_id)
-    .in("team_id", teamIds)
-    .eq("is_active", true)
-    .limit(1)
-    .maybeSingle();
-
-  if (!membership) return null;
-
-  try {
-    const url = await createRepVideoSignedUrl(supabase, capture.video_path, 60 * 15);
-    return url;
-  } catch {
-    return null;
-  }
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  return minted?.signedUrl ?? null;
 }
 
 // ─── Athlete note ─────────────────────────────────────────────────────────────

@@ -39,6 +39,20 @@ export interface ConfidenceRating {
   requiresReview: boolean;
 }
 
+/** Structured leak classification for published automated results. */
+export type AutomatedLeakClassificationKind =
+  | "material_leak"
+  | "no_material_leak"
+  | "ungraded";
+
+export interface AutomatedLeakClassification {
+  kind: AutomatedLeakClassificationKind;
+  rule: string;
+  threshold: number | null;
+  evidenceMetricIds: string[];
+  effectiveScore: number | null;
+}
+
 export interface MovementScoringResult {
   repId: string;
   movementId: MovementId;
@@ -60,6 +74,11 @@ export interface MovementScoringResult {
   analyzedAt: string;
   notes: string[];
   publishedToAthlete: boolean;
+  /**
+   * Present on contracted automated results. Optional for legacy reconstructed
+   * rows until score_breakdown.leakClassification is populated.
+   */
+  leakClassification?: AutomatedLeakClassification;
 }
 
 const ConfidenceRatingSchema = z.object({
@@ -125,6 +144,15 @@ export const MovementScoringResultSchema = z.object({
   analyzedAt: z.string().datetime(),
   notes: z.array(z.string()),
   publishedToAthlete: z.boolean(),
+  leakClassification: z
+    .object({
+      kind: z.enum(["material_leak", "no_material_leak", "ungraded"]),
+      rule: z.string().min(1),
+      threshold: z.number().nullable(),
+      evidenceMetricIds: z.array(z.string()),
+      effectiveScore: z.number().nullable(),
+    })
+    .optional(),
 });
 
 export type RepAnalysisResult = MovementScoringResult;
