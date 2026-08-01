@@ -168,6 +168,53 @@ describe("POST /api/invite", () => {
     );
   });
 
+  it("denies athlete callers from creating invitations", async () => {
+    mockAuthGetUser.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "athlete-1",
+          app_metadata: { role: "athlete" },
+          user_metadata: { role: "athlete" },
+        },
+      },
+      error: null,
+    });
+
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "athlete@example.com" }),
+    });
+    const response = await POST(request as never);
+    const body = await response.json();
+
+    expect(response.status).toBe(403);
+    expect(body.invited).toBe(false);
+    expect(String(body.message)).toMatch(/only coaches/i);
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("denies coach-to-coach invitation attempts (server binds athlete role)", async () => {
+    const request = new Request("http://localhost:3000/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "coach.peer@example.com", role: "coach" }),
+    });
+    const response = await POST(request as never);
+    expect(response.status).toBe(200);
+    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
+      "coach.peer@example.com",
+      expect.objectContaining({
+        data: expect.objectContaining({ role: "athlete" }),
+      })
+    );
+    const inviteData = mockInviteUserByEmail.mock.calls[0]?.[1]?.data as {
+      role?: string;
+    };
+    expect(inviteData?.role).toBe("athlete");
+    expect(inviteData?.role).not.toBe("coach");
+  });
+
   it("returns already_connected when athlete is already on the coach roster", async () => {
     mockExistingProfile.mockReturnValue({ id: "athlete-1" });
     mockExistingMembership.mockReturnValue({ id: "membership-1" });
