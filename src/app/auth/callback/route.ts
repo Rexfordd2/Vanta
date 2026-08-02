@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
 import { resolveRequestOrigin } from "@/lib/server/canonical-app-origin";
 import { sanitizeInternalRedirect } from "@/lib/trust/safe-redirect";
@@ -35,18 +35,35 @@ function canUseClientHashSessionFallback(
   return type === "invite" || type === "recovery";
 }
 
-function inviteCompletionPath(nextPath: string): string {
-  if (!nextPath.startsWith("/invite")) {
-    return nextPath;
+/**
+ * Rewrite invite/recovery destinations to their client completion hydrators.
+ * Failure redirects intentionally keep the non-complete paths.
+ */
+function authCompletionPath(nextPath: string): string {
+  if (nextPath.startsWith("/invite")) {
+    try {
+      const parsed = new URL(nextPath, "http://local.test");
+      parsed.pathname = "/invite/complete";
+      return `${parsed.pathname}${parsed.search}`;
+    } catch {
+      return "/invite/complete";
+    }
   }
 
-  try {
-    const parsed = new URL(nextPath, "http://local.test");
-    parsed.pathname = "/invite/complete";
-    return `${parsed.pathname}${parsed.search}`;
-  } catch {
-    return "/invite/complete";
+  if (
+    nextPath === "/login/reset-password" ||
+    nextPath.startsWith("/login/reset-password?")
+  ) {
+    try {
+      const parsed = new URL(nextPath, "http://local.test");
+      parsed.pathname = "/login/reset-password/complete";
+      return `${parsed.pathname}${parsed.search}`;
+    } catch {
+      return "/login/reset-password/complete";
+    }
   }
+
+  return nextPath;
 }
 
 /**
@@ -80,9 +97,7 @@ export async function GET(request: NextRequest) {
 
   // Safety: only allow sanitized relative paths to avoid open-redirect attacks.
   const safeNext = sanitizeInternalRedirect(next, "/");
-  const safeDestination = inviteCompletionPath(safeNext);
-
-  const supabase = await createSupabaseServerComponentClient();
+  const safeDestination = authCompletionPath(safeNext);
 
   const errorRedirect = callbackErrorRedirectPath(safeNext, type);
   logInviteDebug("auth_callback_initial_request", {
@@ -96,13 +111,24 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     // PKCE flow (sign-up confirmation, OAuth, magic link)
+    const successResponse = NextResponse.redirect(
+      new URL(safeDestination, origin)
+    );
+    const supabase = createSupabaseMiddlewareClient(request, successResponse);
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
       console.error("[auth/callback] exchangeCodeForSession error:", error.message);
       return NextResponse.redirect(new URL(errorRedirect, origin));
     }
-  } else if (tokenHash && type) {
-    // OTP / invite flow
+    return successResponse;
+  }
+
+  if (tokenHash && type) {
+    // OTP / invite / recovery flow — bind cookies to the redirect response.
+    const successResponse = NextResponse.redirect(
+      new URL(safeDestination, origin)
+    );
+    const supabase = createSupabaseMiddlewareClient(request, successResponse);
     const { error } = await supabase.auth.verifyOtp({
       token_hash: tokenHash,
       type: type as EmailOtpType,
@@ -111,22 +137,21 @@ export async function GET(request: NextRequest) {
       console.error("[auth/callback] verifyOtp error:", error.message);
       return NextResponse.redirect(new URL(errorRedirect, origin));
     }
-  } else {
-    /**
-     * Neither code nor token in query params.
-     *
-     * Supabase email links may deliver access tokens in URL fragments
-     * (`#access_token=...`). Fragments are browser-only and never reach this
-     * server route, so we cannot exchange them here.
-     *
-     * For invite and recovery flows, pass through to the intended page so a
-     * client-side session hydrator can process hash tokens.
-     */
-    if (canUseClientHashSessionFallback(safeNext, type)) {
-      return NextResponse.redirect(new URL(safeDestination, origin));
-    }
-    return NextResponse.redirect(new URL(errorRedirect, origin));
+    return successResponse;
   }
 
-  return NextResponse.redirect(new URL(safeDestination, origin));
+  /**
+   * Neither code nor token in query params.
+   *
+   * Supabase email links may deliver access tokens in URL fragments
+   * (`#access_token=...`). Fragments are browser-only and never reach this
+   * server route, so we cannot exchange them here.
+   *
+   * For invite and recovery flows, pass through to the intended page so a
+   * client-side session hydrator can process hash tokens.
+   */
+  if (canUseClientHashSessionFallback(safeNext, type)) {
+    return NextResponse.redirect(new URL(safeDestination, origin));
+  }
+  return NextResponse.redirect(new URL(errorRedirect, origin));
 }

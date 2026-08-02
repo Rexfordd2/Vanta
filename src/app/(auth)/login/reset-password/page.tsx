@@ -38,10 +38,23 @@ export default async function ResetPasswordPage({ searchParams }: Props) {
                 ? "Password must be at least 8 characters."
                 : error === "fields-required"
                   ? "Both fields are required."
-                  : error === "update-failed"
+                  : error === "update-failed" || error === "session-expired"
                     ? "Failed to update password. The link may have expired — request a new one."
                     : "Something went wrong. Please try again."}
           </p>
+          {(error === "update-failed" || error === "session-expired") && (
+            <p className="mt-2 text-sm">
+              <Link
+                href="/forgot-password"
+                className={cn(
+                  focusRingClass,
+                  "inline-flex rounded-sm text-signal-red underline underline-offset-2 hover:text-vanta-white focus-visible:ring-offset-vanta-black"
+                )}
+              >
+                Request a new reset link
+              </Link>
+            </p>
+          )}
         </div>
       )}
 

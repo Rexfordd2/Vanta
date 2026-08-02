@@ -215,6 +215,75 @@ describe("middleware — production auth mode", () => {
     expect(location).toContain("/app");
   });
 
+  it("keeps logged-in athlete on /login/reset-password", async () => {
+    mockUser("athlete");
+    const req = makeRequest("/login/reset-password");
+    const res = await middleware(req);
+
+    expect(res.status).not.toBe(307);
+    expect(res.status).not.toBe(302);
+  });
+
+  it("keeps logged-in athlete on /login/reset-password/complete", async () => {
+    mockUser("athlete");
+    const req = makeRequest("/login/reset-password/complete");
+    const res = await middleware(req);
+
+    expect(res.status).not.toBe(307);
+    expect(res.status).not.toBe(302);
+  });
+
+  it("keeps logged-in coach on /login/reset-password", async () => {
+    mockUser("coach");
+    const req = makeRequest("/login/reset-password");
+    const res = await middleware(req);
+
+    expect(res.status).not.toBe(307);
+    expect(res.status).not.toBe(302);
+  });
+
+  it("allows anonymous visitors to reach reset-password surfaces (completion denies without session)", async () => {
+    mockNoUser();
+    for (const pathname of [
+      "/login/reset-password",
+      "/login/reset-password/complete",
+      "/forgot-password",
+    ]) {
+      const res = await middleware(makeRequest(pathname));
+      expect(res.status).not.toBe(307);
+      expect(res.status).not.toBe(302);
+    }
+  });
+
+  it("still redirects logged-in users away from /login and /forgot-password", async () => {
+    mockUser("athlete");
+    const loginRes = await middleware(makeRequest("/login"));
+    expect(loginRes.status).toBe(307);
+    expect(loginRes.headers.get("location") ?? "").toContain("/app");
+
+    const forgotRes = await middleware(makeRequest("/forgot-password"));
+    expect(forgotRes.status).toBe(307);
+    expect(forgotRes.headers.get("location") ?? "").toContain("/app");
+  });
+
+  it("does not weaken /app /coach /internal gates when reset exception is present", async () => {
+    mockNoUser();
+    for (const pathname of ["/app", "/coach", "/internal/dashboard"]) {
+      const res = await middleware(makeRequest(pathname));
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location") ?? "").toContain("/login");
+    }
+
+    mockUser("athlete");
+    const coachRes = await middleware(makeRequest("/coach"));
+    expect(coachRes.status).toBe(307);
+    expect(coachRes.headers.get("location") ?? "").toContain("/app");
+
+    const internalRes = await middleware(makeRequest("/internal/dashboard"));
+    expect(internalRes.status).toBe(307);
+    expect(internalRes.headers.get("location") ?? "").toContain("/app");
+  });
+
   it("redirects logged-in coach away from /login to /coach", async () => {
     mockUser("coach");
     const req = makeRequest("/login");

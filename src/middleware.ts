@@ -85,8 +85,11 @@ export async function middleware(request: NextRequest) {
   const role = getSessionRole(user);
 
   // ─── Auth routes: redirect already-logged-in users to their home ─────────
+  // Recovery must keep an authenticated session on /login/reset-password* so
+  // the user can set a new password after the email callback/hydrator.
+  const isPasswordResetRoute = pathname.startsWith("/login/reset-password");
   const isAuthRoute =
-    pathname.startsWith("/login") ||
+    (pathname.startsWith("/login") && !isPasswordResetRoute) ||
     pathname.startsWith("/signup") ||
     pathname.startsWith("/forgot-password");
 
