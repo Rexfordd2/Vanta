@@ -34,5 +34,31 @@ if (!fs.existsSync(storageHardening)) {
   process.exit(1);
 }
 
+const rosterIsolation = path.join(
+  process.cwd(),
+  "supabase/migrations/20260802185913_enforce_invitation_bound_athlete_roster_links.sql"
+);
+if (!fs.existsSync(rosterIsolation)) {
+  console.error("rls-check: missing roster isolation migration");
+  process.exit(1);
+}
+const rosterText = fs.readFileSync(rosterIsolation, "utf8");
+const rosterRequired = [
+  'drop policy if exists "team_athletes_insert_team_coach"',
+  "prevent_team_athletes_identity_mutation",
+];
+const rosterMissing = rosterRequired.filter(
+  (s) => !rosterText.toLowerCase().includes(s.toLowerCase())
+);
+if (rosterMissing.length) {
+  console.error("rls-check: roster isolation migration missing:", rosterMissing);
+  process.exit(1);
+}
+if (/create policy "team_athletes_insert_team_coach"/i.test(rosterText)) {
+  console.error("rls-check: vulnerable coach INSERT policy must not be recreated");
+  process.exit(1);
+}
+
 console.log("rls-check: privacy_requests RLS + storage hardening migration present");
+console.log("rls-check: roster isolation migration present (coach INSERT removed)");
 console.log("rls-check: run live smokes with docs/RLS_AND_DATA_ACCESS_SMOKE.md when credentials available");

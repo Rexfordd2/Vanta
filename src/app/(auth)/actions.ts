@@ -310,6 +310,8 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       redirect("/invite?error=update-failed");
     }
 
+    // Roster links are invitation-bound and written only here via service role.
+    // Authenticated coaches have no INSERT policy on team_athletes (RLS).
     const { error: teamAthleteUpsertError } = await admin.from("team_athletes").upsert(
       {
         team_id: rosterTeamId,
