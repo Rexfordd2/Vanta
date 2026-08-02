@@ -1061,6 +1061,12 @@ export interface Database {
         };
         Returns: Database["public"]["Tables"]["enrollment_invitations"]["Row"] | null;
       };
+      finalize_enrollment_invitation_acceptance: {
+        Args: {
+          p_full_name: string;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       user_role: UserRole;

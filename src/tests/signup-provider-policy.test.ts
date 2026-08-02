@@ -42,6 +42,13 @@ vi.mock("@/lib/supabase/ssr", () => ({
       signOut: mockSignOut,
       resetPasswordForEmail: mockResetPasswordForEmail,
     },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: { id: "user-1" }, error: null }),
+        }),
+      }),
+    }),
   })),
 }));
 
@@ -140,7 +147,7 @@ describe("existing-user auth paths (mocked, no email sent)", () => {
       data: {
         user: {
           id: "user-1",
-          app_metadata: { role: "athlete" },
+          app_metadata: { role: "athlete", enrollment_complete: true },
           user_metadata: {},
         },
       },

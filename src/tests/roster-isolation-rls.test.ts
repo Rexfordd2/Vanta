@@ -55,11 +55,23 @@ describe("roster isolation migration contract", () => {
     expect(migration).toMatch(/team_id%athlete_id|unique \(team_id, athlete_id\)/i);
   });
 
-  it("documents that invite acceptance uses service-role upsert, not coach INSERT", () => {
-    expect(acceptAction).toMatch(/getSupabaseAdminClient/);
-    expect(acceptAction).toMatch(/from\("team_athletes"\)\.upsert/);
-    expect(acceptAction).toMatch(/source:\s*"invite_accept"/);
-    expect(acceptAction).toMatch(/athlete_id:\s*user\.id/);
+  it("documents that invite acceptance finalizes via atomic RPC, not coach INSERT", () => {
+    expect(acceptAction).toMatch(/finalizeEnrollmentInvitationAcceptance/);
+    expect(acceptAction).not.toMatch(/from\("team_athletes"\)\.(insert|upsert)/);
+    const finalizeMigration = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/20260802200138_finalize_enrollment_invitation_acceptance.sql"
+      ),
+      "utf8"
+    );
+    expect(finalizeMigration).toMatch(
+      /finalize_enrollment_invitation_acceptance/i
+    );
+    expect(finalizeMigration).toMatch(/insert into public\.team_athletes/i);
+    expect(finalizeMigration).not.toMatch(
+      /create policy "team_athletes_insert_team_coach"/i
+    );
   });
 
   it("coach invite API selects membership but does not insert team_athletes", () => {

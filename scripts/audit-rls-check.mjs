@@ -59,6 +59,34 @@ if (/create policy "team_athletes_insert_team_coach"/i.test(rosterText)) {
   process.exit(1);
 }
 
+const finalizeEnrollment = path.join(
+  process.cwd(),
+  "supabase/migrations/20260802200138_finalize_enrollment_invitation_acceptance.sql"
+);
+if (!fs.existsSync(finalizeEnrollment)) {
+  console.error("rls-check: missing finalize enrollment migration");
+  process.exit(1);
+}
+const finalizeText = fs.readFileSync(finalizeEnrollment, "utf8");
+const finalizeRequired = [
+  "finalize_enrollment_invitation_acceptance",
+  "security definer",
+  "set search_path = public",
+  "for update",
+];
+const finalizeMissing = finalizeRequired.filter(
+  (s) => !finalizeText.toLowerCase().includes(s.toLowerCase())
+);
+if (finalizeMissing.length) {
+  console.error("rls-check: finalize enrollment migration missing:", finalizeMissing);
+  process.exit(1);
+}
+if (/create policy "team_athletes_insert_team_coach"/i.test(finalizeText)) {
+  console.error("rls-check: finalize migration must not restore coach INSERT policy");
+  process.exit(1);
+}
+
 console.log("rls-check: privacy_requests RLS + storage hardening migration present");
 console.log("rls-check: roster isolation migration present (coach INSERT removed)");
+console.log("rls-check: finalize enrollment atomicity migration present");
 console.log("rls-check: run live smokes with docs/RLS_AND_DATA_ACCESS_SMOKE.md when credentials available");

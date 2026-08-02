@@ -28,16 +28,33 @@ import { NextRequest } from "next/server";
 // touching the network or requiring real env vars.
 
 type GetUserResult = {
-  data: { user: { user_metadata: { role?: string } } | null };
+  data: {
+    user: {
+      id?: string;
+      user_metadata: { role?: string };
+      app_metadata?: { role?: string; enrollment_complete?: boolean };
+    } | null;
+  };
 };
 
 let mockGetUser: () => Promise<GetUserResult>;
+let mockProfileExists = true;
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({
     auth: {
       getUser: () => mockGetUser(),
     },
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: mockProfileExists ? { id: "profile-1" } : null,
+            error: null,
+          }),
+        }),
+      }),
+    }),
   }),
 }));
 
@@ -60,15 +77,30 @@ function setDemoMode(enabled: boolean) {
   process.env.NEXT_PUBLIC_DEMO_MODE = enabled ? "true" : "false";
 }
 
-function mockUser(role: string | undefined) {
+function mockUser(
+  role: string | undefined,
+  opts?: { enrolled?: boolean; enrollmentCompleteMeta?: boolean }
+) {
+  const enrolled = opts?.enrolled ?? true;
+  mockProfileExists = enrolled;
   mockGetUser = async () => ({
     data: {
-      user: { user_metadata: role !== undefined ? { role } : {} },
+      user: {
+        id: "user-1",
+        user_metadata: role !== undefined ? { role } : {},
+        app_metadata: {
+          ...(role !== undefined ? { role } : {}),
+          ...(opts?.enrollmentCompleteMeta
+            ? { enrollment_complete: true }
+            : {}),
+        },
+      },
     },
   });
 }
 
 function mockNoUser() {
+  mockProfileExists = false;
   mockGetUser = async () => ({ data: { user: null } });
 }
 
@@ -239,6 +271,34 @@ describe("middleware — production auth mode", () => {
     const req = makeRequest("/internal/dashboard");
     const res = await middleware(req);
 
+    expect(res.status).not.toBe(307);
+    expect(res.status).not.toBe(302);
+  });
+
+  it("redirects partially enrolled athlete from /app to /invite", async () => {
+    mockUser("athlete", { enrolled: false });
+    const req = makeRequest("/app/progress");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toContain("/invite");
+  });
+
+  it("redirects partially enrolled coach from /coach to /invite", async () => {
+    mockUser("coach", { enrolled: false });
+    const req = makeRequest("/coach/review");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toContain("/invite");
+  });
+
+  it("allows athlete with enrollment_complete metadata even if profile probe is empty", async () => {
+    mockUser("athlete", { enrolled: false, enrollmentCompleteMeta: true });
+    const req = makeRequest("/app/progress");
+    const res = await middleware(req);
     expect(res.status).not.toBe(307);
     expect(res.status).not.toBe(302);
   });

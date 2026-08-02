@@ -295,3 +295,59 @@ export async function consumeEnrollmentInvitation(
 
   return (data as EnrollmentInvitationRow | null) ?? null;
 }
+
+export type FinalizeEnrollmentStatus =
+  | "completed"
+  | "already_completed"
+  | "expired"
+  | "revoked"
+  | "invalid"
+  | "no_team";
+
+const FINALIZE_STATUSES = new Set<string>([
+  "completed",
+  "already_completed",
+  "expired",
+  "revoked",
+  "invalid",
+  "no_team",
+]);
+
+/**
+ * Atomic profile/roster/team + invitation consumption for the current Auth user.
+ * Must be invoked with the invited user's session (auth.uid()), after password setup.
+ */
+export async function finalizeEnrollmentInvitationAcceptance(
+  client: SupabaseClient<Database>,
+  fullName: string
+): Promise<
+  | { ok: true; status: "completed" | "already_completed" }
+  | { ok: false; status: Exclude<FinalizeEnrollmentStatus, "completed" | "already_completed"> }
+  | { ok: false; status: "finalize_failed" }
+> {
+  const { data, error } = await client.rpc(
+    "finalize_enrollment_invitation_acceptance",
+    { p_full_name: fullName }
+  );
+
+  if (error) {
+    console.error("[enrollment] finalize failed:", error.message);
+    return { ok: false, status: "finalize_failed" };
+  }
+
+  const status = String(data ?? "");
+  if (status === "completed" || status === "already_completed") {
+    return { ok: true, status };
+  }
+  if (FINALIZE_STATUSES.has(status)) {
+    return {
+      ok: false,
+      status: status as Exclude<
+        FinalizeEnrollmentStatus,
+        "completed" | "already_completed"
+      >,
+    };
+  }
+
+  return { ok: false, status: "finalize_failed" };
+}

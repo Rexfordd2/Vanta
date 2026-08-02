@@ -91,6 +91,12 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/forgot-password");
 
   if (isAuthRoute && user) {
+    const enrolled = await isEnrollmentComplete(supabase, user.id, user);
+    if (!enrolled && (role === "athlete" || role === "coach")) {
+      return NextResponse.redirect(
+        new URL("/invite", resolveRequestOrigin(request))
+      );
+    }
     return NextResponse.redirect(
       new URL(roleHome(role), resolveRequestOrigin(request))
     );
@@ -105,6 +111,11 @@ export async function middleware(request: NextRequest) {
       // Logged-in but wrong role (e.g. a coach visiting /app)
       return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
+    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
+      return NextResponse.redirect(
+        new URL("/invite", resolveRequestOrigin(request))
+      );
+    }
     return response;
   }
 
@@ -115,6 +126,11 @@ export async function middleware(request: NextRequest) {
     }
     if (role !== "coach") {
       return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+    }
+    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
+      return NextResponse.redirect(
+        new URL("/invite", resolveRequestOrigin(request))
+      );
     }
     return response;
   }
@@ -158,6 +174,28 @@ function roleHome(role: UserRole | null): string {
   if (role === "athlete") return "/app";
   if (role === "admin") return "/internal/dashboard";
   return "/";
+}
+
+/**
+ * Invited Auth users may carry a JWT role before application enrollment finishes.
+ * Prefer the enrollment_complete app_metadata stamp; fall back to a profile row.
+ */
+async function isEnrollmentComplete(
+  supabase: ReturnType<typeof createSupabaseMiddlewareClient>,
+  userId: string,
+  user: { app_metadata?: Record<string, unknown> | null }
+): Promise<boolean> {
+  if (user.app_metadata?.enrollment_complete === true) {
+    return true;
+  }
+
+  const { data } = await supabase
+    .from("profiles")
+    .select("id")
+    .eq("id", userId)
+    .maybeSingle();
+
+  return Boolean(data?.id);
 }
 
 export const config = {

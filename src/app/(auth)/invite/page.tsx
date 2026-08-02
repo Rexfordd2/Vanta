@@ -88,13 +88,25 @@ export default async function InvitePage({ searchParams }: Props) {
                 ? "Name and password are required."
                 : error === "password-too-short"
                   ? "Password must be at least 8 characters."
-                  : error === "update-failed"
-                    ? "We could not finish setup. Try again, or ask for a new invite."
-                    : error === "no-team-for-coach"
-                      ? "Your coach’s workspace is missing a team. Ask them to contact support."
-                      : error === "rate-limited"
-                        ? "Too many attempts. Wait a minute and try again."
-                        : "Something went wrong. Please try again."}
+                  : error === "password-invalid"
+                    ? "That password does not meet requirements. Choose a stronger password and try again."
+                    : error === "password-update-failed"
+                      ? "We could not save your password. Check your connection and try again."
+                      : error === "invitation-expired"
+                        ? "This invitation has expired. Ask your coach or operator to resend it."
+                        : error === "invitation-revoked"
+                          ? "This invitation is no longer valid. Ask your coach or operator for a new invite."
+                          : error === "invitation-invalid"
+                            ? "This invitation could not be verified. Ask for a new invite."
+                            : error === "enrollment-retry"
+                              ? "Enrollment did not finish. Your invitation is still available — try again."
+                              : error === "update-failed"
+                                ? "We could not finish setup. Try again, or ask for a new invite."
+                                : error === "no-team-for-coach"
+                                  ? "Your coach’s workspace is missing a team. Ask them to contact support."
+                                  : error === "rate-limited"
+                                    ? "Too many attempts. Wait a minute and try again."
+                                    : "Something went wrong. Please try again."}
           </p>
         </div>
       )}
