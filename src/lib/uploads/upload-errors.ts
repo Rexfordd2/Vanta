@@ -9,6 +9,7 @@ export type UploadFailureReason =
   | "phase1_failed"
   | "database_failed"
   | "analysis_failed"
+  | "pose_decode_failed"
   | "missing_movement"
   | "record_failed"
   | "auth_expired"
@@ -111,6 +112,9 @@ export function getUploadFailureMessage(reason: UploadFailureReason): string {
   }
   if (reason === "analysis_failed") {
     return "Your clip uploaded, but scoring failed. Try again from the processing screen.";
+  }
+  if (reason === "pose_decode_failed") {
+    return "This video could not be decoded for pose analysis. Re-export as an H.264 MP4 (avoid HEVC-only phone exports) and upload again.";
   }
   if (reason === "record_failed") {
     return "Could not run a score without a clip. Try again or upload a video.";

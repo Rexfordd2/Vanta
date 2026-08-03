@@ -59,11 +59,17 @@ import {
   loadAthleteStateAction,
   listAthleteHistoryAction,
   triggerRepAnalysisFromCaptureAction,
+  markRepCaptureExtractionFailedAction,
   type AthleteHistoryItem,
 } from "@/app/app/actions";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
 import { disposePoseLandmarker } from "@/lib/capture/pose-landmarker-client";
+import {
+  isHardPoseExtractionFailure,
+  poseExtractionGuidance,
+  poseExtractionSafeCategory,
+} from "@/lib/capture/pose-extraction-failure";
 import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import {
@@ -454,6 +460,10 @@ export function GradeClipScreen() {
           : undefined,
       });
       const captureManifestJson = JSON.stringify(serializeCaptureManifest(finalizedManifest));
+      const clientActionKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID().replace(/-/g, "")
+          : `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
       const created = await createRepCaptureAction({
         sessionId,
         movementId,
@@ -463,6 +473,7 @@ export function GradeClipScreen() {
         exerciseType,
         gameContext,
         captureManifestJson,
+        clientActionKey,
         rhythmCapture:
           opts.rhythm?.targetBpm != null
             ? {
@@ -487,6 +498,8 @@ export function GradeClipScreen() {
         return;
       }
       const { repCaptureId, athleteId } = created.data;
+      // Persist immediately so refresh/retry resumes this capture instead of creating another.
+      saveInflightRep(repCaptureId);
 
       if (gameContext && !FLAGS.demoMode) {
         const linked = await attachTrainingGameAttemptToRepAction({
@@ -560,6 +573,7 @@ export function GradeClipScreen() {
       });
 
       let poseFrameCount = 0;
+      let hardExtractionFailure = false;
       if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
         try {
           poseAbortRef.current?.abort();
@@ -580,6 +594,21 @@ export function GradeClipScreen() {
               frameCount: pose.frameCount,
               durationMs: pose.durationMs,
             });
+          } else if (isHardPoseExtractionFailure(pose.reason)) {
+            hardExtractionFailure = true;
+            const guidance = poseExtractionGuidance(pose.reason);
+            track("pose_extraction_failed", {
+              reason: pose.reason ?? "decode_failed",
+              frameCount: pose.frameCount,
+            });
+            await markRepCaptureExtractionFailedAction({
+              repCaptureId,
+              category: poseExtractionSafeCategory(pose.reason),
+              guidance,
+            });
+            clearInflightRep();
+            setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+            return;
           } else {
             track("pose_extraction_failed", {
               reason: pose.reason ?? "insufficient_frames",
@@ -600,11 +629,22 @@ export function GradeClipScreen() {
             reason: "decode_failed",
             frameCount: 0,
           });
+          hardExtractionFailure = true;
+          await markRepCaptureExtractionFailedAction({
+            repCaptureId,
+            category: poseExtractionSafeCategory("decode_failed"),
+            guidance: poseExtractionGuidance("decode_failed"),
+          });
+          clearInflightRep();
+          setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+          return;
         } finally {
           disposePoseLandmarker();
           poseAbortRef.current = null;
         }
       }
+
+      if (hardExtractionFailure) return;
 
       setUploadPhase({ phase: "grading" });
 

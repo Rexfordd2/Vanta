@@ -28,7 +28,13 @@ export type PoseQualityFailureReason =
   | "wasm_unavailable"
   | "decode_failed"
   | "unsupported_mime"
-  | "aborted";
+  | "aborted"
+  | "metadata_not_ready"
+  | "zero_dimensions"
+  | "seek_failed"
+  | "frame_draw_failed"
+  | "mediapipe_init_failed"
+  | "asset_load_failed";
 
 export interface PoseQualityAssessment {
   ok: boolean;

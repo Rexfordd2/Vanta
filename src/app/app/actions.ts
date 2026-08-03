@@ -261,6 +261,11 @@ export interface CreateRepCaptureInput {
   cameraAngle: AnalysisCameraAngle;
   retryOfRepId?: string | null;
   clipLabel?: string | null;
+  /**
+   * Client-generated idempotency key for one deliberate submit.
+   * Retries with the same key reuse the existing capture instead of inserting a duplicate.
+   */
+  clientActionKey?: string | null;
   /** Video duration in milliseconds, if known at capture time. */
   durationMs?: number | null;
   /** Camera frame rate (fps), stored in upload_metadata. */
@@ -373,6 +378,8 @@ export interface CreateRepCaptureResult {
   repCaptureId: string;
   athleteId: string;
   sessionId: string;
+  /** True when an existing capture was returned for the same clientActionKey. */
+  reusedExisting?: boolean;
 }
 
 // ─── Analyze rep ──────────────────────────────────────────────────────────────
@@ -531,6 +538,33 @@ export async function createRepCaptureAction(
   }
 
   const { user, supabase } = auth.data;
+
+  const { finalizeStaleQueuedCapturesForAthlete, findCaptureByClientActionKey, isValidClientActionKey } =
+    await import("@/lib/capture/capture-submission-guard");
+  try {
+    await finalizeStaleQueuedCapturesForAthlete(supabase, user.id);
+  } catch {
+    /* non-blocking */
+  }
+
+  const actionKey =
+    typeof input.clientActionKey === "string" && isValidClientActionKey(input.clientActionKey)
+      ? input.clientActionKey
+      : null;
+
+  if (actionKey) {
+    const existing = await findCaptureByClientActionKey(supabase, user.id, actionKey);
+    if (existing) {
+      console.info("[createRepCaptureAction] reuse clientActionKey capture");
+      return apiOk({
+        repCaptureId: existing.id,
+        athleteId: user.id,
+        sessionId: input.sessionId,
+        reusedExisting: true,
+      });
+    }
+  }
+
   const resolvedManifest = resolveCaptureManifestForRepInsert(input);
   const manifestFields = manifestFieldsForRepInsert(resolvedManifest, input.gameContext);
   const insertPayload = {
@@ -548,6 +582,7 @@ export async function createRepCaptureAction(
       retryOfRepId: input.retryOfRepId ?? null,
       clipLabel: input.clipLabel ?? null,
       frameRate: input.frameRate ?? null,
+      ...(actionKey ? { clientActionKey: actionKey } : {}),
       ...(input.gameContext
         ? {
             trainingGame: {
@@ -620,6 +655,71 @@ export async function createRepCaptureAction(
     athleteId: user.id,
     sessionId: input.sessionId,
   });
+}
+
+/**
+ * Terminal-fail a capture when client pose extraction cannot decode usable frames.
+ * Does not invent scores. Preserves the row for audit (no delete).
+ */
+export async function markRepCaptureExtractionFailedAction(input: {
+  repCaptureId: string;
+  category: string;
+  guidance?: string;
+}): Promise<ApiResult<{ failed: true }>> {
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return auth;
+
+  const { user, supabase } = auth.data;
+  const category = String(input.category ?? "pose_extraction_failed").slice(0, 80);
+  const guidance = String(
+    input.guidance ??
+      "This video could not be analyzed. Re-export as H.264 MP4 and upload again."
+  ).slice(0, 500);
+
+  const { data: row } = await supabase
+    .from("rep_captures")
+    .select("id, analysis_status, upload_metadata")
+    .eq("id", input.repCaptureId)
+    .eq("athlete_id", user.id)
+    .maybeSingle();
+
+  if (!row) {
+    return apiFail("VALIDATION_ERROR", FRIENDLY_MESSAGES.VALIDATION_ERROR);
+  }
+
+  const terminal: AnalysisStatus[] = [
+    "completed",
+    "published",
+    "needs_review",
+    "graded",
+    "failed",
+    "grading_failed",
+  ];
+  if (terminal.includes(row.analysis_status)) {
+    return apiOk({ failed: true });
+  }
+
+  const prevMeta = (row.upload_metadata ?? {}) as Record<string, unknown>;
+  const merged: Json = {
+    ...prevMeta,
+    poseExtractionCategory: category,
+    poseExtractionFailedAt: new Date().toISOString(),
+  };
+
+  const { error } = await supabase
+    .from("rep_captures")
+    .update({
+      analysis_status: "failed",
+      upload_error: guidance,
+      upload_metadata: merged,
+    })
+    .eq("id", input.repCaptureId)
+    .eq("athlete_id", user.id);
+
+  if (error) {
+    return apiFail("VIDEO_DB_RECORD_FAILED", FRIENDLY_MESSAGES.VIDEO_DB_RECORD_FAILED);
+  }
+  return apiOk({ failed: true });
 }
 
 /**
@@ -1178,6 +1278,35 @@ export async function triggerRepAnalysisFromCaptureAction(
 
   try {
     const hasVideo = Boolean(data.video_path && data.storage_bucket);
+    const meta = (data.upload_metadata ?? {}) as Record<string, unknown>;
+    const abandonedUploadIntent =
+      data.analysis_status === "queued" &&
+      !hasVideo &&
+      (meta.source === "upload" || meta.source === "record") &&
+      (typeof meta.fileSizeBytes === "number" || typeof meta.mimeType === "string");
+
+    // Abandoned upload: capture created with file intent but never stamped — do not leave queued forever.
+    if (abandonedUploadIntent) {
+      const mergedUploadMetadata: Json = {
+        ...meta,
+        poseExtractionCategory: "queued_without_video",
+        staleQueuedFinalizedAt: new Date().toISOString(),
+      };
+      await supabase
+        .from("rep_captures")
+        .update({
+          analysis_status: "failed",
+          upload_error:
+            "Upload did not finish before analysis. Submit the clip again — no score was created.",
+          upload_metadata: mergedUploadMetadata,
+        })
+        .eq("id", repId)
+        .eq("athlete_id", user.id);
+      return apiFail(
+        "VIDEO_UPLOAD_FAILED",
+        "Upload did not finish. Submit the clip again."
+      );
+    }
 
     if (hasVideo) {
       if (hasSupabaseServiceRoleEnv()) {

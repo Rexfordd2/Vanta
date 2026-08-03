@@ -1,5 +1,8 @@
 /**
- * Shared browser MediaPipe PoseLandmarker singleton for live capture and post-upload extraction.
+ * Shared browser MediaPipe PoseLandmarker singletons.
+ *
+ * - VIDEO mode: live camera streams (temporal tracking).
+ * - IMAGE mode: discrete file-frame sampling after seek + canvas draw.
  *
  * Production loads WASM + model from same-origin `/mediapipe/*` (synced by
  * scripts/sync-mediapipe-assets.mjs). Optional NEXT_PUBLIC_MEDIAPIPE_WASM_BASE /
@@ -18,9 +21,14 @@ export const MEDIAPIPE_WASM_BASE_DEFAULT = "/mediapipe/wasm";
 export const POSE_LITE_MODEL_PATH_DEFAULT =
   "/mediapipe/models/pose_landmarker_lite.task";
 
-let landmarkerSingleton: Promise<import("@mediapipe/tasks-vision").PoseLandmarker | null> | null =
-  null;
-let landmarkerInstance: import("@mediapipe/tasks-vision").PoseLandmarker | null = null;
+export type PoseLandmarkerRunningMode = "VIDEO" | "IMAGE";
+
+type Landmarker = import("@mediapipe/tasks-vision").PoseLandmarker;
+
+let videoSingleton: Promise<Landmarker | null> | null = null;
+let imageSingleton: Promise<Landmarker | null> | null = null;
+let videoInstance: Landmarker | null = null;
+let imageInstance: Landmarker | null = null;
 let landmarkerInitGeneration = 0;
 
 function wasmBaseUrl(): string {
@@ -45,87 +53,143 @@ export function usesSameOriginMediapipeAssets(): boolean {
   return isRelative(wasmBase) && isRelative(modelPath);
 }
 
-/** Lazy-init PoseLandmarker (GPU with CPU fallback). Returns null when WASM unavailable. */
-export async function getPoseLandmarker(): Promise<
-  import("@mediapipe/tasks-vision").PoseLandmarker | null
-> {
-  if (typeof window === "undefined") return null;
-  if (!landmarkerSingleton) {
-    const generation = ++landmarkerInitGeneration;
-    captureDebug("pose_landmarker_loading");
-    landmarkerSingleton = (async () => {
-      try {
-        const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
-        const base = wasmBaseUrl();
-        const modelPath = modelAssetPath();
-        const fileset = await FilesetResolver.forVisionTasks(base);
-        // Discard if dispose raced ahead of init completion.
-        if (generation !== landmarkerInitGeneration) return null;
+async function verifyMediapipeAssetsReachable(): Promise<boolean> {
+  if (typeof fetch !== "function") return true;
+  const { wasmBase, modelPath } = getMediapipeAssetPaths();
+  try {
+    const [wasmHead, modelHead] = await Promise.all([
+      fetch(`${wasmBase}/vision_wasm_internal.wasm`, { method: "HEAD" }),
+      fetch(modelPath, { method: "HEAD" }),
+    ]);
+    return wasmHead.ok && modelHead.ok;
+  } catch {
+    return false;
+  }
+}
 
-        async function create(delegate: "CPU" | "GPU") {
-          return PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: modelPath,
-              delegate,
-            },
-            runningMode: "VIDEO",
-            // Allow a second pose so upload sampling can reject multi-person clips.
-            numPoses: 2,
-            minPoseDetectionConfidence: 0.25,
-            minPosePresenceConfidence: 0.25,
-            minTrackingConfidence: 0.25,
-          });
-        }
+async function createLandmarker(
+  runningMode: PoseLandmarkerRunningMode,
+  generation: number
+): Promise<Landmarker | null> {
+  try {
+    const assetsOk = await verifyMediapipeAssetsReachable();
+    if (!assetsOk) {
+      captureDebugError("pose_landmarker_assets_unreachable", new Error(runningMode));
+      return null;
+    }
+
+    const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
+    const base = wasmBaseUrl();
+    const modelPath = modelAssetPath();
+    const fileset = await FilesetResolver.forVisionTasks(base);
+    if (generation !== landmarkerInitGeneration) return null;
+
+    async function create(delegate: "CPU" | "GPU") {
+      return PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: modelPath,
+          delegate,
+        },
+        runningMode,
+        // Allow a second pose so upload sampling can reject multi-person clips.
+        numPoses: 2,
+        minPoseDetectionConfidence: 0.25,
+        minPosePresenceConfidence: 0.25,
+        minTrackingConfidence: 0.25,
+      });
+    }
+
+    try {
+      const lm = await create("GPU");
+      if (generation !== landmarkerInitGeneration) {
         try {
-          const lm = await create("GPU");
-          if (generation !== landmarkerInitGeneration) {
-            try {
-              lm.close();
-            } catch {
-              /* ignore */
-            }
-            return null;
-          }
-          landmarkerInstance = lm;
-          captureDebug("pose_landmarker_loaded", { delegate: "GPU", wasmBase: base });
-          return lm;
+          lm.close();
         } catch {
-          captureDebug("pose_landmarker_gpu_failed");
-          const lm = await create("CPU");
-          if (generation !== landmarkerInitGeneration) {
-            try {
-              lm.close();
-            } catch {
-              /* ignore */
-            }
-            return null;
-          }
-          landmarkerInstance = lm;
-          captureDebug("pose_landmarker_loaded", { delegate: "CPU", wasmBase: base });
-          return lm;
+          /* ignore */
         }
-      } catch (error) {
-        captureDebugError("pose_landmarker_failed", error);
-        landmarkerInstance = null;
         return null;
       }
+      captureDebug("pose_landmarker_loaded", {
+        delegate: "GPU",
+        runningMode,
+        wasmBase: base,
+      });
+      return lm;
+    } catch {
+      captureDebug("pose_landmarker_gpu_failed", { runningMode });
+      const lm = await create("CPU");
+      if (generation !== landmarkerInitGeneration) {
+        try {
+          lm.close();
+        } catch {
+          /* ignore */
+        }
+        return null;
+      }
+      captureDebug("pose_landmarker_loaded", {
+        delegate: "CPU",
+        runningMode,
+        wasmBase: base,
+      });
+      return lm;
+    }
+  } catch (error) {
+    captureDebugError("pose_landmarker_failed", error);
+    return null;
+  }
+}
+
+/**
+ * Lazy-init PoseLandmarker for live VIDEO streams (GPU with CPU fallback).
+ * Returns null when WASM / assets unavailable.
+ */
+export async function getPoseLandmarker(): Promise<Landmarker | null> {
+  if (typeof window === "undefined") return null;
+  if (!videoSingleton) {
+    const generation = landmarkerInitGeneration;
+    captureDebug("pose_landmarker_loading", { runningMode: "VIDEO" });
+    videoSingleton = (async () => {
+      const lm = await createLandmarker("VIDEO", generation);
+      videoInstance = lm;
+      return lm;
     })();
   }
-  return landmarkerSingleton;
+  return videoSingleton;
+}
+
+/**
+ * Lazy-init PoseLandmarker for discrete IMAGE frames (file upload sampling).
+ * Prefer this over VIDEO mode when seeking through an uploaded clip.
+ */
+export async function getPoseLandmarkerForImage(): Promise<Landmarker | null> {
+  if (typeof window === "undefined") return null;
+  if (!imageSingleton) {
+    const generation = landmarkerInitGeneration;
+    captureDebug("pose_landmarker_loading", { runningMode: "IMAGE" });
+    imageSingleton = (async () => {
+      const lm = await createLandmarker("IMAGE", generation);
+      imageInstance = lm;
+      return lm;
+    })();
+  }
+  return imageSingleton;
 }
 
 /** Release MediaPipe resources for the current session (safe no-op when none loaded). */
 export function disposePoseLandmarker(): void {
   landmarkerInitGeneration += 1;
-  if (landmarkerInstance) {
+  for (const instance of [videoInstance, imageInstance]) {
+    if (!instance) continue;
     try {
-      landmarkerInstance.close();
+      instance.close();
     } catch (error) {
       captureDebugError("pose_landmarker_dispose_failed", error);
     }
-    landmarkerInstance = null;
   }
-  landmarkerSingleton = null;
+  videoInstance = null;
+  imageInstance = null;
+  videoSingleton = null;
+  imageSingleton = null;
   captureDebug("pose_landmarker_disposed");
 }
 
