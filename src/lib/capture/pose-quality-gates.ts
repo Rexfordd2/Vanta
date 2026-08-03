@@ -8,8 +8,8 @@ import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extrac
 /** Max clip length accepted for automated client-side pose sampling (seconds). */
 export const MAX_GRADE_CLIP_DURATION_SEC = 90;
 
-/** Overall extraction wall-clock budget (ms). */
-export const POSE_EXTRACTION_TIMEOUT_MS = 45_000;
+/** @deprecated Prefer POSE_EXTRACTION_LOOP_TIMEOUT_MS — kept for older callers. */
+export const POSE_EXTRACTION_TIMEOUT_MS = 35_000;
 
 /** Mean landmark visibility below this → low_visibility (0–1 scale). */
 export const LOW_VISIBILITY_THRESHOLD = 0.35;
@@ -25,6 +25,10 @@ export type PoseQualityFailureReason =
   | "clip_too_long"
   | "wrong_camera_angle"
   | "timeout"
+  | "initialization_timeout"
+  | "extraction_timeout"
+  | "analysis_request_timeout"
+  | "handoff_failed"
   | "wasm_unavailable"
   | "decode_failed"
   | "unsupported_mime"

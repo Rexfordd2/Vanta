@@ -11,6 +11,10 @@ export const HARD_POSE_EXTRACTION_FAILURES: ReadonlySet<PoseQualityFailureReason
   "decode_failed",
   "unsupported_mime",
   "timeout",
+  "initialization_timeout",
+  "extraction_timeout",
+  "analysis_request_timeout",
+  "handoff_failed",
   "clip_too_long",
   "zero_dimensions",
   "metadata_not_ready",
@@ -59,7 +63,14 @@ export function poseExtractionGuidance(
     case "frame_draw_failed":
       return "This video could not be decoded for pose analysis. Re-export as an H.264 MP4 (avoid HEVC-only phone exports) and upload again.";
     case "timeout":
+    case "extraction_timeout":
       return "Pose extraction timed out before enough frames were ready. Try a shorter clip or a smaller H.264 MP4 export.";
+    case "initialization_timeout":
+      return "Pose analysis could not finish starting on this device. Retry on a current browser with a stable connection.";
+    case "analysis_request_timeout":
+      return "Grading did not finish after pose evidence was ready. Submit the clip again.";
+    case "handoff_failed":
+      return "Pose evidence could not be delivered for grading. Submit the clip again.";
     case "clip_too_long":
       return "This clip is too long for automated grading. Trim to under 90 seconds and upload again.";
     case "no_person":

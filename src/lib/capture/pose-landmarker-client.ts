@@ -175,6 +175,58 @@ export async function getPoseLandmarkerForImage(): Promise<Landmarker | null> {
   return imageSingleton;
 }
 
+export interface PoseWarmupResult {
+  ok: boolean;
+  landmarker: Landmarker | null;
+  category?: "mediapipe_init_failed" | "asset_load_failed" | "aborted";
+  warmupInferenceRan: boolean;
+}
+
+/**
+ * Initialize IMAGE landmarker and run one blank-canvas warm-up inference.
+ * Warm-up never counts as pose evidence and must not be persisted.
+ */
+export async function warmPoseLandmarkerForImage(
+  signal?: AbortSignal
+): Promise<PoseWarmupResult> {
+  if (typeof window === "undefined") {
+    return { ok: false, landmarker: null, category: "mediapipe_init_failed", warmupInferenceRan: false };
+  }
+  if (signal?.aborted) {
+    return { ok: false, landmarker: null, category: "aborted", warmupInferenceRan: false };
+  }
+  const landmarker = await getPoseLandmarkerForImage();
+  if (signal?.aborted) {
+    return { ok: false, landmarker: null, category: "aborted", warmupInferenceRan: false };
+  }
+  if (!landmarker) {
+    return {
+      ok: false,
+      landmarker: null,
+      category: "mediapipe_init_failed",
+      warmupInferenceRan: false,
+    };
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, 64, 64);
+      // Harmless warm-up — result intentionally discarded.
+      landmarker.detect(canvas);
+    }
+    captureDebug("pose_landmarker_warmup_ok", { runningMode: "IMAGE" });
+    return { ok: true, landmarker, warmupInferenceRan: true };
+  } catch (error) {
+    captureDebugError("pose_landmarker_warmup_failed", error);
+    // Landmarker is still usable even if blank detect threw.
+    return { ok: true, landmarker, warmupInferenceRan: false };
+  }
+}
+
 /** Release MediaPipe resources for the current session (safe no-op when none loaded). */
 export function disposePoseLandmarker(): void {
   landmarkerInitGeneration += 1;

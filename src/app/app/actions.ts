@@ -1200,8 +1200,10 @@ export type TriggerAnalysisSuccessData =
       repCaptureId: string;
       repAnalysisId?: string;
       totalScore?: number;
+      /** Server-acked pose frames from sidecar / DB (0 when absent). */
+      poseFrameCount?: number;
     }
-  | { outcome: "already_complete"; repCaptureId: string };
+  | { outcome: "already_complete"; repCaptureId: string; poseFrameCount?: number };
 
 export type TriggerRepAnalysisActionResult = ApiResult<TriggerAnalysisSuccessData>;
 
@@ -1217,7 +1219,8 @@ export type TriggerRepAnalysisActionResult = ApiResult<TriggerAnalysisSuccessDat
  * - Terminal statuses → `already_complete`.
  */
 export async function triggerRepAnalysisFromCaptureAction(
-  repId: string
+  repId: string,
+  opts?: { expectedPoseFrameCount?: number }
 ): Promise<TriggerRepAnalysisActionResult> {
   const auth = await tryAthleteAuth();
   if (!auth.success) return auth;
@@ -1309,12 +1312,62 @@ export async function triggerRepAnalysisFromCaptureAction(
     }
 
     if (hasVideo) {
+      let sidecarPoseFrameCount = 0;
+      try {
+        const { buildRepPoseSidecarPath } = await import("@/lib/supabase/storage");
+        const sidecarPath = buildRepPoseSidecarPath(data.video_path!);
+        const { data: sidecarBlob } = await supabase.storage
+          .from(data.storage_bucket!)
+          .download(sidecarPath);
+        if (sidecarBlob) {
+          const text = await sidecarBlob.text();
+          const parsed = JSON.parse(text) as unknown;
+          if (Array.isArray(parsed)) sidecarPoseFrameCount = parsed.length;
+        }
+      } catch {
+        sidecarPoseFrameCount = 0;
+      }
+
+      const expected = opts?.expectedPoseFrameCount;
+      if (
+        typeof expected === "number" &&
+        Number.isFinite(expected) &&
+        expected > 0 &&
+        sidecarPoseFrameCount !== expected
+      ) {
+        const prevMeta = (data.upload_metadata ?? {}) as Record<string, unknown>;
+        const merged: Json = {
+          ...prevMeta,
+          poseExtractionCategory: "pose_handoff_failed",
+          poseHandoffClientFrames: expected,
+          poseHandoffServerFrames: sidecarPoseFrameCount,
+          poseExtractionFailedAt: new Date().toISOString(),
+        };
+        await supabase
+          .from("rep_captures")
+          .update({
+            analysis_status: "failed",
+            upload_error:
+              "Pose evidence could not be delivered for grading. Submit the clip again.",
+            upload_metadata: merged,
+          })
+          .eq("id", repId)
+          .eq("athlete_id", user.id);
+        return apiFail(
+          "VIDEO_PROCESSING_FAILED",
+          "Pose evidence could not be delivered for grading. Submit the clip again."
+        );
+      }
+
       if (hasSupabaseServiceRoleEnv()) {
         const prevMeta = (data.upload_metadata ?? {}) as Record<string, unknown>;
         const mergedUploadMetadata: Json = {
           ...prevMeta,
           processingLeaseUntil: null,
           pipelineEnqueuedAt: new Date().toISOString(),
+          ...(sidecarPoseFrameCount > 0
+            ? { serverAckPoseFrameCount: sidecarPoseFrameCount }
+            : {}),
         };
         console.info("[triggerRepAnalysisFromCaptureAction] enqueue video pipeline", { repId });
 
@@ -1342,7 +1395,11 @@ export async function triggerRepAnalysisFromCaptureAction(
         }
 
         scheduleRepVideoPipeline(repId);
-        return apiOk({ outcome: "triggered", repCaptureId: repId });
+        return apiOk({
+          outcome: "triggered",
+          repCaptureId: repId,
+          poseFrameCount: sidecarPoseFrameCount,
+        });
       }
       await runRepVideoPipelineWithClient(supabase, repId, {
         expectedAthleteId: user.id,
@@ -1353,6 +1410,7 @@ export async function triggerRepAnalysisFromCaptureAction(
         repCaptureId: repId,
         repAnalysisId: snapshot.repAnalysisId,
         totalScore: snapshot.totalScore,
+        poseFrameCount: sidecarPoseFrameCount,
       });
     }
 

@@ -64,12 +64,22 @@ import {
 } from "@/app/app/actions";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
-import { disposePoseLandmarker } from "@/lib/capture/pose-landmarker-client";
+import {
+  disposePoseLandmarker,
+  warmPoseLandmarkerForImage,
+} from "@/lib/capture/pose-landmarker-client";
 import {
   isHardPoseExtractionFailure,
   poseExtractionGuidance,
   poseExtractionSafeCategory,
 } from "@/lib/capture/pose-extraction-failure";
+import { createPoseStageTelemetry } from "@/lib/capture/pose-stage-telemetry";
+import { preparePoseSidecarPayload } from "@/lib/capture/pose-sidecar-contract";
+import {
+  POSE_ANALYSIS_REQUEST_TIMEOUT_MS,
+  POSE_SIDECAR_UPLOAD_TIMEOUT_MS,
+  withStageTimeout,
+} from "@/lib/capture/pose-stage-budgets";
 import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import {
@@ -286,6 +296,23 @@ export function GradeClipScreen() {
       poseAbortRef.current?.abort();
       poseAbortRef.current = null;
       disposePoseLandmarker();
+    };
+  }, []);
+
+  // Warm MediaPipe on Grade surface so cold init is outside the extraction-loop budget.
+  useEffect(() => {
+    if (!FLAGS.clientPoseExtraction || FLAGS.demoMode) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await warmPoseLandmarkerForImage();
+      } catch {
+        /* warm-up is best-effort; extraction will surface hard failures */
+      }
+      if (cancelled) return;
+    })();
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -574,21 +601,68 @@ export function GradeClipScreen() {
 
       let poseFrameCount = 0;
       let hardExtractionFailure = false;
+      let serverAckPoseFrames: number | null = null;
       if (FLAGS.clientPoseExtraction && !FLAGS.demoMode) {
+        const telemetry = createPoseStageTelemetry();
         try {
           poseAbortRef.current?.abort();
           const abort = new AbortController();
           poseAbortRef.current = abort;
+          // Direct return-value handoff — never read pose frames from React state.
           const pose = await extractClientPoseFromVideoFile(file, {
             cameraAngle,
+            movementId,
             signal: abort.signal,
+            telemetry,
           });
           poseFrameCount = pose.usableFrameCount || pose.frameCount;
           if (pose.ok && pose.frames.length >= MIN_FRAMES_REQUIRED) {
-            await uploadRepPoseSidecarFromClient({
-              bucket,
-              videoStoragePath: path,
-              poseFrames: pose.frames,
+            telemetry.mark("sidecar_serialize_started", {
+              ok: true,
+              count: pose.frames.length,
+            });
+            const prepared = preparePoseSidecarPayload(pose.frames);
+            if (!prepared.ok || !prepared.frames) {
+              hardExtractionFailure = true;
+              await markRepCaptureExtractionFailedAction({
+                repCaptureId,
+                category: "pose_handoff_failed",
+                guidance: poseExtractionGuidance("handoff_failed"),
+              });
+              clearInflightRep();
+              setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+              return;
+            }
+            telemetry.mark("sidecar_serialized", {
+              ok: true,
+              count: prepared.serializedFrameCount,
+              bytes: prepared.byteSize,
+            });
+            const uploaded = await withStageTimeout(
+              uploadRepPoseSidecarFromClient({
+                bucket,
+                videoStoragePath: path,
+                poseFrames: prepared.frames,
+              }),
+              POSE_SIDECAR_UPLOAD_TIMEOUT_MS,
+              "Pose sidecar upload timed out.",
+              abort.signal
+            );
+            if (uploaded.uploadedFrameCount !== prepared.serializedFrameCount) {
+              hardExtractionFailure = true;
+              await markRepCaptureExtractionFailedAction({
+                repCaptureId,
+                category: "pose_handoff_failed",
+                guidance: poseExtractionGuidance("handoff_failed"),
+              });
+              clearInflightRep();
+              setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+              return;
+            }
+            serverAckPoseFrames = uploaded.uploadedFrameCount;
+            telemetry.mark("server_pose_ack", {
+              ok: true,
+              count: serverAckPoseFrames,
             });
             track("pose_extraction_completed", {
               frameCount: pose.frameCount,
@@ -625,21 +699,23 @@ export function GradeClipScreen() {
           }
         } catch (poseErr) {
           console.warn("[GradeClipScreen] pose sidecar skipped", { repCaptureId, error: poseErr });
-          track("pose_extraction_failed", {
-            reason: "decode_failed",
-            frameCount: 0,
-          });
+          const msg = poseErr instanceof Error ? poseErr.message : "";
+          const isHandoff = /handoff|mismatch|sidecar/i.test(msg);
           hardExtractionFailure = true;
           await markRepCaptureExtractionFailedAction({
             repCaptureId,
-            category: poseExtractionSafeCategory("decode_failed"),
-            guidance: poseExtractionGuidance("decode_failed"),
+            category: isHandoff
+              ? "pose_handoff_failed"
+              : poseExtractionSafeCategory("decode_failed"),
+            guidance: poseExtractionGuidance(
+              isHandoff ? "handoff_failed" : "decode_failed"
+            ),
           });
           clearInflightRep();
           setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
           return;
         } finally {
-          disposePoseLandmarker();
+          // Keep warm landmarker for the Grade session; dispose on unmount only.
           poseAbortRef.current = null;
         }
       }
@@ -648,12 +724,60 @@ export function GradeClipScreen() {
 
       setUploadPhase({ phase: "grading" });
 
-      const handoff = await triggerRepAnalysisFromCaptureAction(repCaptureId);
+      const analysisAbort = new AbortController();
+      poseAbortRef.current = analysisAbort;
+      let handoff: Awaited<ReturnType<typeof triggerRepAnalysisFromCaptureAction>>;
+      try {
+        handoff = await withStageTimeout(
+          triggerRepAnalysisFromCaptureAction(repCaptureId, {
+            expectedPoseFrameCount:
+              serverAckPoseFrames != null && serverAckPoseFrames > 0
+                ? serverAckPoseFrames
+                : undefined,
+          }),
+          POSE_ANALYSIS_REQUEST_TIMEOUT_MS,
+          "Analysis request timed out.",
+          analysisAbort.signal
+        );
+      } catch (analysisErr) {
+        const msg = analysisErr instanceof Error ? analysisErr.message : "";
+        const isTimeout = /timed out/i.test(msg);
+        await markRepCaptureExtractionFailedAction({
+          repCaptureId,
+          category: isTimeout
+            ? "pose_analysis_request_timeout"
+            : "pose_handoff_failed",
+          guidance: poseExtractionGuidance(
+            isTimeout ? "analysis_request_timeout" : "handoff_failed"
+          ),
+        });
+        clearInflightRep();
+        setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+        return;
+      } finally {
+        poseAbortRef.current = null;
+      }
       if (!handoff.success) {
         setUploadPhase({
           phase: "error",
           reason: uploadFailureReasonFromApiCode(handoff.error.code),
         });
+        return;
+      }
+      if (
+        serverAckPoseFrames != null &&
+        serverAckPoseFrames > 0 &&
+        handoff.data.outcome === "triggered" &&
+        typeof handoff.data.poseFrameCount === "number" &&
+        handoff.data.poseFrameCount !== serverAckPoseFrames
+      ) {
+        await markRepCaptureExtractionFailedAction({
+          repCaptureId,
+          category: "pose_handoff_failed",
+          guidance: poseExtractionGuidance("handoff_failed"),
+        });
+        clearInflightRep();
+        setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
         return;
       }
 

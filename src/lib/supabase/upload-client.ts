@@ -308,15 +308,31 @@ export async function deleteRepVideoFromBrowser(bucket: string, path: string): P
 
 /**
  * Uploads a JSON pose sidecar next to the rep video (`{videoPath}.pose.json`) for the async pipeline.
+ * Validates the returned extraction frames directly (no React state) and returns count acknowledgment.
  */
 export async function uploadRepPoseSidecarFromClient(input: {
   bucket: string;
   videoStoragePath: string;
   poseFrames: unknown[];
-}): Promise<void> {
+}): Promise<{
+  uploadedFrameCount: number;
+  byteSize: number;
+  digest: string;
+}> {
+  const { preparePoseSidecarPayload } = await import("@/lib/capture/pose-sidecar-contract");
+  const prepared = preparePoseSidecarPayload(
+    input.poseFrames as import("@/modules/analysis-adapters/types").LandmarkFrame[]
+  );
+  if (!prepared.ok || !prepared.payload) {
+    throw new UploadError(
+      "server_error",
+      `Pose sidecar validation failed: ${prepared.category ?? "invalid"}`
+    );
+  }
+
   const client = getSupabaseBrowserClient();
   const path = buildRepPoseSidecarPath(input.videoStoragePath);
-  const body = new Blob([JSON.stringify(input.poseFrames)], {
+  const body = new Blob([prepared.payload], {
     type: "application/json",
   });
   const { error } = await client.storage.from(input.bucket).upload(path, body, {
@@ -326,6 +342,34 @@ export async function uploadRepPoseSidecarFromClient(input: {
   if (error) {
     throw new UploadError("server_error", error.message);
   }
+
+  // Re-download acknowledgment — count only, discard body after parse.
+  const { data: downloaded, error: downloadError } = await client.storage
+    .from(input.bucket)
+    .download(path);
+  if (downloadError || !downloaded) {
+    throw new UploadError("server_error", "Pose sidecar acknowledgment download failed.");
+  }
+  const text = await downloaded.text();
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new UploadError("server_error", "Pose sidecar acknowledgment parse failed.");
+  }
+  const serverCount = Array.isArray(parsed) ? parsed.length : 0;
+  if (serverCount !== prepared.serializedFrameCount) {
+    throw new UploadError(
+      "server_error",
+      `Pose handoff count mismatch: client=${prepared.serializedFrameCount} server=${serverCount}`
+    );
+  }
+
+  return {
+    uploadedFrameCount: serverCount,
+    byteSize: prepared.byteSize,
+    digest: prepared.digest ?? `c${serverCount}`,
+  };
 }
 
 /**
