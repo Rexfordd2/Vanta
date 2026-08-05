@@ -14,6 +14,7 @@ import { ScoreChip } from "@/components/ui/score-chip";
 import { FLAGS } from "@/config/feature-flags";
 import { BRAND, COPY } from "@/config/brand";
 import { EXERCISE_LABELS } from "@/lib/analysis/exercises";
+import { repHistoryStatus } from "@/lib/analysis/rep-history-status";
 import {
   getCorrectionStreak,
   getEarnedAchievements,
@@ -83,6 +84,11 @@ function MomentumStat({
 
 function RecentRowProduction({ item }: { item: AthleteHistoryItem }) {
   const [replayOpen, setReplayOpen] = useState(false);
+  const status = repHistoryStatus({
+    analysisStatus: item.analysisStatus,
+    hasScore: item.movementScore != null,
+    requiresCoachReview: item.requiresCoachReview,
+  });
 
   return (
     <div className="rounded-sm border border-transparent hover:border-edge-strong hover:bg-depth/72 hover:shadow-vanta-sm">
@@ -98,13 +104,23 @@ function RecentRowProduction({ item }: { item: AthleteHistoryItem }) {
             {EXERCISE_LABELS[item.exerciseType]}
           </p>
           <p className="truncate text-[11px] text-fg-subtle">
-            {item.topIssue ? `Top cue: ${item.topIssue}` : "Analysis on file"}
+            {item.movementScore != null
+              ? item.topIssue
+                ? `Top cue: ${item.topIssue}`
+                : "Analysis on file"
+              : status.label}
             {" · "}
             {formatCapturedBrief(item.capturedAt)}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <ScoreChip score={item.movementScore} size="sm" />
+          {item.movementScore != null ? (
+            <ScoreChip score={item.movementScore} size="sm" />
+          ) : (
+            <Badge variant={status.tone === "failed" ? "fault" : "pending"}>
+              {status.label}
+            </Badge>
+          )}
           <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden />
         </div>
       </Link>
@@ -204,9 +220,15 @@ export function AthleteHomeScreen() {
       )[0]
     : null;
 
-  const latestAnalysis = history.items[0] ?? null;
+  // "Graded" surfaces must only count reps that actually produced a score —
+  // uploads still processing (or that failed) carry no score to report.
+  const gradedAnalyses = history.items.filter(
+    (item): item is AthleteHistoryItem & { movementScore: number } =>
+      item.movementScore != null
+  );
+  const latestAnalysis = gradedAnalyses[0] ?? null;
   const weekWindowMs = 7 * 24 * 60 * 60 * 1000;
-  const weekAnalyses = history.items.filter(
+  const weekAnalyses = gradedAnalyses.filter(
     (item) => Date.now() - new Date(item.capturedAt).getTime() <= weekWindowMs
   );
   const weekTrendDelta =
@@ -431,7 +453,7 @@ export function AthleteHomeScreen() {
                   <p className="text-lg font-semibold text-fg sm:text-xl">{analyzerHeadline}</p>
                   <p className="text-xs leading-relaxed text-fg-muted sm:text-sm">
                     {latestAnalysis
-                      ? `${latestAnalysis.movementScoreLabel} · Top issue: ${latestAnalysis.topIssue ?? "Nothing major flagged"}`
+                      ? `${latestAnalysis.movementScoreLabel ?? "Graded"} · Top issue: ${latestAnalysis.topIssue ?? "Nothing major flagged"}`
                       : history.loading
                         ? "Refreshing analyzer history…"
                         : history.error

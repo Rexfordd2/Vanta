@@ -19,7 +19,7 @@ import type { LoadInput, LoadUnit } from "@/types/load-input";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { MusicBankPanel } from "@/components/athlete/music-bank-panel";
 import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
-import { Badge, ConfidenceBadge } from "@/components/ui/badge";
+import { Badge, ConfidenceBadge, type BadgeVariant } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
@@ -94,6 +94,10 @@ import { listChallengeTemplates } from "@/lib/game/challenge-templates";
 import { sanitizeMetronomeBpm } from "@/lib/game/metronome";
 import { computeRhythmScore } from "@/lib/game/rhythm-scoring";
 import { buildReplayBreakdown } from "@/lib/game/replay-breakdown";
+import {
+  repHistoryStatus,
+  type RepHistoryTone,
+} from "@/lib/analysis/rep-history-status";
 import { AthleteReplayBreakdown } from "@/components/athlete/replay-breakdown";
 import { ScreenLoading } from "@/components/athlete/screen-loading";
 import { useDemoAthlete, useAthleteHistory } from "@/components/athlete/use-demo-athlete";
@@ -1746,6 +1750,76 @@ export function AthleteSessionSummaryScreen() {
   );
 }
 
+/** A history item proven to carry a real score, for trend/best aggregates. */
+type ScoredHistoryItem = AthleteHistoryItem & { movementScore: number };
+
+const HISTORY_TONE_VARIANT: Record<RepHistoryTone, BadgeVariant> = {
+  ready: "success",
+  review: "coach",
+  pending: "pending",
+  failed: "fault",
+};
+
+/**
+ * One row of athlete rep history.
+ *
+ * Shows a score only when an analysis produced one; otherwise the row states
+ * why there is no score (processing, failed, awaiting coach review) so a
+ * pending rep is never mistaken for a graded result.
+ */
+function HistoryRow({ item }: { item: AthleteHistoryItem }) {
+  const status = repHistoryStatus({
+    analysisStatus: item.analysisStatus,
+    hasScore: item.movementScore != null,
+    requiresCoachReview: item.requiresCoachReview,
+  });
+
+  return (
+    <Link
+      href={`/app/result/${item.repId}`}
+      className={cn(
+        "border border-vanta-steel bg-vanta-obsidian rounded-sm px-3 py-3 mb-2",
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-2",
+        focusRingClass
+      )}
+    >
+      <div className="min-w-0 flex-1 basis-[10rem]">
+        <p className="text-vanta-white text-sm font-medium">
+          {EXERCISE_LABELS[item.exerciseType]}
+        </p>
+        <p className="text-vanta-smoke text-xs">
+          {formatShortDate(item.capturedAt)}
+          {item.movementScore != null ? ` • ${item.topIssue ?? "No major issue"}` : ""}
+          {item.loadLabel ? ` • Load ${item.loadLabel}` : ""}
+        </p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <Badge variant={HISTORY_TONE_VARIANT[status.tone]}>{status.label}</Badge>
+          {item.confidenceLevel ? (
+            <ConfidenceBadge confidence={item.confidenceLevel} />
+          ) : null}
+        </div>
+        {item.coachingTopPriority && (
+          <p className="text-vanta-ash text-xs mt-1">{item.coachingTopPriority}</p>
+        )}
+      </div>
+      <div className="shrink-0 text-right">
+        {item.movementScore != null ? (
+          <>
+            <p className="text-vanta-white font-mono text-lg font-bold">
+              {item.movementScore}
+            </p>
+            <p className="text-vanta-smoke text-[10px] uppercase tracking-widest font-mono">
+              {item.analysisSource}
+            </p>
+          </>
+        ) : (
+          <p className="text-vanta-smoke font-mono text-sm">No score</p>
+        )}
+      </div>
+    </Link>
+  );
+}
+
 export function AthleteProgressScreen() {
   const { state, ready, reset } = useDemoAthlete();
   const [selectedMovementId, setSelectedMovementId] =
@@ -1772,12 +1846,20 @@ export function AthleteProgressScreen() {
     const maxScore = Number(maxScoreFilter);
     const dateWindowMs =
       dateFilter === "all" ? null : Number(dateFilter) * 24 * 60 * 60 * 1000;
+    const scoreRangeIsDefault =
+      (Number.isNaN(minScore) || minScore <= 0) &&
+      (Number.isNaN(maxScore) || maxScore >= 100);
     const filteredHistory = history.items.filter((item) => {
       if (exerciseFilter !== "all" && item.exerciseType !== exerciseFilter) {
         return false;
       }
       if (dateWindowMs != null && now - new Date(item.capturedAt).getTime() > dateWindowMs) {
         return false;
+      }
+      if (item.movementScore == null) {
+        // Not graded yet, so there is no score to match — keep the rep visible
+        // under a full range, hide it once the athlete narrows by score.
+        return scoreRangeIsDefault;
       }
       if (!Number.isNaN(minScore) && item.movementScore < minScore) {
         return false;
@@ -1787,7 +1869,11 @@ export function AthleteProgressScreen() {
       }
       return true;
     });
-    const chartData = [...filteredHistory]
+    // Trends, bests, and the chart may only use reps that actually have a score.
+    const scoredHistory = filteredHistory.filter(
+      (item): item is ScoredHistoryItem => item.movementScore != null
+    );
+    const chartData = [...scoredHistory]
       .sort(
         (a, b) =>
           new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime()
@@ -1798,7 +1884,7 @@ export function AthleteProgressScreen() {
         velocity: item.velocityAvgMps,
       }));
     const bestByExercise = Object.values(
-      filteredHistory.reduce<Record<string, AthleteHistoryItem>>((acc, item) => {
+      scoredHistory.reduce<Record<string, ScoredHistoryItem>>((acc, item) => {
         const current = acc[item.exerciseType];
         if (!current || item.movementScore > current.movementScore) {
           acc[item.exerciseType] = item;
@@ -1836,7 +1922,7 @@ export function AthleteProgressScreen() {
             <MetricCell label="Filtered results" value={filteredHistory.length} />
             <MetricCell
               label="Best score"
-              value={filteredHistory.length > 0 ? Math.max(...filteredHistory.map((item) => item.movementScore)) : "—"}
+              value={scoredHistory.length > 0 ? Math.max(...scoredHistory.map((item) => item.movementScore)) : "—"}
             />
             <MetricCell
               label="Velocity points"
@@ -2001,47 +2087,21 @@ export function AthleteProgressScreen() {
                   action={{ label: "Retry", onClick: () => history.refetch() }}
                 />
               ) : filteredHistory.length > 0 ? (
-                filteredHistory.map((item) => (
-                  <Link
-                    key={item.repId}
-                    href={`/app/result/${item.repId}`}
-                    className="border border-vanta-steel bg-vanta-obsidian rounded-sm px-3 py-3 flex items-center justify-between gap-3 mb-2"
-                  >
-                    <div>
-                      <p className="text-vanta-white text-sm font-medium">
-                        {EXERCISE_LABELS[item.exerciseType]}
-                      </p>
-                      <p className="text-vanta-smoke text-xs">
-                        {formatShortDate(item.capturedAt)} • {item.topIssue ?? "No major issue"}
-                        {item.loadLabel ? ` • Load ${item.loadLabel}` : ""}
-                      </p>
-                      {item.coachingTopPriority && (
-                        <p className="text-vanta-ash text-xs mt-1">
-                          {item.coachingTopPriority}
-                        </p>
-                      )}
-                    </div>
-                    <div className="text-right">
-                      <p className="text-vanta-white font-mono text-lg font-bold">{item.movementScore}</p>
-                      <p className="text-vanta-smoke text-[10px] uppercase tracking-widest font-mono">
-                        {item.analysisSource}
-                      </p>
-                    </div>
-                  </Link>
-                ))
+                filteredHistory.map((item) => <HistoryRow key={item.repId} item={item} />)
+              ) : history.loading && history.items.length === 0 ? (
+                <EmptyState compact title="Loading history…" />
+              ) : history.items.length === 0 ? (
+                <EmptyState
+                  compact
+                  title="No reps saved yet."
+                  description="Upload a clip on Grade — every rep you submit is saved here with its score, cue, and coach-review state."
+                  action={{ label: "Open Grade", href: "/app/grade" as Route }}
+                />
               ) : (
                 <EmptyState
                   compact
-                  title={
-                    history.loading && history.items.length === 0
-                      ? "Loading history…"
-                      : "No analyses match these filters."
-                  }
-                  description={
-                    !history.loading
-                      ? "Clear filters or open Grade to capture a new rep."
-                      : undefined
-                  }
+                  title="No analyses match these filters."
+                  description="Clear filters or open Grade to capture a new rep."
                 />
               )}
             </div>

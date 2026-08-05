@@ -38,7 +38,12 @@ import { isStoredConfidenceSummaryComplete } from "@/lib/confidence-summary";
 import type { DemoAthleteState } from "@/lib/demo-athlete-session";
 import { MovementIdSchema, type MovementId } from "@/types/movements";
 import type { AnalysisStatus, CameraAngle } from "@/lib/supabase/database.types";
-import type { AnalysisCameraAngle, MovementScoringResult } from "@/types/analysis";
+import type {
+  AnalysisCameraAngle,
+  ConfidenceLevel,
+  MovementScoringResult,
+} from "@/types/analysis";
+import { movementScoreLabel as deriveMovementScoreLabel } from "@/lib/analysis/movement-score";
 import { ACHIEVEMENTS } from "@/modules/achievements";
 import { getFaultById } from "@/modules/faults";
 import { CUE_LIBRARY } from "@/modules/cues/library";
@@ -2247,8 +2252,17 @@ export interface AthleteHistoryItem {
   capturedAt: string;
   analysisStatus: AnalysisStatus;
   analysisSource: string;
-  movementScore: number;
-  movementScoreLabel: string;
+  /**
+   * Null until an analysis actually produced a score. Captures that are still
+   * uploading, processing, or that failed have no score — callers must render
+   * the status instead of a number so a pending rep never reads as a graded 0.
+   */
+  movementScore: number | null;
+  movementScoreLabel: string | null;
+  /** Persisted analysis confidence, or null when it was never stored. */
+  confidenceLevel: ConfidenceLevel | null;
+  /** True when the analysis was routed to a coach for sign-off. */
+  requiresCoachReview: boolean;
   topIssue: string | null;
   velocityAvgMps: number | null;
   loadLabel: string | null;
@@ -2280,7 +2294,9 @@ export async function listAthleteHistoryAction(
   const captureIds = captures.map((capture) => capture.id);
   const { data: analyses } = await supabase
     .from("rep_analyses")
-    .select("rep_capture_id, primary_score, analyzed_at, raw_output")
+    .select(
+      "rep_capture_id, primary_score, analyzed_at, raw_output, confidence_summary, manual_review_required"
+    )
     .in("rep_capture_id", captureIds);
 
   const analysisByCapture = new Map(
@@ -2307,14 +2323,28 @@ export async function listAthleteHistoryAction(
         ? `${loadInput.value} ${loadInput.unit}`
         : null;
     const exerciseType = normalizeExerciseType(uploadMeta.exerciseType, capture.movement_id);
-    const movementScore =
+    const storedScore =
       movementScoreObject && typeof movementScoreObject.total === "number"
         ? Number(movementScoreObject.total)
-        : Number(analysis?.primary_score ?? 0);
+        : typeof analysis?.primary_score === "number"
+          ? Number(analysis.primary_score)
+          : null;
+    // A capture with no analysis row (uploading / processing / failed) has no
+    // score at all — never coerce that absence into a numeric 0.
+    const movementScore =
+      storedScore != null && Number.isFinite(storedScore) ? storedScore : null;
     const movementScoreLabel =
       movementScoreObject && typeof movementScoreObject.label === "string"
         ? String(movementScoreObject.label)
-        : "Solid";
+        : movementScore != null
+          ? deriveMovementScoreLabel(movementScore)
+          : null;
+    const confidenceLevel = isStoredConfidenceSummaryComplete(analysis?.confidence_summary)
+      ? ((analysis!.confidence_summary as { level: ConfidenceLevel }).level ?? null)
+      : null;
+    const requiresCoachReview =
+      analysis?.manual_review_required === true ||
+      capture.analysis_status === "needs_review";
     const topIssue =
       feedbackItems.length > 0 && typeof feedbackItems[0].issueTitle === "string"
         ? String(feedbackItems[0].issueTitle)
@@ -2322,8 +2352,8 @@ export async function listAthleteHistoryAction(
     const coachingNote = normalizeCoachingNote({
       persisted: rawOutput.coachingNote,
       exerciseType,
-      movementScore,
-      movementScoreLabel,
+      movementScore: movementScore ?? 0,
+      movementScoreLabel: movementScoreLabel ?? "",
       feedbackItems: feedbackItems
         .filter(
           (item): item is { issueTitle: string; correctionCue: string; severity: "low" | "medium" | "high" } =>
@@ -2353,12 +2383,17 @@ export async function listAthleteHistoryAction(
         typeof rawOutput.analysisSource === "string" ? rawOutput.analysisSource : "heuristic",
       movementScore,
       movementScoreLabel,
+      confidenceLevel,
+      requiresCoachReview,
       topIssue,
       velocityAvgMps,
       loadLabel,
-      coachingSummary: coachingNote.summary,
-      coachingTopPriority: coachingNote.topPriority,
-      coachingNextSessionFocus: coachingNote.nextSessionFocus,
+      // Coaching guidance is derived from a score, so it only means anything
+      // once a real analysis exists.
+      coachingSummary: movementScore != null ? coachingNote.summary : null,
+      coachingTopPriority: movementScore != null ? coachingNote.topPriority : null,
+      coachingNextSessionFocus:
+        movementScore != null ? coachingNote.nextSessionFocus : null,
       hasStoredVideo: Boolean(capture.video_path && capture.storage_bucket),
     };
   });

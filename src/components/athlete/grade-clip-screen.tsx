@@ -193,7 +193,11 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
     let cancelled = false;
     setLoading(true);
     listAthleteHistoryAction(6)
-      .then((rows) => { if (!cancelled) setItems(rows); })
+      // This list is explicitly "graded clips" — a rep still processing or one
+      // that failed has no score to show here.
+      .then((rows) => {
+        if (!cancelled) setItems(rows.filter((row) => row.movementScore != null));
+      })
       .catch(() => { if (!cancelled) setItems([]); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
@@ -273,7 +277,9 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <ScoreChip score={item.movementScore} size="sm" />
+            {item.movementScore != null ? (
+              <ScoreChip score={item.movementScore} size="sm" />
+            ) : null}
           </div>
         </Link>
       ))}
