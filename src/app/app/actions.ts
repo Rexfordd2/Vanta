@@ -290,7 +290,6 @@ async function runAnalysisForCaptureId(
     .slice(-2)
     .map(() => ({ totalScore: 0 }));
 
-  const scoringModel = getScoringModel(movementId);
   const result = orchestrateAnalysis(
     {
       repId: captureId,
@@ -305,7 +304,9 @@ async function runAnalysisForCaptureId(
     repCaptureId: captureId,
     sessionId,
     athleteId: userId,
-    scoringModelId: scoringModel.id,
+    // The database column is a nullable UUID FK. Registry keys such as
+    // "fsa-v2" are domain identifiers, not database UUIDs.
+    scoringModelId: null,
   });
 
   const written = await writeRepAnalysis(supabase, payload);
