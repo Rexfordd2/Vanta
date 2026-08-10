@@ -94,6 +94,10 @@ import type {
 import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exercises";
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
+import {
+  reportVantaAssessmentToAthleteHouze,
+  sourceEnvironment,
+} from "@/lib/athlete-houze-reporter";
 import type { LoadInput } from "@/types/load-input";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -313,6 +317,26 @@ async function runAnalysisForCaptureId(
       rep_band: payload.analysis.rep_band,
     })
     .eq("id", captureId);
+
+  // The reporter is fail-closed to one operator-configured synthetic athlete.
+  // Missing or mismatched configuration returns without making a request, and
+  // delivery failures never change the accepted Vanta analysis transaction.
+  try {
+    await reportVantaAssessmentToAthleteHouze({
+      sourceRecordId: written.analysis.id,
+      repCaptureId: captureId,
+      sourceAthleteId: userId,
+      occurredAt: result.analyzedAt,
+      movementId: result.movementId,
+      totalScore: result.totalScore,
+      confidenceScore: result.confidenceScore,
+      analysisStatus: payload.analysis.status ?? "unknown",
+      manualReviewRequired: result.confidenceRating.requiresReview,
+      environment: sourceEnvironment(),
+    });
+  } catch {
+    // Fail open for Vanta; the reporter logs no athlete data.
+  }
 
   // ── Update active mission ─────────────────────────────────────────────────────
   const activeMissions = await listAthleteMissions(supabase, userId);
