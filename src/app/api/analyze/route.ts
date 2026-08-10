@@ -202,7 +202,7 @@ export async function POST(req: NextRequest) {
       movementId: validated.data.movementId,
       totalScore: validated.data.totalScore,
       confidenceScore: validated.data.confidenceScore,
-      analysisStatus: payload.analysis.status,
+      analysisStatus: payload.analysis.status ?? "unknown",
       manualReviewRequired: validated.data.confidenceRating.requiresReview,
       environment: sourceEnvironment(),
     });
