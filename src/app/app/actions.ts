@@ -280,6 +280,7 @@ async function runAnalysisForCaptureId(
     movementId: MovementId;
     cameraAngle: AnalysisCameraAngle;
     retryOfRepId?: string | null;
+    requireAthleteHouzeDelivery?: boolean;
   }
 ): Promise<SubmitRepResult> {
   const { sessionId, movementId, cameraAngle } = opts;
@@ -324,7 +325,7 @@ async function runAnalysisForCaptureId(
   // Missing or mismatched configuration returns without making a request, and
   // delivery failures never change the accepted Vanta analysis transaction.
   try {
-    await reportVantaAssessmentToAthleteHouze({
+    const delivery = await reportVantaAssessmentToAthleteHouze({
       sourceRecordId: written.analysis.id,
       repCaptureId: captureId,
       sourceAthleteId: userId,
@@ -336,8 +337,16 @@ async function runAnalysisForCaptureId(
       manualReviewRequired: result.confidenceRating.requiresReview,
       environment: sourceEnvironment(),
     });
-  } catch {
-    // Fail open for Vanta; the reporter logs no athlete data.
+    if (opts.requireAthleteHouzeDelivery && !delivery.ok) {
+      const reason =
+        "skipped" in delivery
+          ? delivery.reason
+          : `${delivery.error}:${delivery.status ?? "network"}`;
+      throw new Error(`Synthetic canary report delivery failed (${reason}).`);
+    }
+  } catch (error) {
+    if (opts.requireAthleteHouzeDelivery) throw error;
+    // Fail open for ordinary Vanta analysis; no athlete data is logged.
   }
 
   // ── Update active mission ─────────────────────────────────────────────────────
@@ -467,6 +476,7 @@ export async function runAthleteHouzeSyntheticCanaryAction(): Promise<SubmitRepR
     sessionId: session.id,
     movementId,
     cameraAngle,
+    requireAthleteHouzeDelivery: true,
   });
 }
 
