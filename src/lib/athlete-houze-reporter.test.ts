@@ -10,7 +10,8 @@ import {
 const assessment = {
   sourceRecordId: "00000000-0000-4000-8000-000000000101",
   repCaptureId: "00000000-0000-4000-8000-000000000102",
-  vantaAthleteId: "vanta-canary-0001",
+  sourceAthleteId: "00000000-0000-4000-8000-000000000103",
+  externalAthleteId: "vanta-canary-0001",
   occurredAt: "2026-08-09T20:00:00.000Z",
   movementId: "flying-10",
   totalScore: 82,
@@ -34,6 +35,7 @@ describe("Athlete Houze Vanta reporter", () => {
         ATHLETE_HOUZE_REPORT_URL: "https://example.test/api/app-reports",
         ATHLETE_HOUZE_REPORT_HMAC_SECRET: "test-secret",
         ATHLETE_HOUZE_REPORTING_MODE: "canary",
+        ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID: "vanta-canary-0001",
       }),
     ).toBeNull();
   });
@@ -44,6 +46,7 @@ describe("Athlete Houze Vanta reporter", () => {
     expect(first.eventId).toBe(second.eventId);
     expect(first.idempotencyKey).toBe(second.idempotencyKey);
     expect(first.sourceSystem).toBe("vanta");
+    expect(first.evidencePayload.attributes.synthetic_test_data).toBe(true);
     expect(JSON.stringify(first)).not.toContain("email");
     expect(JSON.stringify(first)).not.toContain("phone");
     expect(JSON.stringify(first)).not.toContain("school");
@@ -57,12 +60,16 @@ describe("Athlete Houze Vanta reporter", () => {
     process.env.ATHLETE_HOUZE_REPORTING_MODE = "canary";
     process.env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID =
       "vanta-canary-0001";
+    process.env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID =
+      assessment.sourceAthleteId;
     const fetchSpy = vi.spyOn(globalThis, "fetch");
 
     try {
+      const { externalAthleteId: _externalAthleteId, ...sourceAssessment } =
+        assessment;
       const result = await reportVantaAssessmentToAthleteHouze({
-        ...assessment,
-        vantaAthleteId: "real-athlete-id",
+        ...sourceAssessment,
+        sourceAthleteId: "00000000-0000-4000-8000-000000000999",
       });
       expect(result).toEqual({
         ok: false,
@@ -90,6 +97,7 @@ describe("Athlete Houze Vanta reporter", () => {
       hmacSecret: secret,
       mode: "canary",
       canaryExternalAthleteId: "vanta-canary-0001",
+      canarySourceAthleteId: assessment.sourceAthleteId,
       maxAttempts: 2,
       fetchImpl,
     });
