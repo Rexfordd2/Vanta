@@ -13,16 +13,20 @@ export type DeliveryResult =
 export type ReporterConfig = {
   endpoint: string;
   hmacSecret: string;
-  mode: "canary" | "all";
-  canaryExternalAthleteId?: string;
+  mode: "canary";
+  canaryExternalAthleteId: string;
+  canarySourceAthleteId: string;
   maxAttempts?: number;
   fetchImpl?: typeof fetch;
 };
 
+type ReporterEnvironment = Readonly<Record<string, string | undefined>>;
+
 export type VantaAssessmentReport = {
   sourceRecordId: string;
   repCaptureId: string;
-  vantaAthleteId: string;
+  sourceAthleteId: string;
+  externalAthleteId: string;
   occurredAt: string;
   movementId: string;
   totalScore: number;
@@ -41,18 +45,24 @@ function isPermanentStatus(status: number): boolean {
 }
 
 export function loadAthleteHouzeReporterConfig(
-  env: NodeJS.ProcessEnv = process.env,
+  env: ReporterEnvironment = process.env,
 ): ReporterConfig | null {
   const endpoint = env.ATHLETE_HOUZE_REPORT_URL?.trim();
   const hmacSecret = env.ATHLETE_HOUZE_REPORT_HMAC_SECRET?.trim();
   const mode = env.ATHLETE_HOUZE_REPORTING_MODE?.trim().toLowerCase();
-  if (!endpoint || !hmacSecret || (mode !== "canary" && mode !== "all")) {
-    return null;
-  }
+  if (!endpoint || !hmacSecret || mode !== "canary") return null;
   const canaryExternalAthleteId =
     env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID?.trim();
-  if (mode === "canary" && !canaryExternalAthleteId) return null;
-  return { endpoint, hmacSecret, mode, canaryExternalAthleteId };
+  const canarySourceAthleteId =
+    env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID?.trim();
+  if (!canaryExternalAthleteId || !canarySourceAthleteId) return null;
+  return {
+    endpoint,
+    hmacSecret,
+    mode: "canary",
+    canaryExternalAthleteId,
+    canarySourceAthleteId,
+  };
 }
 
 export function signAthleteHouzeBody(
@@ -149,7 +159,7 @@ export async function sendAthleteHouzeReport(
 }
 
 export function sourceEnvironment(
-  env: NodeJS.ProcessEnv = process.env,
+  env: ReporterEnvironment = process.env,
 ): VantaAssessmentReport["environment"] {
   if (env.VERCEL_ENV === "production") return "production";
   if (env.VERCEL_ENV === "preview") return "preview";
@@ -162,7 +172,7 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
     .update(
       [
         "performance.assessment.completed",
-        input.vantaAthleteId,
+        input.externalAthleteId,
         input.sourceRecordId,
       ].join("|"),
     )
@@ -176,7 +186,7 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
     eventType: "performance.assessment.completed",
     sourceSystem: "vanta",
     sourceEnvironment: input.environment ?? "production",
-    externalAthleteId: input.vantaAthleteId,
+    externalAthleteId: input.externalAthleteId,
     occurredAt: input.occurredAt,
     receivedAt: reportedAt,
     sourceRecordId: input.sourceRecordId,
@@ -202,6 +212,7 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
         },
       ],
       domainHints: ["physical_capacity", "movement_quality"],
+      attributes: { synthetic_test_data: true },
     },
     units: {
       overallScore: "score",
@@ -222,17 +233,20 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
 }
 
 export async function reportVantaAssessmentToAthleteHouze(
-  input: VantaAssessmentReport,
+  input: Omit<VantaAssessmentReport, "externalAthleteId">,
 ): Promise<DeliveryResult | { ok: false; skipped: true; reason: string }> {
   const config = loadAthleteHouzeReporterConfig();
   if (!config) {
     return { ok: false, skipped: true, reason: "reporter_disabled" };
   }
-  if (
-    config.mode === "canary" &&
-    input.vantaAthleteId !== config.canaryExternalAthleteId
-  ) {
+  if (input.sourceAthleteId !== config.canarySourceAthleteId) {
     return { ok: false, skipped: true, reason: "not_synthetic_canary" };
   }
-  return sendAthleteHouzeReport(buildVantaAssessmentReport(input), config);
+  return sendAthleteHouzeReport(
+    buildVantaAssessmentReport({
+      ...input,
+      externalAthleteId: config.canaryExternalAthleteId,
+    }),
+    config,
+  );
 }
