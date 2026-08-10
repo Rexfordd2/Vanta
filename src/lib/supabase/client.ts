@@ -1,12 +1,23 @@
-import { createClient } from "@supabase/supabase-js";
+import { createBrowserClient } from "@supabase/ssr";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 import type { Database } from "./database.types";
 
-let browserClient: ReturnType<typeof createClient<Database>> | undefined;
+let browserClient:
+  | ReturnType<typeof createBrowserClient<Database>>
+  | undefined;
 
+/**
+ * Returns the singleton browser client backed by the same Supabase auth cookies
+ * used by middleware and server actions.
+ *
+ * Using `createClient` from `@supabase/supabase-js` here creates a separate
+ * local-storage session. Vanta signs in through the cookie-aware SSR client, so
+ * that separate client cannot see the authenticated user and rejects uploads
+ * as expired even while protected server pages remain available.
+ */
 export function getSupabaseBrowserClient() {
   if (!browserClient) {
-    browserClient = createClient<Database>(
+    browserClient = createBrowserClient<Database>(
       getSupabaseUrl(),
       getSupabaseAnonKey()
     );
