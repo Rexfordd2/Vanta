@@ -48,11 +48,15 @@ describe("athlete UI analysis reporting contract", () => {
       "synthetic_test_data: true"
     );
     const analysisAt = canaryAction.indexOf("runAnalysisForCaptureId");
+    const requiredDeliveryAt = canaryAction.indexOf(
+      "requireAthleteHouzeDelivery: true"
+    );
 
     expect(configAt).toBeGreaterThanOrEqual(0);
     expect(identityGateAt).toBeGreaterThan(configAt);
     expect(captureAt).toBeGreaterThan(identityGateAt);
     expect(analysisAt).toBeGreaterThan(captureAt);
+    expect(requiredDeliveryAt).toBeGreaterThan(analysisAt);
     expect(canaryAction).not.toContain('mode: "all"');
   });
 });
