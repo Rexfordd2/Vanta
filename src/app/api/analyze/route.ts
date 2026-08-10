@@ -47,6 +47,10 @@ import { writeRepAnalysis } from "@/lib/supabase/repositories/sessions";
 import {
   mapScoringResultToWritePayload,
 } from "@/lib/supabase/repositories/analysis-mapper";
+import {
+  reportVantaAssessmentToAthleteHouze,
+  sourceEnvironment,
+} from "@/lib/athlete-houze-reporter";
 
 // ─── Request Validation ───────────────────────────────────────────────────────
 
@@ -184,6 +188,26 @@ export async function POST(req: NextRequest) {
       { error: "Internal scoring error. Result shape is invalid." },
       { status: 500 }
     );
+  }
+
+  // This reporter is hard-gated to one operator-configured synthetic source
+  // athlete. Missing or mismatched configuration returns before any request.
+  // Delivery failure never changes the accepted Vanta analysis transaction.
+  try {
+    await reportVantaAssessmentToAthleteHouze({
+      sourceRecordId: repAnalysisId,
+      repCaptureId: body.repCaptureId,
+      sourceAthleteId: body.athleteId,
+      occurredAt: validated.data.analyzedAt,
+      movementId: validated.data.movementId,
+      totalScore: validated.data.totalScore,
+      confidenceScore: validated.data.confidenceScore,
+      analysisStatus: payload.analysis.status,
+      manualReviewRequired: validated.data.confidenceRating.requiresReview,
+      environment: sourceEnvironment(),
+    });
+  } catch {
+    // Fail open for the source transaction; the reporter emits no athlete logs.
   }
 
   return NextResponse.json({ result: validated.data, repAnalysisId });
