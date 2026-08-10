@@ -13,6 +13,8 @@ export type DeliveryResult =
 export type ReporterConfig = {
   endpoint: string;
   hmacSecret: string;
+  mode: "canary" | "all";
+  canaryExternalAthleteId?: string;
   maxAttempts?: number;
   fetchImpl?: typeof fetch;
 };
@@ -43,8 +45,14 @@ export function loadAthleteHouzeReporterConfig(
 ): ReporterConfig | null {
   const endpoint = env.ATHLETE_HOUZE_REPORT_URL?.trim();
   const hmacSecret = env.ATHLETE_HOUZE_REPORT_HMAC_SECRET?.trim();
-  if (!endpoint || !hmacSecret) return null;
-  return { endpoint, hmacSecret };
+  const mode = env.ATHLETE_HOUZE_REPORTING_MODE?.trim().toLowerCase();
+  if (!endpoint || !hmacSecret || (mode !== "canary" && mode !== "all")) {
+    return null;
+  }
+  const canaryExternalAthleteId =
+    env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID?.trim();
+  if (mode === "canary" && !canaryExternalAthleteId) return null;
+  return { endpoint, hmacSecret, mode, canaryExternalAthleteId };
 }
 
 export function signAthleteHouzeBody(
@@ -218,7 +226,13 @@ export async function reportVantaAssessmentToAthleteHouze(
 ): Promise<DeliveryResult | { ok: false; skipped: true; reason: string }> {
   const config = loadAthleteHouzeReporterConfig();
   if (!config) {
-    return { ok: false, skipped: true, reason: "reporter_env_not_configured" };
+    return { ok: false, skipped: true, reason: "reporter_disabled" };
+  }
+  if (
+    config.mode === "canary" &&
+    input.vantaAthleteId !== config.canaryExternalAthleteId
+  ) {
+    return { ok: false, skipped: true, reason: "not_synthetic_canary" };
   }
   return sendAthleteHouzeReport(buildVantaAssessmentReport(input), config);
 }
