@@ -14,7 +14,7 @@
  *   sessionId      string          – sessions.id
  *   athleteId      string          – athlete_profiles.id
  *   movementId     MovementId      – one of the four Phase 1 movements
- *   scoringModelId string|null     – scoring_models.id (e.g. "fsa-v2")
+ *   scoringModelId string|null     – optional scoring_models UUID FK
  *   cameraAngle?   AnalysisCameraAngle
  *   poseFrames?    LandmarkFrame[] – client-extracted pose landmarks
  *   metricObservations? MetricObservation[]
@@ -41,7 +41,6 @@ import { MOVEMENT_IDS } from "@/types/movements";
 import { MovementScoringResultSchema } from "@/types/analysis";
 import type { MovementScoringResult } from "@/types/analysis";
 import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
-import { getScoringModel } from "@/modules/scoring-models";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { writeRepAnalysis } from "@/lib/supabase/repositories/sessions";
 import {
@@ -79,7 +78,11 @@ const AnalyzeRequestSchema = z.object({
   sessionId: z.string().uuid("sessionId must be a UUID"),
   athleteId: z.string().uuid("athleteId must be a UUID"),
   movementId: z.enum(MOVEMENT_IDS),
-  scoringModelId: z.string().nullable().optional(),
+  scoringModelId: z
+    .string()
+    .uuid("scoringModelId must be a UUID")
+    .nullable()
+    .optional(),
   cameraAngle: z
     .enum(["front", "front_45", "side", "rear", "rear_45", "three_quarter"])
     .optional(),
@@ -123,11 +126,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
   }
 
-  // ── Resolve scoring model id ────────────────────────────────────────────────
-  // Fall back to the canonical model id from the in-memory registry when the
-  // caller does not supply one (avoids a DB lookup on the hot path).
-  const resolvedScoringModelId =
-    body.scoringModelId ?? getScoringModel(body.movementId).id;
+  // Registry keys such as "fsa-v2" are not database UUIDs. Preserve a caller-
+  // supplied UUID FK, otherwise leave the nullable column unset.
+  const resolvedScoringModelId = body.scoringModelId ?? null;
 
   // ── Run analysis (pure domain, no DB) ──────────────────────────────────────
   const result = orchestrateAnalysis(
