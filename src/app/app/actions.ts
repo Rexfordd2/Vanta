@@ -95,6 +95,7 @@ import { normalizeExerciseType, type ExerciseTypeId } from "@/lib/analysis/exerc
 import { getVelocityMetricsFromRawOutput } from "@/lib/analysis/velocity-provider";
 import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
 import {
+  loadAthleteHouzeReporterConfig,
   reportVantaAssessmentToAthleteHouze,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
@@ -415,6 +416,57 @@ async function runAnalysisForCaptureId(
     confidenceLevel: result.confidenceRating.level,
     requiresReview: result.confidenceRating.requiresReview,
   };
+}
+
+/**
+ * Executes one operator-controlled, model-only Athlete Houze canary through
+ * Vanta's real authenticated persistence path.
+ *
+ * The action is unavailable unless reporting is configured in canary mode and
+ * the signed-in user is the exact configured source UUID. It has no real-
+ * athlete mode and becomes inert when the canary environment variables are
+ * removed.
+ */
+export async function runAthleteHouzeSyntheticCanaryAction(): Promise<SubmitRepResult> {
+  const config = loadAthleteHouzeReporterConfig();
+  if (!config) {
+    throw new Error("Synthetic canary is disabled.");
+  }
+
+  const { user, supabase } = await getAuthenticatedUser();
+  if (user.id !== config.canarySourceAthleteId) {
+    throw new Error("Synthetic canary is unavailable for this account.");
+  }
+
+  const movementId: MovementId = "first-step-acceleration";
+  const cameraAngle: AnalysisCameraAngle = "side";
+  const session = await createSession(supabase, {
+    athlete_id: user.id,
+    movement_id: movementId,
+    status: "active",
+    source: "athlete_app",
+    started_at: new Date().toISOString(),
+  });
+  const capture = await createRepCapture(supabase, {
+    session_id: session.id,
+    athlete_id: user.id,
+    movement_id: movementId,
+    camera_angle: cameraAngle,
+    analysis_status: "processing",
+    captured_at: new Date().toISOString(),
+    upload_metadata: {
+      source: "model_only",
+      captureMode: "model_only",
+      synthetic_test_data: true,
+      externalAthleteId: config.canaryExternalAthleteId,
+    },
+  });
+
+  return runAnalysisForCaptureId(supabase, user.id, capture.id, {
+    sessionId: session.id,
+    movementId,
+    cameraAngle,
+  });
 }
 
 /**
