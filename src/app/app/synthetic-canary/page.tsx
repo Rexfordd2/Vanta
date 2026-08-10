@@ -27,7 +27,7 @@ export default function SyntheticCanaryPage() {
               Run the Athlete Houze synthetic canary
             </h1>
             <p className="text-caption mt-2 max-w-prose">
-              Creates one model-only synthetic assessment through Vanta's
+              Creates one model-only synthetic assessment through Vanta&apos;s
               authenticated persistence and reporting path. The server rejects
               every account except the exact configured canary UUID.
             </p>
