@@ -2,6 +2,7 @@ import type { LandmarkFrame, LandmarkPoint } from "@/modules/analysis-adapters/t
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import { getJointMapMovementContract } from "./movement-contracts";
+import { jointMapViewConfidenceMultiplier } from "./observability";
 import type {
   JointMapCaptureInput,
   JointMapPhaseEvent,
@@ -92,14 +93,8 @@ function frameVisibility(
   return total / landmarkNames.length;
 }
 
-function viewMultiplier(cameraAngle?: AnalysisCameraAngle): number {
-  if (cameraAngle === "side") return 1;
-  if (cameraAngle === "front_45" || cameraAngle === "rear_45") return 0.9;
-  if (cameraAngle === "front" || cameraAngle === "rear") return 0.75;
-  return 0.7;
-}
-
 function eventConfidence(
+  movementId: MovementId,
   frame: LandmarkFrame,
   landmarkNames: string[],
   cameraAngle: AnalysisCameraAngle | undefined,
@@ -108,7 +103,7 @@ function eventConfidence(
   return clamp(
     baseConfidence *
       frameVisibility(frame, landmarkNames) *
-      viewMultiplier(cameraAngle)
+      jointMapViewConfidenceMultiplier(movementId, cameraAngle)
   );
 }
 
@@ -406,7 +401,7 @@ function segmentJumpTakeoff(
       countermovementIndex,
       countermovementIndex == null
         ? 0
-        : eventConfidence(frames[countermovementIndex]!, pelvisLandmarks, cameraAngle, 88),
+        : eventConfidence(movementId, frames[countermovementIndex]!, pelvisLandmarks, cameraAngle, 88),
       "pelvis_downward_displacement_onset",
       ["pelvis midpoint moved downward beyond an adaptive within-rep threshold"]
     ),
@@ -417,7 +412,7 @@ function segmentJumpTakeoff(
       reversalIndex,
       reversalIndex == null
         ? 0
-        : eventConfidence(frames[reversalIndex]!, pelvisLandmarks, cameraAngle, 92),
+        : eventConfidence(movementId, frames[reversalIndex]!, pelvisLandmarks, cameraAngle, 92),
       "lowest_pelvis_position",
       ["pelvis midpoint reached its maximum image-y position before upward motion"]
     ),
@@ -428,7 +423,7 @@ function segmentJumpTakeoff(
       propulsionIndex,
       propulsionIndex == null
         ? 0
-        : eventConfidence(frames[propulsionIndex]!, pelvisLandmarks, cameraAngle, 86),
+        : eventConfidence(movementId, frames[propulsionIndex]!, pelvisLandmarks, cameraAngle, 86),
       "upward_pelvis_velocity_onset",
       ["pelvis midpoint changed from loading/reversal into sustained upward velocity"]
     ),
@@ -439,7 +434,7 @@ function segmentJumpTakeoff(
       takeoffIndex,
       takeoffIndex == null
         ? 0
-        : eventConfidence(frames[takeoffIndex]!, legLandmarks, cameraAngle, 72),
+        : eventConfidence(movementId, frames[takeoffIndex]!, legLandmarks, cameraAngle, 72),
       "extension_plus_upward_motion_proxy",
       [
         "video-only takeoff proxy combines continued upward pelvis motion with lower-limb extension",
@@ -525,7 +520,7 @@ function segmentLanding(
       preContactIndex,
       preContactIndex == null
         ? 0
-        : eventConfidence(frames[preContactIndex]!, legLandmarks, cameraAngle, 68),
+        : eventConfidence(movementId, frames[preContactIndex]!, legLandmarks, cameraAngle, 68),
       "frame_before_flexion_onset_proxy",
       ["last observable frame before rapid knee-flexion onset"]
     ),
@@ -536,7 +531,7 @@ function segmentLanding(
       initialContactIndex,
       initialContactIndex == null
         ? 0
-        : eventConfidence(frames[initialContactIndex]!, legLandmarks, cameraAngle, 70),
+        : eventConfidence(movementId, frames[initialContactIndex]!, legLandmarks, cameraAngle, 70),
       "rapid_knee_flexion_onset_proxy",
       [
         "initial-contact timing is inferred from rapid lower-limb flexion onset",
@@ -550,7 +545,7 @@ function segmentLanding(
       peakAbsorptionIndex,
       peakAbsorptionIndex == null
         ? 0
-        : eventConfidence(frames[peakAbsorptionIndex]!, legLandmarks, cameraAngle, 88),
+        : eventConfidence(movementId, frames[peakAbsorptionIndex]!, legLandmarks, cameraAngle, 88),
       "maximum_knee_flexion_proxy",
       ["mean bilateral knee angle reached its minimum after the contact proxy"]
     ),
@@ -561,7 +556,7 @@ function segmentLanding(
       stabilizationIndex,
       stabilizationIndex == null
         ? 0
-        : eventConfidence(frames[stabilizationIndex]!, pelvisLandmarks, cameraAngle, 78),
+        : eventConfidence(movementId, frames[stabilizationIndex]!, pelvisLandmarks, cameraAngle, 78),
       "low_pelvis_speed_and_knee_rate",
       ["pelvis speed and knee angular-rate remained low across consecutive frames"]
     ),
@@ -655,7 +650,7 @@ function segmentFirstStep(
       setIndex,
       setIndex == null
         ? 0
-        : eventConfidence(frames[setIndex]!, pelvisLandmarks, cameraAngle, 80),
+        : eventConfidence(movementId, frames[setIndex]!, pelvisLandmarks, cameraAngle, 80),
       "capture_start_before_displacement",
       ["first frame retained as the pre-movement set reference"]
     ),
@@ -666,7 +661,7 @@ function segmentFirstStep(
       firstMovementIndex,
       firstMovementIndex == null
         ? 0
-        : eventConfidence(frames[firstMovementIndex]!, pelvisLandmarks, cameraAngle, 88),
+        : eventConfidence(movementId, frames[firstMovementIndex]!, pelvisLandmarks, cameraAngle, 88),
       "horizontal_pelvis_displacement_onset",
       ["pelvis crossed an adaptive horizontal displacement threshold in the net travel direction"]
     ),
@@ -677,7 +672,7 @@ function segmentFirstStep(
       launchIndex,
       launchIndex == null
         ? 0
-        : eventConfidence(frames[launchIndex]!, pelvisLandmarks, cameraAngle, 74),
+        : eventConfidence(movementId, frames[launchIndex]!, pelvisLandmarks, cameraAngle, 74),
       "peak_horizontal_pelvis_velocity_proxy",
       [
         "launch/toe-off timing is approximated from peak horizontal pelvis velocity",
@@ -691,7 +686,7 @@ function segmentFirstStep(
       firstContactIndex,
       firstContactIndex == null
         ? 0
-        : eventConfidence(frames[firstContactIndex]!, contactLandmarks, cameraAngle, 68),
+        : eventConfidence(movementId, frames[firstContactIndex]!, contactLandmarks, cameraAngle, 68),
       "leading_ankle_low_point_proxy",
       [
         "first-contact timing is approximated from the leading ankle returning toward its lowest image position after launch",
@@ -757,7 +752,7 @@ function segmentSprint(
         contactIndex,
         contactIndex == null
           ? 0
-          : eventConfidence(frames[contactIndex]!, ankleLandmarks, cameraAngle, 62),
+          : eventConfidence(movementId, frames[contactIndex]!, ankleLandmarks, cameraAngle, 62),
         "ankle_low_point_proxy",
         [
           `${ankleName} was selected as the clearer cyclic foot trajectory`,
@@ -771,7 +766,7 @@ function segmentSprint(
         stanceIndex,
         stanceIndex == null
           ? 0
-          : eventConfidence(frames[stanceIndex]!, ankleLandmarks, cameraAngle, 58),
+          : eventConfidence(movementId, frames[stanceIndex]!, ankleLandmarks, cameraAngle, 58),
         "contact_to_toe_off_midpoint_proxy",
         ["stance reference is the temporal midpoint between contact and toe-off proxies"]
       ),
@@ -782,7 +777,7 @@ function segmentSprint(
         toeOffIndex,
         toeOffIndex == null
           ? 0
-          : eventConfidence(frames[toeOffIndex]!, ankleLandmarks, cameraAngle, 58),
+          : eventConfidence(movementId, frames[toeOffIndex]!, ankleLandmarks, cameraAngle, 58),
         "ankle_rise_from_contact_proxy",
         [
           "toe-off is approximated when the tracked ankle rises beyond an adaptive fraction of its observed vertical excursion",
@@ -795,7 +790,7 @@ function segmentSprint(
         swingIndex,
         swingIndex == null
           ? 0
-          : eventConfidence(frames[swingIndex]!, ankleLandmarks, cameraAngle, 70),
+          : eventConfidence(movementId, frames[swingIndex]!, ankleLandmarks, cameraAngle, 70),
         "highest_ankle_position_proxy",
         ["swing/frontside proxy uses the tracked ankle's highest image position between toe-off and the next contact proxy"]
       ),
@@ -806,7 +801,7 @@ function segmentSprint(
         nextContactIndex,
         nextContactIndex == null
           ? 0
-          : eventConfidence(frames[nextContactIndex]!, ankleLandmarks, cameraAngle, 62),
+          : eventConfidence(movementId, frames[nextContactIndex]!, ankleLandmarks, cameraAngle, 62),
         "next_ankle_low_point_proxy",
         ["next contact is the next detected low-foot-position proxy for the selected ankle trajectory"]
       ),
