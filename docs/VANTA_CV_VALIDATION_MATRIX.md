@@ -11,7 +11,8 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 | No person detected | Ungraded + tips; `analysis_status=needs_review` | No | Manual review |
 | Multiple people in frame | Ungraded; `needs_review` | No | Manual review |
 | Low visibility / dark / joints cut off | Ungraded or low-confidence hold | No synthetic metrics | Manual review |
-| Wrong camera angle (front when preferred) | Lower confidence; may abort if below threshold | Only if confidence ≥ abort | Review if low |
+| Low-confidence registered camera angle (e.g. front when side preferred) | Observability gate caps confidence below auto-publish | Metrics may be computed, athlete auto-publish blocked | Coach review |
+| Unsupported movement camera angle | Ungraded / insufficient-data | No | Recapture / review |
 | Clip too long (> 90s) | Pose extraction fails; insufficient-data | No | Manual review |
 | Unsupported MIME (e.g. AVI) | Upload blocked client-side | N/A | Error on Grade |
 | Empty `file.type` + valid extension | MIME resolved from extension; upload proceeds | Same as valid | Auto / review per pose |
@@ -31,6 +32,7 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 | WASM | `/mediapipe/wasm/vision_wasm_*.{js,wasm}` | `npm run mediapipe:sync` / `postinstall` |
 | Model | `/mediapipe/models/pose_landmarker_lite.task` | Downloaded at sync time |
 | Min usable frames | `MIN_FRAMES_REQUIRED = 5` | `landmark-extractor.ts` |
+| Pre-score evidence gate | movement view + landmark visibility + temporal coverage | `src/modules/joint-map/observability.ts` |
 
 **Do not** treat prior “upload smoke passed” evidence as pose-proven analysis when MediaPipe loaded from jsDelivr under a CSP that blocked WASM.
 
