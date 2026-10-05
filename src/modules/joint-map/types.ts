@@ -1,0 +1,60 @@
+import type { AnalysisCameraAngle } from "@/types/analysis";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
+import type { MovementId } from "@/types/movements";
+
+export type MeasurementTierId =
+  | "single_view_2d"
+  | "dual_view_2d"
+  | "multi_camera_3d"
+  | "kinetics";
+
+export type MeasurementCapability =
+  | "planar_kinematics"
+  | "multi_planar_kinematics"
+  | "three_dimensional_kinematics"
+  | "ground_reaction_force"
+  | "joint_kinetics";
+
+export type EvidenceClass = "observed" | "derived" | "inferred";
+export type CaptureDecision = "score" | "review" | "recapture";
+
+export interface MeasurementTier {
+  id: MeasurementTierId;
+  rank: number;
+  relativeCost: "lowest" | "low" | "moderate" | "high";
+  capabilities: MeasurementCapability[];
+  description: string;
+}
+
+export interface JointMapPrinciple {
+  id: string;
+  name: string;
+  evidenceClass: EvidenceClass;
+  description: string;
+  operatingRule: string;
+}
+
+export interface JointMapCaptureInput {
+  movementId: MovementId;
+  cameraAngle?: AnalysisCameraAngle;
+  frames: LandmarkFrame[];
+}
+
+export interface JointMapCaptureAssessment {
+  movementId: MovementId;
+  cameraAngle: AnalysisCameraAngle | null;
+  observabilityScore: number;
+  confidenceCap: number;
+  decision: CaptureDecision;
+  frameCount: number;
+  temporalSpanMs: number;
+  approximateSamplingHz: number | null;
+  meanLandmarkVisibility: number;
+  cameraSupport: "preferred" | "fallback" | "low-confidence" | "unsupported";
+  scoringSupport: "full" | "limited";
+  reasons: string[];
+}
+
+export interface MeasurementTierRequest {
+  capabilities: MeasurementCapability[];
+}
