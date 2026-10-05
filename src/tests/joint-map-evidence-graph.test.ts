@@ -63,9 +63,9 @@ describe("joint-map metric evidence contracts", () => {
       );
 
       for (const metric of JOINT_MAP_METRIC_EVIDENCE_CONTRACTS[movementId]) {
-        expect(metric.phaseIds.length).toBeGreaterThan(0);
+        expect(metric.phaseContextIds.length).toBeGreaterThan(0);
         expect(metric.landmarks.length).toBeGreaterThan(0);
-        expect(metric.phaseIds.every((phaseId) => declared.has(phaseId))).toBe(
+        expect(metric.phaseContextIds.every((phaseId) => declared.has(phaseId))).toBe(
           true
         );
       }
@@ -142,12 +142,11 @@ describe("joint-map evidence graph", () => {
     const kneeTracking = graph.nodes.find(
       (node) => node.id === "metric:kneeTracking"
     );
-    expect(kneeTracking?.sourceIds).toEqual(
-      expect.arrayContaining([
-        "capture:landing-mechanics",
-        "phase:initial_contact",
-        "phase:peak_absorption",
-      ])
+    expect(kneeTracking?.sourceIds).toEqual([
+      "capture:landing-mechanics",
+    ]);
+    expect(kneeTracking?.metadata.resolvedPhaseContextIds).toEqual(
+      expect.arrayContaining(["initial_contact", "peak_absorption"])
     );
     expect(kneeTracking?.metadata.chain).toBe("hip-knee-ankle frontal tracking");
     expect(kneeTracking?.metadata.precisionCapability).toBe(
@@ -189,7 +188,7 @@ describe("joint-map evidence graph", () => {
 
     expect(
       graph.warnings.some((warning) =>
-        warning.includes("projectionAngle is missing phase evidence")
+        warning.includes("projectionAngle is missing phase context")
       )
     ).toBe(true);
 
