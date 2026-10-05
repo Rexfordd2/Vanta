@@ -11,6 +11,7 @@
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import type { LandmarkFrame, LandmarkExtractionResult, LandmarkPoint, MetricObservation } from "./types";
+import { segmentMovementPhases } from "@/modules/joint-map/phase-segmentation";
 
 // Minimum frames required before extraction is attempted.
 export const MIN_FRAMES_REQUIRED = 5;
@@ -1251,21 +1252,44 @@ export function extractMetricsFromFrames(
     return null;
   }
 
+  let extraction: LandmarkExtractionResult | null = null;
+
   if (movementId === "first-step-acceleration") {
-    return extractFirstStepAcceleration(frames, cameraAngle);
+    extraction = extractFirstStepAcceleration(frames, cameraAngle);
+  } else if (movementId === "sprint-mechanics") {
+    extraction = extractSprintMechanics(frames, cameraAngle);
+  } else if (movementId === "basic-jump-takeoff") {
+    extraction = extractBasicJumpTakeoff(frames, cameraAngle);
+  } else if (movementId === "landing-mechanics") {
+    extraction = extractLandingMechanics(frames, cameraAngle);
   }
 
-  if (movementId === "sprint-mechanics") {
-    return extractSprintMechanics(frames, cameraAngle);
+  if (extraction === null) {
+    return null;
   }
 
-  if (movementId === "basic-jump-takeoff") {
-    return extractBasicJumpTakeoff(frames, cameraAngle);
-  }
+  const phaseSegmentation = segmentMovementPhases({
+    movementId,
+    cameraAngle,
+    frames,
+  });
+  const phaseSummary =
+    phaseSegmentation.events.length > 0
+      ? phaseSegmentation.events
+          .map(
+            (event) =>
+              `${event.phaseId}@${Math.round(event.timestampMs)}ms(c=${event.confidenceScore})`
+          )
+          .join(", ")
+      : "none";
 
-  if (movementId === "landing-mechanics") {
-    return extractLandingMechanics(frames, cameraAngle);
-  }
-
-  return null;
+  return {
+    ...extraction,
+    phaseEvents: phaseSegmentation.events,
+    notes: [
+      ...extraction.notes,
+      `Video-derived phase proxies: ${phaseSummary}.`,
+      ...phaseSegmentation.notes,
+    ],
+  };
 }
