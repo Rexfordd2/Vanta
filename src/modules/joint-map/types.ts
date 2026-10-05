@@ -94,7 +94,7 @@ export interface JointMapCaptureAssessment {
 export interface JointMapMetricEvidenceContract {
   movementId: MovementId;
   metricId: string;
-  phaseIds: string[];
+  phaseContextIds: string[];
   landmarks: string[];
   chain: string;
   measurementCapability: MeasurementCapability;
