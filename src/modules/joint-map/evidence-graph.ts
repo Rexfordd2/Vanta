@@ -10,6 +10,7 @@ import type {
   JointMapEvidenceGraph,
   JointMapEvidenceNode,
   JointMapPhaseEvent,
+  JointMapTemporalFeatureSet,
   MeasurementCapability,
 } from "./types";
 
@@ -19,6 +20,7 @@ export interface BuildJointMapEvidenceGraphInput {
   frames: LandmarkFrame[];
   metricObservations: MetricObservation[];
   phaseEvents: JointMapPhaseEvent[];
+  temporalFeatures?: JointMapTemporalFeatureSet;
 }
 
 function temporalSpanMs(frames: LandmarkFrame[]): number {
@@ -73,6 +75,29 @@ export function buildJointMapEvidenceGraph(
         proxy: event.proxy,
         method: event.method,
         evidence: event.evidence,
+      },
+    });
+  }
+
+  const temporalNodeIds: string[] = [];
+  for (const feature of input.temporalFeatures?.features ?? []) {
+    const nodeId = `temporal:${feature.id}`;
+    temporalNodeIds.push(nodeId);
+    nodes.push({
+      id: nodeId,
+      kind: "temporal_feature",
+      label: feature.label,
+      evidenceClass: "derived",
+      sourceIds: feature.sourcePhaseIds
+        .map((phaseId) => phaseNodeIds.get(phaseId))
+        .filter((sourceId): sourceId is string => Boolean(sourceId)),
+      metadata: {
+        featureId: feature.id,
+        valueMs: feature.valueMs,
+        confidenceScore: feature.confidenceScore,
+        proxy: feature.proxy,
+        sourcePhaseIds: feature.sourcePhaseIds,
+        temporalQuality: input.temporalFeatures?.quality ?? "unknown",
       },
     });
   }
@@ -170,7 +195,7 @@ export function buildJointMapEvidenceGraph(
   return {
     movementId: input.movementId,
     nodes,
-    rootNodeIds: metricNodeIds,
+    rootNodeIds: [...metricNodeIds, ...temporalNodeIds],
     minimumMeasurementTier,
     precisionMeasurementTier,
     warnings,
