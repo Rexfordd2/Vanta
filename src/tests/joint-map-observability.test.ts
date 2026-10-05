@@ -16,8 +16,13 @@ function frames(
     frameIndex,
     timestampMs: frameIndex * intervalMs,
     landmarks: {
+      nose: { x: 0.5, y: 0.1, visibility },
       left_shoulder: { x: 0.4, y: 0.2, visibility },
       right_shoulder: { x: 0.6, y: 0.2, visibility },
+      left_elbow: { x: 0.36, y: 0.34, visibility },
+      right_elbow: { x: 0.64, y: 0.34, visibility },
+      left_wrist: { x: 0.34, y: 0.47, visibility },
+      right_wrist: { x: 0.66, y: 0.47, visibility },
       left_hip: { x: 0.45, y: 0.5, visibility },
       right_hip: { x: 0.55, y: 0.5, visibility },
       left_knee: { x: 0.46, y: 0.7, visibility },
