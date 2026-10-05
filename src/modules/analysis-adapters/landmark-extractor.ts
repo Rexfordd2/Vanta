@@ -1295,6 +1295,7 @@ export function extractMetricsFromFrames(
     frames,
     metricObservations: extraction.metricObservations,
     phaseEvents: phaseSegmentation.events,
+    temporalFeatures,
   });
   const claimGuards = evidenceGraph.warnings.filter((warning) =>
     warning.includes("claim guard:")
