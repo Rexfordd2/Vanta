@@ -12,6 +12,7 @@ import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import type { LandmarkFrame, LandmarkExtractionResult, LandmarkPoint, MetricObservation } from "./types";
 import { segmentMovementPhases } from "@/modules/joint-map/phase-segmentation";
+import { buildJointMapEvidenceGraph } from "@/modules/joint-map/evidence-graph";
 
 // Minimum frames required before extraction is attempted.
 export const MIN_FRAMES_REQUIRED = 5;
@@ -1282,13 +1283,26 @@ export function extractMetricsFromFrames(
           )
           .join(", ")
       : "none";
+  const evidenceGraph = buildJointMapEvidenceGraph({
+    movementId,
+    cameraAngle,
+    frames,
+    metricObservations: extraction.metricObservations,
+    phaseEvents: phaseSegmentation.events,
+  });
+  const claimGuards = evidenceGraph.warnings.filter((warning) =>
+    warning.includes("claim guard:")
+  );
 
   return {
     ...extraction,
     phaseEvents: phaseSegmentation.events,
+    evidenceGraph,
     notes: [
       ...extraction.notes,
       `Video-derived phase proxies: ${phaseSummary}.`,
+      `Evidence graph tiers: minimum=${evidenceGraph.minimumMeasurementTier}; precision=${evidenceGraph.precisionMeasurementTier}.`,
+      ...claimGuards.map((guard) => `Evidence guard: ${guard}`),
       ...phaseSegmentation.notes,
     ],
   };
