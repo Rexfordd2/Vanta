@@ -128,6 +128,30 @@ export interface JointMapEvidenceGraph {
   warnings: string[];
 }
 
+export type JointMapTemporalQuality = "usable" | "review" | "insufficient";
+
+export interface JointMapTemporalFeature {
+  id: string;
+  label: string;
+  valueMs: number;
+  confidenceScore: number;
+  proxy: true;
+  sourcePhaseIds: string[];
+}
+
+export interface JointMapTemporalFeatureSet {
+  movementId: MovementId;
+  quality: JointMapTemporalQuality;
+  frameCount: number;
+  temporalSpanMs: number;
+  medianFrameIntervalMs: number | null;
+  approximateSamplingHz: number | null;
+  maxFrameGapMs: number | null;
+  timestampJitterRatio: number | null;
+  features: JointMapTemporalFeature[];
+  notes: string[];
+}
+
 export type JointMapProcessingRoute =
   | "score_now"
   | "coach_review"
