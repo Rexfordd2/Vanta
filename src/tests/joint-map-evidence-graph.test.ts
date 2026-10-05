@@ -90,7 +90,7 @@ describe("joint-map metric evidence contracts", () => {
 });
 
 describe("joint-map evidence graph", () => {
-  it("links landing metrics to capture and phase evidence with a low-cost precision path", () => {
+  it("links landing metrics to capture evidence and phase context with a low-cost precision path", () => {
     const graph = buildJointMapEvidenceGraph({
       movementId: "landing-mechanics",
       cameraAngle: "front_45",
@@ -148,7 +148,7 @@ describe("joint-map evidence graph", () => {
     expect(kneeTracking?.metadata.resolvedPhaseContextIds).toEqual(
       expect.arrayContaining(["initial_contact", "peak_absorption"])
     );
-    expect(kneeTracking?.metadata.chain).toBe("hip-knee-ankle frontal tracking");
+    expect(kneeTracking?.metadata.chain).toBe("knee horizontal offset from ankle");
     expect(kneeTracking?.metadata.precisionCapability).toBe(
       "multi_planar_kinematics"
     );
@@ -171,7 +171,7 @@ describe("joint-map evidence graph", () => {
     );
   });
 
-  it("flags missing phase evidence instead of fabricating provenance", () => {
+  it("flags missing phase context without fabricating metric provenance", () => {
     const graph = buildJointMapEvidenceGraph({
       movementId: "first-step-acceleration",
       cameraAngle: "side",
