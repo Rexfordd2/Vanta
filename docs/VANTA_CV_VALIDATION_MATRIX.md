@@ -24,6 +24,9 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 | No synthetic result (no frames) | Score 0, empty metrics, Ungraded | **Forbidden to invent** | Manual review |
 | Repeated mount/unmount (live overlay when enabled) | No restart-loop crash; dispose landmarker | N/A | Cleanup verified in tests |
 | Duplicate analysis trigger | Pipeline skips terminal / recent duplicate | Idempotent | No double write |
+| Phase proxy unresolved | Score uses existing metric window; phase evidence marked incomplete | No new phase-based score | Review/validation evidence only |
+| Irregular frame timestamps | Temporal diagnostics marked review/insufficient; interval confidence reduced/zeroed | Existing metric path only | Do not use temporal feature for scoring |
+| Force-like video metric | Explicit proxy/claim guard retained | Video score only; no GRF/impulse claim | Escalate to kinetics only when decision requires measured force |
 
 ## Runtime assets
 
@@ -62,3 +65,39 @@ Documented for public claims:
 ## Test coverage
 
 See `src/tests/analysis-pipeline-hardening.test.ts`, `production-adapter.test.ts`, `capture-crash-containment.test.ts`, `grade-clip-flow.test.ts`, `low-confidence-routing.test.ts`.
+
+
+## Joint-map validation gates before phase-aware scoring
+
+Phase and temporal features are currently non-scoring. Promotion into a scoring formula requires all of the following:
+
+1. **Event ground truth**
+   - Freeze a representative clip corpus by movement, camera angle, device class, and athlete body size.
+   - Label phase/event frames independently by qualified reviewers.
+   - When available, pair contact/takeoff labels with force/timing instrumentation.
+
+2. **Timing error**
+   - Report absolute frame error and milliseconds error for each proxy event.
+   - Report error distribution by camera angle and sampling quality.
+   - Define a no-score/review threshold before using the event in an athlete grade.
+
+3. **Repeatability**
+   - Re-run identical immutable sidecars and confirm deterministic phase/metric outputs.
+   - Measure within-session and between-session variation for comparable captures.
+
+4. **Metric migration**
+   - For each metric, compare the current legacy frame window with the proposed phase-aware window on the same corpus.
+   - Require documented improvement or clearer construct validity before replacing the live formula.
+   - Version the scoring model so historical results remain interpretable.
+
+5. **Claim guard audit**
+   - Video-only motion proxies must not be labeled as measured ground reaction force, impulse, RFD, joint moment, or tissue loading.
+   - A measured kinetic claim requires the kinetics tier or a separately validated dynamics model.
+
+## Cost-aware validation order
+
+Validate the lowest-cost tier first:
+
+`single-view 2D → dual-view 2D → calibrated multi-camera 3D → kinetics`
+
+Do not purchase or operationalize a higher tier merely because it is more precise. Escalate when the lower tier cannot answer the decision-critical variable within the validated error boundary.
