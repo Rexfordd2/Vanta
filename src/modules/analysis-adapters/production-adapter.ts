@@ -31,6 +31,7 @@ import {
   CONFIDENCE_ABORT_THRESHOLD,
 } from "./landmark-extractor";
 import { buildInsufficientMovementResult } from "./insufficient-data-result";
+import { assessJointMapCapture } from "@/modules/joint-map";
 
 const ADAPTER_ID = "production-hybrid-v1";
 const PROVIDER = "vanta-rule-engine";
@@ -89,6 +90,24 @@ export const productionHybridAdapter = {
     const poseFrames = extractPoseFrames(request);
 
     if (poseFrames !== null && poseFrames.length > 0) {
+      const captureAssessment = assessJointMapCapture({
+        movementId: request.movementId,
+        cameraAngle: request.cameraAngle,
+        frames: poseFrames,
+      });
+
+      if (captureAssessment.decision === "recapture") {
+        return buildInsufficientMovementResult({
+          repId: request.repId,
+          movementId: request.movementId,
+          cameraAngle: request.cameraAngle,
+          reasons: [
+            "Capture observability was not sufficient for automated scoring.",
+            ...captureAssessment.reasons,
+          ],
+        });
+      }
+
       const extraction = extractMetricsFromFrames(
         request.movementId,
         poseFrames,
@@ -106,8 +125,16 @@ export const productionHybridAdapter = {
         });
       }
 
-      const adapterConfidence =
+      const rawAdapterConfidence =
         request.confidenceOverride ?? extraction.overallConfidence;
+      const adapterConfidence = Math.min(
+        rawAdapterConfidence,
+        captureAssessment.confidenceCap
+      );
+      const observabilityNotes = [
+        `Joint-map observability: ${captureAssessment.observabilityScore}/100; decision=${captureAssessment.decision}; confidence cap=${captureAssessment.confidenceCap}.`,
+        ...captureAssessment.reasons.map((reason) => `Joint-map evidence: ${reason}`),
+      ];
 
       // Hard abort: if confidence is extremely low even before scoring,
       // route to manual review to avoid publishing meaningless scores.
@@ -131,7 +158,7 @@ export const productionHybridAdapter = {
         detectedFaultIds: request.detectedFaultIds,
         confidenceScore: adapterConfidence,
         repHistory: request.previousResults ?? [],
-        notes: extraction.notes,
+        notes: [...extraction.notes, ...observabilityNotes],
       });
     }
 
