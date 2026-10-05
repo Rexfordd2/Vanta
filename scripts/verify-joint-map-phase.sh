@@ -7,6 +7,7 @@ export NODE_ENV=test
 
 npx vitest run \
   src/tests/joint-map-phase-segmentation.test.ts \
+  src/tests/joint-map-evidence-graph.test.ts \
   src/tests/joint-map-observability.test.ts \
   src/tests/production-adapter.test.ts \
   src/tests/first-step-acceleration.test.ts \
