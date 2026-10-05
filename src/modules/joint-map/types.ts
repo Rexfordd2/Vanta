@@ -34,6 +34,20 @@ export interface JointMapPrinciple {
   operatingRule: string;
 }
 
+export interface JointMapPhaseDefinition {
+  id: string;
+  label: string;
+}
+
+export interface JointMapMovementContract {
+  movementId: MovementId;
+  primaryMeasurementTier: MeasurementTierId;
+  requiredLandmarks: string[];
+  phases: JointMapPhaseDefinition[];
+  minimumFrames: number;
+  minimumTemporalSpanMs: number;
+}
+
 export interface JointMapCaptureInput {
   movementId: MovementId;
   cameraAngle?: AnalysisCameraAngle;
@@ -50,6 +64,7 @@ export interface JointMapCaptureAssessment {
   temporalSpanMs: number;
   approximateSamplingHz: number | null;
   meanLandmarkVisibility: number;
+  requiredLandmarkVisibility: number;
   cameraSupport: "preferred" | "fallback" | "low-confidence" | "unsupported";
   scoringSupport: "full" | "limited";
   reasons: string[];
