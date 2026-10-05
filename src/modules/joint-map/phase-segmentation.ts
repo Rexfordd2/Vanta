@@ -727,7 +727,7 @@ function segmentSprint(
     const contactY = ankleY[contactIndex];
     const riseThreshold = Math.max(0.004, trajectoryRange * 0.18);
     if (contactY != null) {
-      for (let index = contactIndex + 1; index < nextContactIndex; index += 1) {
+      for (let index = contactIndex + 2; index < nextContactIndex; index += 1) {
         const value = ankleY[index];
         if (value != null && value <= contactY - riseThreshold) {
           toeOffIndex = index;
