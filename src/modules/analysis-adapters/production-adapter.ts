@@ -31,7 +31,10 @@ import {
   CONFIDENCE_ABORT_THRESHOLD,
 } from "./landmark-extractor";
 import { buildInsufficientMovementResult } from "./insufficient-data-result";
-import { assessJointMapCapture } from "@/modules/joint-map";
+import {
+  assessJointMapCapture,
+  planJointMapProcessing,
+} from "@/modules/joint-map";
 
 const ADAPTER_ID = "production-hybrid-v1";
 const PROVIDER = "vanta-rule-engine";
@@ -125,6 +128,18 @@ export const productionHybridAdapter = {
         });
       }
 
+      const processingPlan = planJointMapProcessing({
+        captureAssessment,
+        evidenceGraph: extraction.evidenceGraph,
+        phaseEvents: extraction.phaseEvents,
+      });
+      const processingPlanNotes = [
+        `Joint-map processing plan: route=${processingPlan.route}; current=${processingPlan.currentTier}; recommended=${processingPlan.recommendedTier}; relativeCost=${processingPlan.relativeCost}.`,
+        ...processingPlan.reasons.map(
+          (reason) => `Joint-map processing reason: ${reason}`
+        ),
+      ];
+
       const rawAdapterConfidence =
         request.confidenceOverride ?? extraction.overallConfidence;
       const adapterConfidence = Math.min(
@@ -158,7 +173,11 @@ export const productionHybridAdapter = {
         detectedFaultIds: request.detectedFaultIds,
         confidenceScore: adapterConfidence,
         repHistory: request.previousResults ?? [],
-        notes: [...extraction.notes, ...observabilityNotes],
+        notes: [
+          ...extraction.notes,
+          ...observabilityNotes,
+          ...processingPlanNotes,
+        ],
       });
     }
 
