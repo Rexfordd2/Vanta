@@ -113,6 +113,27 @@ describe("joint-map evidence graph", () => {
           confidenceScore: 80,
         },
       ],
+      temporalFeatures: {
+        movementId: "landing-mechanics",
+        quality: "usable",
+        frameCount: 4,
+        temporalSpanMs: 150,
+        medianFrameIntervalMs: 50,
+        approximateSamplingHz: 20,
+        maxFrameGapMs: 50,
+        timestampJitterRatio: 0,
+        features: [
+          {
+            id: "contactToPeakAbsorptionProxyMs",
+            label: "Contact to peak absorption",
+            valueMs: 50,
+            confidenceScore: 80,
+            proxy: true,
+            sourcePhaseIds: ["initial_contact", "peak_absorption"],
+          },
+        ],
+        notes: [],
+      },
     });
 
     expect(graph.minimumMeasurementTier).toBe("single_view_2d");
@@ -138,6 +159,17 @@ describe("joint-map evidence graph", () => {
         warning.includes("softnessForceAbsorptionProxy claim guard")
       )
     ).toBe(true);
+
+    const temporal = graph.nodes.find(
+      (node) => node.id === "temporal:contactToPeakAbsorptionProxyMs"
+    );
+    expect(temporal?.sourceIds).toEqual([
+      "phase:initial_contact",
+      "phase:peak_absorption",
+    ]);
+    expect(graph.rootNodeIds).toContain(
+      "temporal:contactToPeakAbsorptionProxyMs"
+    );
   });
 
   it("flags missing phase evidence instead of fabricating provenance", () => {
