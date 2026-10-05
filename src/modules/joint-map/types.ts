@@ -128,6 +128,22 @@ export interface JointMapEvidenceGraph {
   warnings: string[];
 }
 
+export type JointMapProcessingRoute =
+  | "score_now"
+  | "coach_review"
+  | "recapture_same_tier"
+  | "upgrade_capture";
+
+export interface JointMapProcessingPlan {
+  route: JointMapProcessingRoute;
+  currentTier: MeasurementTierId;
+  recommendedTier: MeasurementTierId;
+  executeCurrentScoring: boolean;
+  requestNewCapture: boolean;
+  relativeCost: MeasurementTier["relativeCost"];
+  reasons: string[];
+}
+
 export interface MeasurementTierRequest {
   capabilities: MeasurementCapability[];
 }
