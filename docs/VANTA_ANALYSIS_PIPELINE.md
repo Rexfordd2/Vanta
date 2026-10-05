@@ -21,7 +21,10 @@ Upload clip (Grade → file picker)
        load pose: override → pose_frames DB → storage sidecar
   → runAnalysisForCaptureId
        orchestrateAnalysis → productionHybridAdapter
-         LandmarkFrame[] → extractMetricsFromFrames → MetricObservation[]
+         LandmarkFrame[] → assessJointMapCapture
+           camera support + landmark visibility + frame/time coverage
+           → score | review-confidence-cap | recapture
+         → extractMetricsFromFrames → MetricObservation[]
          → scoreRep → confidenceRating
        OR insufficient-data (score 0, empty metrics, requiresReview)
   → writeRepAnalysis (rep_analyses + metric_scores / faults / cues)
@@ -47,6 +50,7 @@ CSP: same-origin `script-src` / `worker-src 'self' blob:` / `'wasm-unsafe-eval'`
 
 - `LandmarkFrame[]` from client MediaPipe (not server CV)
 - Rule-engine `MetricObservation[]` + `MovementScoringResult`
+- Joint-map observability decision and confidence cap in result notes
 - Confidence band: high (≥80) / medium (55–79) / low (<55)
 - Low confidence → `needs_review`, `published_to_athlete=false`
 - Result UI labels **Automated analysis** vs **Coach-reviewed**
