@@ -32,7 +32,7 @@ function clamp(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function getCameraPolicy(
+export function getJointMapCameraPolicy(
   movementId: MovementId,
   cameraAngle?: AnalysisCameraAngle
 ): CameraPolicy | null {
@@ -119,6 +119,17 @@ function cameraObservabilityScore(policy: CameraPolicy | null): number {
   return 58;
 }
 
+export function jointMapViewConfidenceMultiplier(
+  movementId: MovementId,
+  cameraAngle?: AnalysisCameraAngle
+): number {
+  const policy = getJointMapCameraPolicy(movementId, cameraAngle);
+  if (!policy) return 0.6;
+  if (policy.support === "preferred") return 1;
+  if (policy.support === "fallback") return 0.88;
+  return 0.7;
+}
+
 /**
  * Capture-level evidence gate that runs before movement scoring.
  *
@@ -129,7 +140,7 @@ function cameraObservabilityScore(policy: CameraPolicy | null): number {
 export function assessJointMapCapture(
   input: JointMapCaptureInput
 ): JointMapCaptureAssessment {
-  const policy = getCameraPolicy(input.movementId, input.cameraAngle);
+  const policy = getJointMapCameraPolicy(input.movementId, input.cameraAngle);
   const contract = getJointMapMovementContract(input.movementId);
   const frameCount = input.frames.length;
   const visibility = meanLandmarkVisibility(input);
