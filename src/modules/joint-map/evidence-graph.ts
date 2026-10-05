@@ -142,16 +142,17 @@ export function buildJointMapEvidenceGraph(
         evidenceContract.measurementCapability
     );
 
-    const relevantPhaseNodeIds = evidenceContract.phaseIds
-      .map((phaseId) => phaseNodeIds.get(phaseId))
-      .filter((nodeId): nodeId is string => Boolean(nodeId));
-
-    const missingPhases = evidenceContract.phaseIds.filter(
-      (phaseId) => !phaseNodeIds.has(phaseId)
-    );
-    if (missingPhases.length > 0) {
+    const resolvedPhaseContextIds =
+      evidenceContract.phaseContextIds.filter((phaseId) =>
+        phaseNodeIds.has(phaseId)
+      );
+    const missingPhaseContextIds =
+      evidenceContract.phaseContextIds.filter(
+        (phaseId) => !phaseNodeIds.has(phaseId)
+      );
+    if (missingPhaseContextIds.length > 0) {
       warnings.push(
-        `Metric ${observation.metricId} is missing phase evidence: ${missingPhases.join(", ")}.`
+        `Metric ${observation.metricId} is missing phase context: ${missingPhaseContextIds.join(", ")}.`
       );
     }
     if (evidenceContract.claimGuard) {
@@ -165,13 +166,14 @@ export function buildJointMapEvidenceGraph(
       kind: "metric",
       label: observation.metricId,
       evidenceClass: "derived",
-      sourceIds: unique([captureNodeId, ...relevantPhaseNodeIds]),
+      sourceIds: [captureNodeId],
       metadata: {
         metricId: observation.metricId,
         score: observation.score,
         confidenceScore: observation.confidenceScore ?? null,
         rawValue: observation.rawValue ?? null,
-        phaseIds: evidenceContract.phaseIds,
+        phaseContextIds: evidenceContract.phaseContextIds,
+        resolvedPhaseContextIds,
         landmarks: unique(evidenceContract.landmarks),
         chain: evidenceContract.chain,
         measurementCapability: evidenceContract.measurementCapability,
