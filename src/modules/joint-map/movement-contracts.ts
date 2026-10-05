@@ -11,8 +11,11 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
     movementId: "first-step-acceleration",
     primaryMeasurementTier: "single_view_2d",
     requiredLandmarks: [
+      "nose",
       "left_shoulder",
       "right_shoulder",
+      "left_elbow",
+      "right_elbow",
       "left_wrist",
       "right_wrist",
       "left_hip",
@@ -94,10 +97,6 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
       "right_knee",
       "left_ankle",
       "right_ankle",
-      "left_heel",
-      "right_heel",
-      "left_foot_index",
-      "right_foot_index",
     ],
     phases: [
       { id: "pre_contact", label: "Pre-contact" },
