@@ -24,7 +24,14 @@ Upload clip (Grade → file picker)
          LandmarkFrame[] → assessJointMapCapture
            camera support + landmark visibility + frame/time coverage
            → score | review-confidence-cap | recapture
-         → extractMetricsFromFrames → MetricObservation[]
+         → extractMetricsFromFrames
+              existing metric formulas → MetricObservation[]
+              phase segmentation → timestamped video-derived proxy events
+              temporal diagnostics → non-scoring interval/sampling features
+              evidence graph → extractor-exact landmark provenance + phase context
+         → planJointMapProcessing
+              score_now | coach_review | recapture_same_tier | upgrade_capture
+              records cheapest sufficient precision route; does not override score weights
          → scoreRep → confidenceRating
        OR insufficient-data (score 0, empty metrics, requiresReview)
   → writeRepAnalysis (rep_analyses + metric_scores / faults / cues)
@@ -51,6 +58,10 @@ CSP: same-origin `script-src` / `worker-src 'self' blob:` / `'wasm-unsafe-eval'`
 - `LandmarkFrame[]` from client MediaPipe (not server CV)
 - Rule-engine `MetricObservation[]` + `MovementScoringResult`
 - Joint-map observability decision and confidence cap in result notes
+- Video-derived phase proxies + temporal sampling diagnostics in analysis notes/evidence
+- Extractor-exact evidence graph with claim guards and precision-tier metadata
+- Cost-aware processing recommendation (score / review / recapture / precision upgrade)
+- **Important:** phase/temporal/provenance layers do not yet change legacy metric formulas or scoring weights
 - Confidence band: high (≥80) / medium (55–79) / low (<55)
 - Low confidence → `needs_review`, `published_to_athlete=false`
 - Result UI labels **Automated analysis** vs **Coach-reviewed**
@@ -141,3 +152,13 @@ Truthful when:
 - `src/modules/rep-processing/rep-video-pipeline.ts`
 - `src/components/athlete/grade-clip-screen.tsx`
 - `src/components/athlete/result-screen.tsx`
+
+
+## Phase-aware scoring boundary
+
+The current joint-map phase engine is an evidence layer, not a silent scoring rewrite.
+
+- Existing metric formulas continue to consume their current full-clip or fixed-window frame sets.
+- Phase events are stored/attached as interpretive context and as the true source of non-scoring temporal interval features.
+- Metric evidence nodes cite the capture series as their current source; they do not falsely claim phase events as inputs.
+- Before a metric is migrated to phase-aware frames, its event detector must be validated against labeled ground truth and the old/new score behavior must be evaluated on a fixed corpus.
