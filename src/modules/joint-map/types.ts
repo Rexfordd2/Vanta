@@ -91,6 +91,43 @@ export interface JointMapCaptureAssessment {
   reasons: string[];
 }
 
+export interface JointMapMetricEvidenceContract {
+  movementId: MovementId;
+  metricId: string;
+  phaseIds: string[];
+  landmarks: string[];
+  chain: string;
+  measurementCapability: MeasurementCapability;
+  precisionCapability?: MeasurementCapability;
+  claimGuard?: string;
+}
+
+export type JointMapEvidenceNodeKind =
+  | "capture_series"
+  | "phase_event"
+  | "metric";
+
+export interface JointMapEvidenceNode {
+  id: string;
+  kind: JointMapEvidenceNodeKind;
+  label: string;
+  evidenceClass: EvidenceClass;
+  sourceIds: string[];
+  metadata: Record<
+    string,
+    string | number | boolean | null | string[]
+  >;
+}
+
+export interface JointMapEvidenceGraph {
+  movementId: MovementId;
+  nodes: JointMapEvidenceNode[];
+  rootNodeIds: string[];
+  minimumMeasurementTier: MeasurementTierId;
+  precisionMeasurementTier: MeasurementTierId;
+  warnings: string[];
+}
+
 export interface MeasurementTierRequest {
   capabilities: MeasurementCapability[];
 }
