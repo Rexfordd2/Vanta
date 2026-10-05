@@ -13,6 +13,7 @@ import type { MovementId } from "@/types/movements";
 import type { LandmarkFrame, LandmarkExtractionResult, LandmarkPoint, MetricObservation } from "./types";
 import { segmentMovementPhases } from "@/modules/joint-map/phase-segmentation";
 import { buildJointMapEvidenceGraph } from "@/modules/joint-map/evidence-graph";
+import { deriveJointMapTemporalFeatures } from "@/modules/joint-map/temporal-features";
 
 // Minimum frames required before extraction is attempted.
 export const MIN_FRAMES_REQUIRED = 5;
@@ -1283,6 +1284,11 @@ export function extractMetricsFromFrames(
           )
           .join(", ")
       : "none";
+  const temporalFeatures = deriveJointMapTemporalFeatures({
+    movementId,
+    frames,
+    phaseEvents: phaseSegmentation.events,
+  });
   const evidenceGraph = buildJointMapEvidenceGraph({
     movementId,
     cameraAngle,
@@ -1298,10 +1304,12 @@ export function extractMetricsFromFrames(
     ...extraction,
     phaseEvents: phaseSegmentation.events,
     evidenceGraph,
+    temporalFeatures,
     notes: [
       ...extraction.notes,
       `Video-derived phase proxies: ${phaseSummary}.`,
       `Evidence graph tiers: minimum=${evidenceGraph.minimumMeasurementTier}; precision=${evidenceGraph.precisionMeasurementTier}.`,
+      `Temporal diagnostics: quality=${temporalFeatures.quality}; approxHz=${temporalFeatures.approximateSamplingHz ?? "unknown"}; maxGapMs=${temporalFeatures.maxFrameGapMs ?? "unknown"}.`,
       ...claimGuards.map((guard) => `Evidence guard: ${guard}`),
       ...phaseSegmentation.notes,
     ],
