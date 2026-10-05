@@ -105,6 +105,7 @@ export interface JointMapMetricEvidenceContract {
 export type JointMapEvidenceNodeKind =
   | "capture_series"
   | "phase_event"
+  | "temporal_feature"
   | "metric";
 
 export interface JointMapEvidenceNode {
