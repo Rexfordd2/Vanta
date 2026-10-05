@@ -1,6 +1,7 @@
-import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import type { MovementId } from "@/types/movements";
 import type { JointMapMovementContract } from "./types";
+
+const DEFAULT_MINIMUM_FRAMES = 5;
 
 export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
   MovementId,
@@ -27,7 +28,7 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
       { id: "launch", label: "Launch / toe-off" },
       { id: "first_contact", label: "First contact" },
     ],
-    minimumFrames: MIN_FRAMES_REQUIRED,
+    minimumFrames: DEFAULT_MINIMUM_FRAMES,
     minimumTemporalSpanMs: 120,
   },
   "sprint-mechanics": {
@@ -54,7 +55,7 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
       { id: "swing", label: "Swing / frontside" },
       { id: "next_contact", label: "Next contact" },
     ],
-    minimumFrames: MIN_FRAMES_REQUIRED,
+    minimumFrames: DEFAULT_MINIMUM_FRAMES,
     minimumTemporalSpanMs: 120,
   },
   "basic-jump-takeoff": {
@@ -78,7 +79,7 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
       { id: "propulsion", label: "Propulsion" },
       { id: "takeoff", label: "Takeoff" },
     ],
-    minimumFrames: MIN_FRAMES_REQUIRED,
+    minimumFrames: DEFAULT_MINIMUM_FRAMES,
     minimumTemporalSpanMs: 120,
   },
   "landing-mechanics": {
@@ -104,7 +105,7 @@ export const JOINT_MAP_MOVEMENT_CONTRACTS: Record<
       { id: "peak_absorption", label: "Peak absorption" },
       { id: "stabilization", label: "Stabilization" },
     ],
-    minimumFrames: MIN_FRAMES_REQUIRED,
+    minimumFrames: DEFAULT_MINIMUM_FRAMES,
     minimumTemporalSpanMs: 120,
   },
 };
