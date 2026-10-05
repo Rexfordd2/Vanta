@@ -122,7 +122,11 @@ Outcomes:
 
 ### P1 — Phase segmentation
 
-Define deterministic phase events for each Phase-1 movement.
+**Implemented as non-scoring video-derived proxies on this branch.**
+
+Vanta now derives timestamped phase events for every Phase-1 movement. These events carry confidence, source frame/timestamp, method, and evidence notes. They are intentionally **not** treated as force-platform events and do **not** yet change the legacy metric scoring windows.
+
+Current phase events:
 
 First-step acceleration:
 
@@ -155,7 +159,18 @@ Landing mechanics:
 
 ### P2 — Joint-chain evidence graph
 
-Add provenance-aware nodes:
+**Implemented as a provenance/context spine on this branch.**
+
+Current behavior:
+- capture series is observed evidence;
+- phase events and temporal features are derived evidence;
+- every current Phase-1 metric has an extractor-exact landmark/chain contract;
+- metric nodes cite the capture series as their source because the current formulas still use legacy full-clip/fixed windows;
+- phase IDs are retained as **interpretive context**, not falsely presented as metric inputs;
+- force-like video metrics carry explicit claim guards;
+- the graph exposes minimum and optional precision measurement tiers.
+
+The long-term graph can expand to:
 
 - landmark observation
 - segment vector
@@ -171,19 +186,30 @@ Every derived or inferred node should be traceable to its inputs.
 
 ### P3 — Temporal mechanics
 
-Add only when capture sampling supports them:
+**Implemented as non-scoring diagnostics/features on this branch.**
 
-- angular velocity
-- event timing
-- segment sequencing
-- contact/flight proxies
-- rate-of-change features
+Current outputs:
+- phase-to-phase interval proxies in milliseconds;
+- frame count and temporal span;
+- median frame interval;
+- approximate sampling rate;
+- maximum frame gap;
+- timestamp jitter classification;
+- usable / review / insufficient temporal quality.
+
+These values are attached to evidence provenance, but they do **not** affect athlete scores yet. Contact/takeoff intervals remain video-derived proxies.
+
+Next P3 validation work:
+- compare proxy event timestamps with human-labeled frame events;
+- where available, compare contact/takeoff events with timing/force instrumentation;
+- establish movement/device-specific timing error distributions;
+- only then migrate selected metric formulas to validated phase-aware windows.
 
 No temporal score should publish when timestamp coverage is inadequate.
 
-### P4 — Repeatability and personal baseline
+### P4 — Validation corpus, then repeatability and personal baseline
 
-Build athlete-specific distributions from comparable captures:
+Before changing scores, build a labeled validation corpus for camera angle, phase-event error, landmark visibility, and metric repeatability. Then reuse Vanta's existing session/trend infrastructure to build athlete-specific distributions from comparable captures:
 
 - normal range
 - variability
@@ -247,3 +273,14 @@ A new movement does not ship until it has:
 - Injury prediction from unsupported video proxies.
 - Lab-grade force claims from video-only capture.
 - Universal “perfect” joint angles independent of task, phase, athlete, and camera view.
+
+
+## Current implementation boundary
+
+As of this branch:
+
+- **Live scoring changed:** capture observability can cap confidence or refuse automated scoring when evidence is inadequate.
+- **Live scoring not changed:** phase events, evidence-graph context, temporal intervals, and precision-tier recommendations do not alter metric formulas or weights.
+- **Current metric provenance:** exact landmark dependencies were audited against `landmark-extractor.ts`; phase events are context until a metric is explicitly migrated and validated.
+- **Cost planner:** Vanta can choose score now, coach review, same-tier recapture, or a higher precision tier. A bad phone capture is retried cheaply before hardware escalation.
+- **Arcade rule:** shared evidence contracts should mature before adding more movement-specific scoring logic.
