@@ -197,7 +197,10 @@ function smooth3(series: NullableSeries): NullableSeries {
       (candidate): candidate is number =>
         candidate != null && Number.isFinite(candidate)
     );
-    return median(neighborhood);
+    return (
+      neighborhood.reduce((sum, candidate) => sum + candidate, 0) /
+      neighborhood.length
+    );
   });
 }
 
