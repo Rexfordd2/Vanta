@@ -48,6 +48,27 @@ export interface JointMapMovementContract {
   minimumTemporalSpanMs: number;
 }
 
+export interface JointMapPhaseEvent {
+  phaseId: string;
+  label: string;
+  frameIndex: number;
+  timestampMs: number;
+  confidenceScore: number;
+  evidenceClass: "derived";
+  proxy: true;
+  method: string;
+  evidence: string[];
+}
+
+export interface JointMapPhaseSegmentationResult {
+  movementId: MovementId;
+  events: JointMapPhaseEvent[];
+  confidenceScore: number;
+  complete: boolean;
+  proxy: true;
+  notes: string[];
+}
+
 export interface JointMapCaptureInput {
   movementId: MovementId;
   cameraAngle?: AnalysisCameraAngle;
