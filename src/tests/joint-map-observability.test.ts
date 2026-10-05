@@ -3,6 +3,7 @@ import {
   assessJointMapCapture,
   JOINT_MAP_PRINCIPLES,
   selectCheapestMeasurementTier,
+  JOINT_MAP_MOVEMENT_CONTRACTS,
 } from "@/modules/joint-map";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 
@@ -127,5 +128,46 @@ describe("joint-map progressive precision", () => {
       "kinematics-are-not-kinetics",
       "progressive-precision",
     ]);
+  });
+});
+
+
+describe("joint-map movement contracts", () => {
+  it("defines evidence requirements for every active Phase-1 movement", () => {
+    expect(Object.keys(JOINT_MAP_MOVEMENT_CONTRACTS).sort()).toEqual(
+      [
+        "basic-jump-takeoff",
+        "first-step-acceleration",
+        "landing-mechanics",
+        "sprint-mechanics",
+      ].sort()
+    );
+
+    for (const contract of Object.values(JOINT_MAP_MOVEMENT_CONTRACTS)) {
+      expect(contract.requiredLandmarks.length).toBeGreaterThanOrEqual(8);
+      expect(contract.phases.length).toBeGreaterThanOrEqual(4);
+      expect(contract.minimumFrames).toBeGreaterThanOrEqual(5);
+      expect(contract.minimumTemporalSpanMs).toBeGreaterThanOrEqual(100);
+    }
+  });
+
+  it("uses movement-required landmarks instead of global visibility alone", () => {
+    const strongButIncomplete = frames(20).map((frame) => ({
+      ...frame,
+      landmarks: {
+        left_shoulder: frame.landmarks.left_shoulder!,
+        right_shoulder: frame.landmarks.right_shoulder!,
+      },
+    }));
+
+    const assessment = assessJointMapCapture({
+      movementId: "first-step-acceleration",
+      cameraAngle: "side",
+      frames: strongButIncomplete,
+    });
+
+    expect(assessment.meanLandmarkVisibility).toBeGreaterThan(90);
+    expect(assessment.requiredLandmarkVisibility).toBeLessThan(45);
+    expect(assessment.decision).toBe("recapture");
   });
 });
