@@ -5,6 +5,7 @@ import type { DetectedFault } from "@/types/faults";
 import type {
   JointMapEvidenceGraph,
   JointMapPhaseEvent,
+  JointMapTemporalFeatureSet,
 } from "@/modules/joint-map/types";
 
 export interface MetricObservation {
@@ -64,6 +65,7 @@ export interface LandmarkExtractionResult {
   notes: string[];
   phaseEvents?: JointMapPhaseEvent[];
   evidenceGraph?: JointMapEvidenceGraph;
+  temporalFeatures?: JointMapTemporalFeatureSet;
 }
 
 export interface PoseEstimationRequest extends AnalysisRequest {
