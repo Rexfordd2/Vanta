@@ -292,3 +292,29 @@ describe("joint-map phase segmentation", () => {
     }
   });
 });
+
+
+describe("joint-map phase camera confidence", () => {
+  it("uses the movement-specific preferred view for landing confidence", () => {
+    const kneeAngles = [170, 168, 160, 145, 120, 98, 98, 98, 98, 98, 98, 98];
+    const hipY = [0.35, 0.38, 0.43, 0.5, 0.56, 0.6, 0.61, 0.61, 0.61, 0.61, 0.61, 0.61];
+    const frames = kneeAngles.map((kneeAngle, index) =>
+      frame(index, { kneeAngle, hipY: hipY[index] })
+    );
+
+    const front45 = segmentMovementPhases({
+      movementId: "landing-mechanics",
+      cameraAngle: "front_45",
+      frames,
+    });
+    const side = segmentMovementPhases({
+      movementId: "landing-mechanics",
+      cameraAngle: "side",
+      frames,
+    });
+
+    expect(front45.complete).toBe(true);
+    expect(side.complete).toBe(true);
+    expect(front45.confidenceScore).toBeGreaterThan(side.confidenceScore);
+  });
+});
