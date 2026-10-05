@@ -1,13 +1,26 @@
 import type { MovementId } from "@/types/movements";
 import type { JointMapMetricEvidenceContract } from "./types";
 
-const TRUNK_PELVIS = [
+const SHOULDERS_HIPS = [
   "left_shoulder",
   "right_shoulder",
   "left_hip",
   "right_hip",
 ];
 
+const HIPS = ["left_hip", "right_hip"];
+const KNEES_ANKLES = [
+  "left_knee",
+  "right_knee",
+  "left_ankle",
+  "right_ankle",
+];
+const HIPS_ANKLES = [
+  "left_hip",
+  "right_hip",
+  "left_ankle",
+  "right_ankle",
+];
 const LOWER_CHAIN = [
   "left_hip",
   "right_hip",
@@ -16,7 +29,6 @@ const LOWER_CHAIN = [
   "left_ankle",
   "right_ankle",
 ];
-
 const ARM_CHAIN = [
   "left_shoulder",
   "right_shoulder",
@@ -25,13 +37,12 @@ const ARM_CHAIN = [
   "left_wrist",
   "right_wrist",
 ];
-
-const FULL_CHAIN = [...TRUNK_PELVIS, "left_knee", "right_knee", "left_ankle", "right_ankle"];
+const WRISTS = ["left_wrist", "right_wrist"];
 
 function contract(
   movementId: MovementId,
   metricId: string,
-  phaseIds: string[],
+  phaseContextIds: string[],
   landmarks: string[],
   chain: string,
   options: Pick<
@@ -42,7 +53,7 @@ function contract(
   return {
     movementId,
     metricId,
-    phaseIds,
+    phaseContextIds,
     landmarks,
     chain,
     measurementCapability: options.measurementCapability,
@@ -53,6 +64,12 @@ function contract(
   };
 }
 
+/**
+ * These contracts describe the CURRENT extractor dependencies, not the ideal
+ * future biomechanics model. phaseContextIds are interpretation context only:
+ * current metric formulas still consume their existing full-clip/fixed-window
+ * inputs until each formula is explicitly migrated to phase-aware windows.
+ */
 export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
   MovementId,
   JointMapMetricEvidenceContract[]
@@ -62,61 +79,61 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "first-step-acceleration",
       "projectionAngle",
       ["first_movement", "launch"],
-      TRUNK_PELVIS,
-      "trunk-pelvis projection"
+      SHOULDERS_HIPS,
+      "shoulder-midpoint to hip-midpoint trunk angle"
     ),
     contract(
       "first-step-acceleration",
       "frontShinAngle",
       ["first_movement", "launch"],
-      LOWER_CHAIN,
-      "hip-knee-ankle drive line"
+      KNEES_ANKLES,
+      "front knee-to-ankle shin angle"
     ),
     contract(
       "first-step-acceleration",
       "rearLegTripleExtension",
       ["launch"],
       LOWER_CHAIN,
-      "rear hip-knee-ankle extension"
+      "rear hip-knee-ankle extension angle"
     ),
     contract(
       "first-step-acceleration",
       "firstStepPlacement",
       ["first_contact"],
-      ["left_hip", "right_hip", "left_ankle", "right_ankle"],
-      "pelvis-foot placement"
+      HIPS_ANKLES,
+      "front ankle horizontal offset from ipsilateral hip"
     ),
     contract(
       "first-step-acceleration",
       "armActionTiming",
       ["first_movement", "launch"],
-      [...ARM_CHAIN, "left_hip", "right_hip"],
-      "arm-pelvis timing"
+      ARM_CHAIN,
+      "bilateral shoulder-elbow-wrist angle"
     ),
     contract(
       "first-step-acceleration",
       "headTorsoPelvisAlignment",
       ["set", "launch"],
-      TRUNK_PELVIS,
-      "trunk-pelvis alignment"
+      ["nose", ...SHOULDERS_HIPS],
+      "nose-shoulder-midpoint-hip-midpoint collinearity"
     ),
     contract(
       "first-step-acceleration",
       "wastedMotionPenalty",
       ["set", "first_movement"],
-      ["left_hip", "right_hip", "left_ankle", "right_ankle"],
-      "pre-launch displacement"
+      HIPS,
+      "hip-midpoint vertical variance"
     ),
     contract(
       "first-step-acceleration",
       "launchEfficiency",
       ["first_movement", "launch", "first_contact"],
-      FULL_CHAIN,
-      "whole-body launch trajectory",
+      SHOULDERS_HIPS,
+      "hip horizontal displacement normalized by shoulder-to-hip distance",
       {
         measurementCapability: "planar_kinematics",
         claimGuard:
-          "Launch efficiency is a video-derived movement proxy, not a direct measurement of propulsive force or mechanical efficiency.",
+          "Launch efficiency is a video-derived displacement proxy, not a direct measurement of propulsive force or mechanical efficiency.",
       }
     ),
   ],
@@ -126,65 +143,67 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "sprint-mechanics",
       "postureAndProjection",
       ["contact", "stance", "toe_off"],
-      TRUNK_PELVIS,
-      "trunk-pelvis sprint line"
+      SHOULDERS_HIPS,
+      "shoulder-midpoint to hip-midpoint trunk angle"
     ),
     contract(
       "sprint-mechanics",
       "shinAnglesAndStrikePattern",
       ["contact", "stance"],
-      LOWER_CHAIN,
-      "hip-knee-ankle strike line"
+      KNEES_ANKLES,
+      "bilateral knee-to-ankle shin angle"
     ),
     contract(
       "sprint-mechanics",
       "frontsideMechanics",
       ["swing"],
-      LOWER_CHAIN,
-      "frontside hip-knee-ankle recovery"
+      ["left_hip", "right_hip", "left_knee", "right_knee"],
+      "hip-to-knee thigh angle"
     ),
     contract(
       "sprint-mechanics",
       "backsideRecoveryEfficiency",
       ["toe_off", "swing"],
-      LOWER_CHAIN,
-      "backside-to-frontside leg recovery"
+      ["left_hip", "right_hip", "left_knee", "right_knee"],
+      "hip-to-knee backside thigh angle"
     ),
     contract(
       "sprint-mechanics",
       "armActionRhythm",
       ["contact", "swing", "next_contact"],
       ARM_CHAIN,
-      "shoulder-elbow-wrist rhythm"
+      "bilateral shoulder-elbow-wrist angle symmetry"
     ),
     contract(
       "sprint-mechanics",
       "pelvisTrunkStability",
       ["contact", "stance", "swing"],
-      TRUNK_PELVIS,
-      "pelvis-trunk stability",
+      HIPS,
+      "hip-midpoint lateral variance",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
+        claimGuard:
+          "Current pelvisTrunkStability implementation uses hip-midpoint lateral variance only; trunk landmarks are not part of this metric yet.",
       }
     ),
     contract(
       "sprint-mechanics",
       "strideTimingRhythm",
       ["contact", "next_contact"],
-      ["left_ankle", "right_ankle", "left_hip", "right_hip"],
-      "contact-to-contact timing"
+      ["left_ankle", "right_ankle"],
+      "bilateral ankle-position rhythm proxy"
     ),
     contract(
       "sprint-mechanics",
       "contactEfficiencyProxy",
       ["contact", "stance", "toe_off"],
-      LOWER_CHAIN,
-      "stance/contact kinematic proxy",
+      ["left_ankle", "right_ankle"],
+      "ankle-position contact proxy",
       {
         measurementCapability: "planar_kinematics",
         claimGuard:
-          "Contact efficiency is inferred from video timing and positions; it is not direct ground-contact force, impulse, or force-time measurement.",
+          "Contact efficiency is inferred from ankle motion in video; it is not direct ground-contact force, impulse, or force-time measurement.",
       }
     ),
   ],
@@ -195,28 +214,28 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "loadingPosition",
       ["countermovement", "reversal"],
       LOWER_CHAIN,
-      "hip-knee-ankle loading chain"
+      "bilateral hip-knee-ankle loading angle"
     ),
     contract(
       "basic-jump-takeoff",
       "armSwingTiming",
       ["countermovement", "propulsion"],
-      [...ARM_CHAIN, "left_hip", "right_hip"],
-      "arm-load-propulsion timing"
+      WRISTS,
+      "bilateral wrist vertical displacement"
     ),
     contract(
       "basic-jump-takeoff",
       "hipKneeAnkleSequencing",
       ["reversal", "propulsion", "takeoff"],
       LOWER_CHAIN,
-      "hip-knee-ankle extension sequence"
+      "bilateral hip-knee-ankle extension angle"
     ),
     contract(
       "basic-jump-takeoff",
       "forceDirection",
       ["propulsion", "takeoff"],
-      FULL_CHAIN,
-      "body projection direction proxy",
+      SHOULDERS_HIPS,
+      "trunk/body projection direction proxy",
       {
         measurementCapability: "planar_kinematics",
         claimGuard:
@@ -227,15 +246,15 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "basic-jump-takeoff",
       "trunkPosition",
       ["countermovement", "propulsion"],
-      TRUNK_PELVIS,
-      "trunk-pelvis position"
+      SHOULDERS_HIPS,
+      "shoulder-midpoint to hip-midpoint trunk angle"
     ),
     contract(
       "basic-jump-takeoff",
       "symmetryBalance",
       ["countermovement", "takeoff"],
       LOWER_CHAIN,
-      "bilateral lower-chain symmetry",
+      "left-right knee-angle difference",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -245,15 +264,15 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "basic-jump-takeoff",
       "takeoffCoordination",
       ["reversal", "propulsion", "takeoff"],
-      [...FULL_CHAIN, ...ARM_CHAIN],
-      "whole-body takeoff timing"
+      LOWER_CHAIN,
+      "late-clip bilateral knee extension"
     ),
     contract(
       "basic-jump-takeoff",
       "landingPreparation",
       ["takeoff"],
-      FULL_CHAIN,
-      "takeoff shape preceding landing"
+      LOWER_CHAIN,
+      "late-clip bilateral knee angle"
     ),
   ],
 
@@ -262,8 +281,8 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "landing-mechanics",
       "footContactPosition",
       ["initial_contact"],
-      ["left_hip", "right_hip", "left_ankle", "right_ankle"],
-      "pelvis-foot contact position",
+      HIPS_ANKLES,
+      "ankle-midpoint horizontal offset from hip midpoint",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -273,8 +292,8 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "landing-mechanics",
       "kneeTracking",
       ["initial_contact", "peak_absorption"],
-      LOWER_CHAIN,
-      "hip-knee-ankle frontal tracking",
+      KNEES_ANKLES,
+      "knee horizontal offset from ankle",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -284,8 +303,8 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "landing-mechanics",
       "hipControl",
       ["initial_contact", "peak_absorption"],
-      [...TRUNK_PELVIS, "left_knee", "right_knee"],
-      "pelvis-hip absorption control",
+      HIPS,
+      "hip-midpoint vertical variance",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -295,15 +314,15 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "landing-mechanics",
       "trunkControl",
       ["initial_contact", "peak_absorption"],
-      TRUNK_PELVIS,
-      "trunk-pelvis control"
+      SHOULDERS_HIPS,
+      "shoulder-midpoint to hip-midpoint trunk angle"
     ),
     contract(
       "landing-mechanics",
       "pelvicStability",
       ["initial_contact", "peak_absorption", "stabilization"],
-      ["left_hip", "right_hip", "left_shoulder", "right_shoulder"],
-      "bilateral pelvic stability",
+      HIPS,
+      "left-right hip-height difference",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -314,7 +333,7 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "symmetry",
       ["initial_contact", "peak_absorption"],
       LOWER_CHAIN,
-      "bilateral lower-chain symmetry",
+      "left-right knee-angle difference",
       {
         measurementCapability: "planar_kinematics",
         precisionCapability: "multi_planar_kinematics",
@@ -325,7 +344,7 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "softnessForceAbsorptionProxy",
       ["initial_contact", "peak_absorption"],
       LOWER_CHAIN,
-      "lower-limb flexion absorption proxy",
+      "peak bilateral knee-flexion proxy",
       {
         measurementCapability: "planar_kinematics",
         claimGuard:
@@ -336,8 +355,8 @@ export const JOINT_MAP_METRIC_EVIDENCE_CONTRACTS: Record<
       "landing-mechanics",
       "recoveryBalance",
       ["peak_absorption", "stabilization"],
-      [...TRUNK_PELVIS, "left_ankle", "right_ankle"],
-      "post-landing stabilization"
+      HIPS,
+      "late-clip hip-midpoint lateral variance"
     ),
   ],
 };
