@@ -6,3 +6,4 @@ export * from "./phase-segmentation";
 export * from "./metric-evidence-contracts";
 export * from "./evidence-graph";
 export * from "./processing-plan";
+export * from "./temporal-features";
