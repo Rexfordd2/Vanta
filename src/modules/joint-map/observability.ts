@@ -4,10 +4,10 @@ import {
   LANDING_MECHANICS_CAMERA_ANGLES,
   SPRINT_MECHANICS_CAMERA_ANGLES,
 } from "@/modules/movements";
-import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import { MEASUREMENT_TIERS } from "./principles";
+import { getJointMapMovementContract } from "./movement-contracts";
 import type {
   JointMapCaptureAssessment,
   JointMapCaptureInput,
@@ -54,6 +54,26 @@ function meanLandmarkVisibility(input: JointMapCaptureInput): number {
   return clamp(mean * 100);
 }
 
+function requiredLandmarkVisibility(input: JointMapCaptureInput): number {
+  const contract = getJointMapMovementContract(input.movementId);
+  if (input.frames.length === 0 || contract.requiredLandmarks.length === 0) return 0;
+
+  let visibilityTotal = 0;
+  let expectedPoints = 0;
+
+  for (const frame of input.frames) {
+    for (const landmarkName of contract.requiredLandmarks) {
+      expectedPoints += 1;
+      const point = frame.landmarks[landmarkName];
+      visibilityTotal += point?.visibility ?? 0;
+    }
+  }
+
+  return expectedPoints > 0
+    ? clamp((visibilityTotal / expectedPoints) * 100)
+    : 0;
+}
+
 function temporalStats(input: JointMapCaptureInput): {
   spanMs: number;
   approximateSamplingHz: number | null;
@@ -78,12 +98,17 @@ function temporalStats(input: JointMapCaptureInput): {
   return { spanMs, approximateSamplingHz };
 }
 
-function frameCoverageScore(frameCount: number, spanMs: number): number {
-  if (frameCount < MIN_FRAMES_REQUIRED) return 20;
-  if (spanMs < 100) return 40;
-  if (frameCount >= 20 && spanMs >= 300) return 100;
-  if (frameCount >= 10 && spanMs >= 200) return 90;
-  if (frameCount >= MIN_FRAMES_REQUIRED && spanMs >= 120) return 75;
+function frameCoverageScore(
+  frameCount: number,
+  spanMs: number,
+  minimumFrames: number,
+  minimumTemporalSpanMs: number
+): number {
+  if (frameCount < minimumFrames) return 20;
+  if (spanMs < minimumTemporalSpanMs * 0.75) return 40;
+  if (frameCount >= 20 && spanMs >= Math.max(300, minimumTemporalSpanMs * 2)) return 100;
+  if (frameCount >= 10 && spanMs >= Math.max(200, minimumTemporalSpanMs * 1.5)) return 90;
+  if (frameCount >= minimumFrames && spanMs >= minimumTemporalSpanMs) return 75;
   return 60;
 }
 
@@ -105,14 +130,24 @@ export function assessJointMapCapture(
   input: JointMapCaptureInput
 ): JointMapCaptureAssessment {
   const policy = getCameraPolicy(input.movementId, input.cameraAngle);
+  const contract = getJointMapMovementContract(input.movementId);
   const frameCount = input.frames.length;
   const visibility = meanLandmarkVisibility(input);
+  const requiredVisibility = requiredLandmarkVisibility(input);
   const { spanMs, approximateSamplingHz } = temporalStats(input);
-  const coverageScore = frameCoverageScore(frameCount, spanMs);
+  const coverageScore = frameCoverageScore(
+    frameCount,
+    spanMs,
+    contract.minimumFrames,
+    contract.minimumTemporalSpanMs
+  );
   const cameraScore = cameraObservabilityScore(policy);
 
   const observabilityScore = clamp(
-    cameraScore * 0.4 + visibility * 0.35 + coverageScore * 0.25
+    cameraScore * 0.35 +
+      requiredVisibility * 0.3 +
+      visibility * 0.15 +
+      coverageScore * 0.2
   );
 
   const reasons: string[] = [];
@@ -131,41 +166,57 @@ export function assessJointMapCapture(
     reasons.push("Camera view is a fallback rather than the preferred scoring view.");
   }
 
-  if (frameCount < MIN_FRAMES_REQUIRED) {
+  if (frameCount < contract.minimumFrames) {
     reasons.push(
-      `Only ${frameCount} pose frames were available; at least ${MIN_FRAMES_REQUIRED} are required.`
+      `Only ${frameCount} pose frames were available; at least ${contract.minimumFrames} are required.`
     );
-  } else if (spanMs < 120) {
+  } else if (spanMs < contract.minimumTemporalSpanMs) {
     reasons.push("Temporal coverage is too short to support reliable movement sequencing.");
   } else if (frameCount < 10) {
     reasons.push("Frame coverage is adequate for geometry but limited for temporal sequencing.");
   }
 
+  if (requiredVisibility < 45) {
+    reasons.push(
+      "Movement-required landmarks are not visible enough for reliable joint-chain interpretation."
+    );
+  } else if (requiredVisibility < 70) {
+    reasons.push(
+      "Movement-required landmark visibility is usable but weak enough to limit confidence."
+    );
+  }
+
   if (visibility < 45) {
-    reasons.push("Mean landmark visibility is too low for reliable joint-chain interpretation.");
+    reasons.push("Overall landmark visibility is too low for reliable interpretation.");
   } else if (visibility < 70) {
-    reasons.push("Landmark visibility is usable but weak enough to limit confidence.");
+    reasons.push("Overall landmark visibility is usable but weak enough to limit confidence.");
   }
 
   let decision: JointMapCaptureAssessment["decision"] = "score";
   let confidenceCap = 95;
 
   if (
-    frameCount < MIN_FRAMES_REQUIRED ||
+    frameCount < contract.minimumFrames ||
+    requiredVisibility < 45 ||
     visibility < 45 ||
     !policy
   ) {
     decision = "recapture";
     confidenceCap = 29;
   } else if (
-    spanMs < 120 ||
+    spanMs < contract.minimumTemporalSpanMs ||
     policy.support === "low-confidence" ||
     policy.scoringSupport === "limited" ||
     observabilityScore < 70
   ) {
     decision = "review";
     confidenceCap = 54;
-  } else if (policy.support === "fallback" || visibility < 70 || observabilityScore < 85) {
+  } else if (
+    policy.support === "fallback" ||
+    requiredVisibility < 70 ||
+    visibility < 70 ||
+    observabilityScore < 85
+  ) {
     decision = "review";
     confidenceCap = 79;
   }
@@ -184,6 +235,7 @@ export function assessJointMapCapture(
     temporalSpanMs: spanMs,
     approximateSamplingHz,
     meanLandmarkVisibility: visibility,
+    requiredLandmarkVisibility: requiredVisibility,
     cameraSupport,
     scoringSupport,
     reasons,
