@@ -1,3 +1,0 @@
-{
-  "buildCommand": "bash scripts/verify-joint-map-phase.sh"
-}
