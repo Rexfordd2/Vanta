@@ -2,6 +2,11 @@ import type { MovementScoringResult } from "@/types/analysis";
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import type { DetectedFault } from "@/types/faults";
+import type {
+  JointMapEvidenceGraph,
+  JointMapPhaseEvent,
+  JointMapTemporalFeatureSet,
+} from "@/modules/joint-map/types";
 
 export interface MetricObservation {
   metricId: string;
@@ -58,6 +63,9 @@ export interface LandmarkExtractionResult {
   metricObservations: MetricObservation[];
   overallConfidence: number;
   notes: string[];
+  phaseEvents?: JointMapPhaseEvent[];
+  evidenceGraph?: JointMapEvidenceGraph;
+  temporalFeatures?: JointMapTemporalFeatureSet;
 }
 
 export interface PoseEstimationRequest extends AnalysisRequest {

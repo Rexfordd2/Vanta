@@ -414,6 +414,41 @@ describe("landmark ingestion path", () => {
 
     expect(result.notes.join(" ").toLowerCase()).toContain("front angle");
   });
+
+
+  it("caps low-confidence camera views below athlete auto-publish", () => {
+    const frames = goodFrames(launchPose, MIN_FRAMES_REQUIRED + 8);
+    const result = productionHybridAdapter.analyze({
+      repId: "observability-front-hold",
+      movementId: "first-step-acceleration",
+      cameraAngle: "front",
+      rawPayload: withFrames(frames),
+    });
+
+    expect(result.provider).toBe("vanta-rule-engine");
+    expect(result.confidenceScore).toBeLessThanOrEqual(54);
+    expect(result.confidenceRating.requiresReview).toBe(true);
+    expect(result.publishedToAthlete).toBe(false);
+    expect(result.notes.join(" ")).toContain("Joint-map observability");
+  });
+
+  it("refuses an unsupported movement view before metric scoring", () => {
+    const frames = goodFrames(jumpLoadPose, MIN_FRAMES_REQUIRED + 8);
+    const result = productionHybridAdapter.analyze({
+      repId: "observability-unsupported-view",
+      movementId: "basic-jump-takeoff",
+      cameraAngle: "rear",
+      rawPayload: withFrames(frames),
+    });
+
+    expect(result.provider).toBe("vanta-insufficient-data");
+    expect(result.metricScores).toHaveLength(0);
+    expect(result.publishedToAthlete).toBe(false);
+    expect(result.confidenceRating.requiresReview).toBe(true);
+    expect(result.confidenceRating.reasons.join(" ")).toContain(
+      "Capture observability was not sufficient"
+    );
+  });
 });
 
 describe("frame count enforcement", () => {

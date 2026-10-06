@@ -11,6 +11,9 @@
 import type { AnalysisCameraAngle } from "@/types/analysis";
 import type { MovementId } from "@/types/movements";
 import type { LandmarkFrame, LandmarkExtractionResult, LandmarkPoint, MetricObservation } from "./types";
+import { segmentMovementPhases } from "@/modules/joint-map/phase-segmentation";
+import { buildJointMapEvidenceGraph } from "@/modules/joint-map/evidence-graph";
+import { deriveJointMapTemporalFeatures } from "@/modules/joint-map/temporal-features";
 
 // Minimum frames required before extraction is attempted.
 export const MIN_FRAMES_REQUIRED = 5;
@@ -1251,21 +1254,65 @@ export function extractMetricsFromFrames(
     return null;
   }
 
+  let extraction: LandmarkExtractionResult | null = null;
+
   if (movementId === "first-step-acceleration") {
-    return extractFirstStepAcceleration(frames, cameraAngle);
+    extraction = extractFirstStepAcceleration(frames, cameraAngle);
+  } else if (movementId === "sprint-mechanics") {
+    extraction = extractSprintMechanics(frames, cameraAngle);
+  } else if (movementId === "basic-jump-takeoff") {
+    extraction = extractBasicJumpTakeoff(frames, cameraAngle);
+  } else if (movementId === "landing-mechanics") {
+    extraction = extractLandingMechanics(frames, cameraAngle);
   }
 
-  if (movementId === "sprint-mechanics") {
-    return extractSprintMechanics(frames, cameraAngle);
+  if (extraction === null) {
+    return null;
   }
 
-  if (movementId === "basic-jump-takeoff") {
-    return extractBasicJumpTakeoff(frames, cameraAngle);
-  }
+  const phaseSegmentation = segmentMovementPhases({
+    movementId,
+    cameraAngle,
+    frames,
+  });
+  const phaseSummary =
+    phaseSegmentation.events.length > 0
+      ? phaseSegmentation.events
+          .map(
+            (event) =>
+              `${event.phaseId}@${Math.round(event.timestampMs)}ms(c=${event.confidenceScore})`
+          )
+          .join(", ")
+      : "none";
+  const temporalFeatures = deriveJointMapTemporalFeatures({
+    movementId,
+    frames,
+    phaseEvents: phaseSegmentation.events,
+  });
+  const evidenceGraph = buildJointMapEvidenceGraph({
+    movementId,
+    cameraAngle,
+    frames,
+    metricObservations: extraction.metricObservations,
+    phaseEvents: phaseSegmentation.events,
+    temporalFeatures,
+  });
+  const claimGuards = evidenceGraph.warnings.filter((warning) =>
+    warning.includes("claim guard:")
+  );
 
-  if (movementId === "landing-mechanics") {
-    return extractLandingMechanics(frames, cameraAngle);
-  }
-
-  return null;
+  return {
+    ...extraction,
+    phaseEvents: phaseSegmentation.events,
+    evidenceGraph,
+    temporalFeatures,
+    notes: [
+      ...extraction.notes,
+      `Video-derived phase proxies: ${phaseSummary}.`,
+      `Evidence graph tiers: minimum=${evidenceGraph.minimumMeasurementTier}; precision=${evidenceGraph.precisionMeasurementTier}.`,
+      `Temporal diagnostics: quality=${temporalFeatures.quality}; approxHz=${temporalFeatures.approximateSamplingHz ?? "unknown"}; maxGapMs=${temporalFeatures.maxFrameGapMs ?? "unknown"}.`,
+      ...claimGuards.map((guard) => `Evidence guard: ${guard}`),
+      ...phaseSegmentation.notes,
+    ],
+  };
 }
