@@ -255,7 +255,7 @@ export function AthleteHomeScreen() {
     : "Upload clip";
 
   const secondaryCtas = FLAGS.gameMode
-    ? [{ label: "Game modes", href: "/app/game-modes" as Route }]
+    ? [{ label: "Arcade", href: "/app/game-modes" as Route }]
     : [
         { label: "Grade", href: "/app/grade" as Route },
         { label: "Progress", href: "/app/progress" as Route },
@@ -361,7 +361,7 @@ export function AthleteHomeScreen() {
                       focusRingClass
                     )}
                   >
-                    Explore modes
+                    Open Arcade
                   </Link>
                 ) : null}
               </div>
@@ -666,7 +666,7 @@ export function AthleteHomeScreen() {
             <div className="mb-3 flex items-end justify-between gap-3">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-fg-muted">
-                  Phase-1 trials
+                  Movement lanes
                 </p>
                 <p className="mt-1 text-sm text-fg-subtle">Jump into any lane — same capture flow.</p>
               </div>
