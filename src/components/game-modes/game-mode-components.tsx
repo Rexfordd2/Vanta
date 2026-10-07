@@ -408,7 +408,7 @@ export function GameScoreBreakdown({ result }: { result: TrainingGameResultViewM
       description="Movement-specific supporting metrics. Missing measurements stay missing."
       status={<Gauge className="size-4 text-fg-subtle" aria-hidden />}
     >
-      <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:px-5">
+      <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-2 sm:px-5">
         {result.categoryBreakdown.map((row) => (
           <MetricReadout
             key={row.id}
@@ -525,7 +525,7 @@ export function ChallengeFriendCTA({ challengeName }: { challengeName: string })
       description={`${challengeName} stays in your private attempt history. Public challenge sharing is not enabled in this pilot.`}
       status={<SignalState tone="stable">Private</SignalState>}
     >
-      <div className="flex items-center gap-2 px-4 py-3 text-xs text-fg-subtle sm:px-5">
+      <div className="flex items-start gap-2 px-4 py-3 text-xs leading-relaxed text-fg-subtle sm:items-center sm:px-5">
         <Radar className="size-4 shrink-0 text-signal-stable" aria-hidden />
         Share mechanics can be added later without turning personal history into a fake global ranking.
       </div>

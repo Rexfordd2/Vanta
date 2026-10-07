@@ -217,6 +217,7 @@ No ambient particles, continuous glow loops, or decorative motion on analysis/re
 - Phone-width metric and status groups stack by default; 2–3 column technical grids begin at `sm`
 - Panel title/status rows stack on phones before returning to horizontal alignment at `sm`
 - Dense metrics may use multi-column grids only after labels and movement names remain readable
+- Result breakdowns follow the same phone-first stacking rule as challenge briefs
 - Do not add mode-specific breakpoint logic; responsive behavior belongs in shared primitives and shared Arcade surfaces
 
 ## Pilot scope

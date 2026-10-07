@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   GameAttemptHistory,
   GameResultSummary,
+  GameScoreBreakdown,
   JointMapEvidencePanel,
 } from "@/components/game-modes/game-mode-components";
 import {
@@ -165,6 +166,9 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     const detailMarkup = renderToStaticMarkup(
       <ChallengeDetailPanel challenge={challenge} />
     );
+    const breakdownMarkup = renderToStaticMarkup(
+      <GameScoreBreakdown result={result} />
+    );
 
     expect(hubMarkup).toContain("grid-cols-1");
     expect(hubMarkup).toContain("sm:grid-cols-3");
@@ -172,6 +176,8 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     expect(heroMarkup).toContain("sm:grid-cols-2");
     expect(detailMarkup).toContain("grid-cols-1");
     expect(detailMarkup).toContain("sm:grid-cols-2");
+    expect(breakdownMarkup).toContain("grid-cols-1");
+    expect(breakdownMarkup).toContain("sm:grid-cols-2");
   });
 
   it("gives Athletic Trials a benchmark-specific hierarchy without a separate component tree", () => {
