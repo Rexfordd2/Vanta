@@ -249,11 +249,6 @@ function toLeaderboardRows(
   }));
 }
 
-function derivePercentilePlaceholder(rank: number | null): number | null {
-  if (rank == null) return null;
-  return Math.max(1, 100 - Math.min((rank - 1) * 7, 95));
-}
-
 function deriveChallengeCategoryScores(
   result: TrainingGameResultViewModel
 ): Record<string, number> {
@@ -374,7 +369,10 @@ export async function finalizeTrainingGameAttemptAction(
     leaderboard.find((entry) => entry.attemptId === attemptId)?.rank ?? null;
   const personalBest =
     leaderboard.find((entry) => entry.attemptId !== attemptId)?.totalScore ?? null;
-  const percentilePlaceholder = derivePercentilePlaceholder(currentRank);
+  // No population percentile is derived from personal attempt history.
+  // Keep the internal personal-order value for compatibility, but do not
+  // convert it into a population claim.
+  const percentilePlaceholder = null;
 
   const result = mapTrainingGameScoreToResultViewModel({
     mode,
