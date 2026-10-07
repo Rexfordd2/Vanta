@@ -32,7 +32,7 @@ export function SignalState({
   return (
     <span
       className={cn(
-        "inline-flex min-h-6 items-center rounded-sm border px-2 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em]",
+        "inline-flex min-h-6 max-w-full items-center rounded-sm border px-2 py-1 text-center font-mono text-[10px] font-medium uppercase leading-tight tracking-[0.14em]",
         toneStyles[tone],
         className
       )}
@@ -85,15 +85,15 @@ export function InstrumentPanel({
       />
       {(eyebrow || title || description || status) ? (
         <div className="border-b border-edge/55 px-4 py-4 sm:px-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
+          <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between sm:gap-4">
+            <div className="min-w-0 w-full">
               {eyebrow ? <p className="label mb-1">{eyebrow}</p> : null}
               {title ? <h2 className="text-lg font-semibold leading-tight text-fg">{title}</h2> : null}
               {description ? (
                 <p className="mt-1.5 text-sm leading-relaxed text-fg-subtle">{description}</p>
               ) : null}
             </div>
-            {status ? <div className="shrink-0">{status}</div> : null}
+            {status ? <div className="max-w-full sm:shrink-0">{status}</div> : null}
           </div>
         </div>
       ) : null}
@@ -124,7 +124,7 @@ export function MetricReadout({
       )}
     >
       <p className="font-mono text-[9px] uppercase tracking-[0.16em] text-fg-subtle">{label}</p>
-      <div className="mt-1 font-mono text-xl font-semibold tabular-nums text-fg">{value}</div>
+      <div className="mt-1 break-words font-mono text-xl font-semibold tabular-nums text-fg">{value}</div>
       {detail ? <div className="mt-1 text-[11px] leading-snug text-fg-subtle">{detail}</div> : null}
     </div>
   );
@@ -218,9 +218,9 @@ export function PrimaryReadout({
         aria-hidden
       />
       <div className="relative">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:justify-between sm:gap-4">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-fg-subtle">{label}</p>
-          {status ? <div className="shrink-0">{status}</div> : null}
+          {status ? <div className="max-w-full sm:shrink-0">{status}</div> : null}
         </div>
         <div className="mt-2 font-mono text-5xl font-semibold leading-none tracking-[-0.05em] tabular-nums text-fg">
           {value}

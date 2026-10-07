@@ -8,10 +8,12 @@ import {
 import {
   ChallengeDetailPanel,
   GameModeHero,
+  GameModesHub,
 } from "@/components/game-modes/arcade-mode-surfaces";
 import {
   getTrainingGameChallenge,
   getTrainingGameMode,
+  listTrainingGameModes,
 } from "@/lib/game/training-game-config";
 import type { TrainingGameResultViewModel } from "@/types/training-games";
 
@@ -122,6 +124,54 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     expect(markup).toContain("Personal best");
     expect(markup).toContain("not a population leaderboard");
     expect(markup).not.toContain("Leaderboard Preview");
+  });
+
+  it("keeps all Arcade modes distinct through the same presentation system", () => {
+    const rhythm = renderToStaticMarkup(
+      <GameModeHero mode={getTrainingGameMode("just-lift")!} />
+    );
+    const mission = renderToStaticMarkup(
+      <GameModeHero mode={getTrainingGameMode("apocalyptic-training")!} />
+    );
+    const benchmark = renderToStaticMarkup(
+      <GameModeHero mode={getTrainingGameMode("athletic-trials")!} />
+    );
+
+    expect(rhythm).toContain("Rhythm lane");
+    expect(rhythm).toContain("Rhythm");
+    expect(mission).toContain("Mission lane");
+    expect(mission).toContain("Mission");
+    expect(benchmark).toContain("Benchmark lane");
+    expect(benchmark).toContain("Personal benchmark");
+  });
+
+  it("keeps phone layouts stacked before expanding technical grids at sm", () => {
+    const mode = getTrainingGameMode("athletic-trials")!;
+    const challenge = getTrainingGameChallenge(
+      "athletic-trials",
+      "trial-first-step-explosion"
+    )!;
+    const hubMarkup = renderToStaticMarkup(
+      <GameModesHub
+        modes={listTrainingGameModes()}
+        challengeCounts={{
+          "just-lift": 5,
+          "apocalyptic-training": 5,
+          "athletic-trials": 5,
+        }}
+      />
+    );
+    const heroMarkup = renderToStaticMarkup(<GameModeHero mode={mode} />);
+    const detailMarkup = renderToStaticMarkup(
+      <ChallengeDetailPanel challenge={challenge} />
+    );
+
+    expect(hubMarkup).toContain("grid-cols-1");
+    expect(hubMarkup).toContain("sm:grid-cols-3");
+    expect(heroMarkup).toContain("grid-cols-1");
+    expect(heroMarkup).toContain("sm:grid-cols-2");
+    expect(detailMarkup).toContain("grid-cols-1");
+    expect(detailMarkup).toContain("sm:grid-cols-2");
   });
 
   it("gives Athletic Trials a benchmark-specific hierarchy without a separate component tree", () => {

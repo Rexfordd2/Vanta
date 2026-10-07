@@ -64,7 +64,7 @@ export function GameModeHero({ mode }: { mode: TrainingGameMode }) {
         )}
         aria-hidden
       />
-      <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:px-5">
+      <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-2 sm:px-5">
         <MetricReadout
           label="Purpose"
           value={presentation.purpose.value}
@@ -119,7 +119,7 @@ export function GameModeCard({
           aria-hidden
         />
       </div>
-      <div className="flex items-center justify-between border-t border-edge/55 px-4 py-3">
+      <div className="flex flex-col items-start gap-2 border-t border-edge/55 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
         <SignalState tone={presentation.statusTone}>
           {challengeCount}{" "}
           {challengeCount === 1
@@ -155,7 +155,7 @@ export function ChallengeCard({
       )}
     >
       <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:justify-between">
           <div className="min-w-0">
             <p className="label mb-1">{presentation.challengeNoun}</p>
             <p className="text-base font-semibold text-fg">{challenge.name}</p>
@@ -181,7 +181,7 @@ export function ChallengeCard({
           </div>
         ) : null}
 
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <MetricReadout
             label="Profile"
             value={formatMovementProfileLabel(challenge.movementId)}
@@ -233,7 +233,7 @@ export function ChallengeDetailPanel({
         </SignalState>
       }
     >
-      <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:px-5">
+      <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-2 sm:px-5">
         <MetricReadout
           label="Scoring profile"
           value={formatMovementProfileLabel(challenge.movementId)}
@@ -307,7 +307,7 @@ export function GameModesHub({
         tone="command"
         status={<SignalState tone="verified">Evidence first</SignalState>}
       >
-        <div className="grid grid-cols-3 gap-2 px-4 py-4 sm:px-5">
+        <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
           <MetricReadout
             label="Modes"
             value={modes.length}
