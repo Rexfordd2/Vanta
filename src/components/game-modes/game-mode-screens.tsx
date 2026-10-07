@@ -14,6 +14,7 @@ import {
   GameCaptureLauncher,
   GameLeaderboard,
   GameModeHero,
+  JointMapEvidencePanel,
   GameModesHub,
   GameResultSummary,
   GameScoreBreakdown,
@@ -54,7 +55,7 @@ export function GameModesHubScreen() {
 
   return (
     <>
-      <AthleteHeader title="Game Modes" back={{ href: "/app" as Route, label: "Today" }} />
+      <AthleteHeader title="Arcade" back={{ href: "/app" as Route, label: "Today" }} />
       <main className={athleteMainStack()}>
         <GameModesHub modes={modes} challengeCounts={challengeCounts} />
       </main>
@@ -66,7 +67,7 @@ export function GameModeDetailScreen({ mode }: { mode: TrainingGameMode }) {
   const challenges = listChallengesForMode(mode.id);
   return (
     <>
-      <AthleteHeader title={mode.name} back={{ href: "/app/game-modes" as Route, label: "Game Modes" }} />
+      <AthleteHeader title={mode.name} back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
       <main className={athleteMainStack()}>
         <GameModeHero mode={mode} />
         <section className="grid grid-cols-1 gap-3">
@@ -101,7 +102,7 @@ export function ChallengeStartScreen({
             title="Challenge not found"
             detail="This challenge no longer exists."
             actionHref={"/app/game-modes" as Route}
-            actionLabel="Back to game modes"
+            actionLabel="Back to Arcade"
           />
         </main>
       </>
@@ -179,7 +180,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
             title="Attempt unavailable"
             detail={error ?? "This attempt could not be loaded."}
             actionHref={"/app/game-modes" as Route}
-            actionLabel="Back to game modes"
+            actionLabel="Back to Arcade"
           />
         </main>
       </>
@@ -187,6 +188,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
   }
 
   const challenge = getTrainingGameChallenge(attempt.gameModeId, attempt.challengeId);
+  const mode = getTrainingGameMode(attempt.gameModeId);
   const captureHref =
     `/app/grade?movement=${encodeURIComponent(challenge?.movementId ?? "first-step-acceleration")}&gameModeId=${encodeURIComponent(attempt.gameModeId)}&challengeId=${encodeURIComponent(attempt.challengeId)}&attemptId=${encodeURIComponent(attempt.attemptId)}`;
 
@@ -194,10 +196,9 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
     <>
       <AthleteHeader title="Attempt" back={{ href: "/app/game-modes" as Route }} />
       <main className={athleteMainStack()}>
-        <LoadingState
-          title={challenge?.name ?? "Training Attempt"}
-          detail="Capture or upload your movement, then process for game scoring."
-        />
+        {challenge && mode ? (
+          <ChallengeDetailPanel challenge={challenge} modeName={mode.name} />
+        ) : null}
         <GameCaptureLauncher captureHref={captureHref} repCaptureId={attempt.repCaptureId} />
         {!attempt.repCaptureId ? (
           <p className="text-center text-xs text-fg-subtle">
@@ -212,7 +213,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
               window.location.assign(`/app/game-modes/result/${attempt.attemptId}`)
             }
           >
-            Open Game Result
+            Open result
           </Button>
         ) : null}
       </main>
@@ -273,9 +274,9 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
   if (loading) {
     return (
       <>
-        <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+        <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
         <main className={athleteMainStack()}>
-          <LoadingState title="Building game result..." detail="Processing your score and leaderboard." />
+          <LoadingState title="Building result..." detail="Checking evidence and preparing your personal result." />
         </main>
       </>
     );
@@ -288,14 +289,33 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
         : null;
     return (
       <>
-        <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+        <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
         <main className={athleteMainStack()}>
           <GameResultSummary result={result} />
+          <JointMapEvidencePanel result={result} />
           <GameScoreBreakdown result={result} />
           <PersonalBestCard score={result.personalBest} delta={delta} />
           <GameLeaderboard entries={leaderboard} />
           <ChallengeFriendCTA challengeName={result.challenge.name} />
-          <Button type="button" variant="secondary" onClick={() => window.location.assign(`/app/game-modes/${result.mode.id}`)}>
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={() =>
+              window.location.assign(
+                `/app/game-modes/${result.mode.id}/${result.challenge.id}`
+              )
+            }
+          >
+            Run it back
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            onClick={() => window.location.assign(`/app/game-modes/${result.mode.id}`)}
+          >
             Back to {result.mode.name}
           </Button>
         </main>
@@ -325,7 +345,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
 
   return (
     <>
-      <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+      <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
       <main className={athleteMainStack()}>
         {isLowConfidenceFailure ? (
           <GameLowConfidenceResultCard
