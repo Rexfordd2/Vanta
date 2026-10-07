@@ -13,7 +13,10 @@ const actionsSource = readFileSync(
 describe("athlete analysis reporting contract", () => {
   it("reports only after the shared analysis helper persists its result", () => {
     const persistedAt = helperSource.indexOf("writeRepAnalysis(supabase, payload)");
-    const reportedAt = helperSource.indexOf("reportVantaAssessmentToAthleteHouze");
+    const reportedAt = helperSource.indexOf(
+      "reportVantaAssessmentToAthleteHouze({",
+      persistedAt
+    );
     expect(persistedAt).toBeGreaterThanOrEqual(0);
     expect(reportedAt).toBeGreaterThan(persistedAt);
     expect(helperSource).toContain("sourceAthleteId: userId");
