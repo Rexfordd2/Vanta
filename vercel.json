@@ -1,3 +1,0 @@
-{
-  "buildCommand": "bash scripts/verify-vanta-ui-2-cleanup.sh"
-}
