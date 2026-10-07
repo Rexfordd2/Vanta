@@ -67,8 +67,8 @@ export const BRAND = {
       /** Core tool: record/upload a rep for grading */
       grade: "Grade",
       capture: "Grade",
-      /** Trials hub tab — shortened for bottom bar (see gameMode for full name). */
-      trials: "Trials",
+      /** Optional athlete-directed game surface. Coach-assigned Vanta Trials remains a separate concept. */
+      trials: "Arcade",
       /** Rep history / trends hub */
       progress: "History",
     },
