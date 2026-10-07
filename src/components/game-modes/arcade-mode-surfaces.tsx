@@ -25,6 +25,12 @@ import {
   ARCADE_EARNINGS_VISION,
   ARCADE_REWARD_CONTRACT,
 } from "@/lib/game/arcade-competition";
+import { ARCADE_SPONSORED_EVENTS } from "@/config/arcade-sponsored-events";
+import { listPrizeFloorSponsoredEvents } from "@/lib/game/arcade-sponsored-events";
+import {
+  SponsoredEventCard,
+  SponsorReadyEmptyState,
+} from "@/components/game-modes/sponsored-event-surfaces";
 
 const visualBorderClass: Record<ArcadeModeVisual, string> = {
   rhythm: "border-signal-stable/30",
@@ -297,6 +303,10 @@ export function ChallengeDetailPanel({
 }
 
 export function ArcadeCompetitionOverview() {
+  const sponsoredEvents = listPrizeFloorSponsoredEvents(
+    ARCADE_SPONSORED_EVENTS
+  );
+
   return (
     <div className="space-y-3">
       <InstrumentPanel
@@ -354,6 +364,24 @@ export function ArcadeCompetitionOverview() {
           />
         </div>
       </InstrumentPanel>
+
+      <section className="space-y-2" aria-label="Sponsored cash boards">
+        <div className="flex items-center justify-between gap-3 px-1">
+          <p className="label">Sponsored cash boards</p>
+          <SignalState tone="stable">
+            {sponsoredEvents.length > 0 ? `${sponsoredEvents.length} public` : "Ready"}
+          </SignalState>
+        </div>
+        {sponsoredEvents.length > 0 ? (
+          <div className="grid grid-cols-1 gap-3">
+            {sponsoredEvents.map((event) => (
+              <SponsoredEventCard key={event.id} event={event} />
+            ))}
+          </div>
+        ) : (
+          <SponsorReadyEmptyState />
+        )}
+      </section>
 
       <InstrumentPanel
         eyebrow="Pro board / roadmap"
