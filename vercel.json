@@ -1,0 +1,3 @@
+{
+  "buildCommand": "bash scripts/verify-sponsor-ready-arcade.sh"
+}
