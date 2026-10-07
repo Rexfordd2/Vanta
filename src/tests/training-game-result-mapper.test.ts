@@ -44,7 +44,6 @@ describe("training game score mapper", () => {
       score: baseScore,
       personalBest: 85,
       currentRank: 2,
-      percentilePlaceholder: 86,
     });
 
     expect(view.attempt.totalScore).toBe(82);
@@ -61,7 +60,6 @@ describe("training game score mapper", () => {
       score: baseScore,
       personalBest: null,
       currentRank: null,
-      percentilePlaceholder: null,
     });
 
     const missing = view.categoryBreakdown.filter((row) => row.value == null);
@@ -85,7 +83,6 @@ describe("training game score mapper", () => {
       },
       personalBest: null,
       currentRank: null,
-      percentilePlaceholder: null,
     });
 
     const completionRow = view.categoryBreakdown.find((row) => row.id === "completion");
