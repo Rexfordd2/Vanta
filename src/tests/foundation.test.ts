@@ -34,6 +34,7 @@ describe("BRAND constants", () => {
 
   it("has the correct game mode name", () => {
     expect(BRAND.gameMode).toBe("Vanta Trials");
+    expect(BRAND.nav.athlete.arena).toBe("Arena");
   });
 
   it("has the core line", () => {

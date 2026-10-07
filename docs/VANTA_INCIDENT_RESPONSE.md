@@ -41,6 +41,8 @@ and `docs/deployment/SECRET_ROTATION_CHECKLIST.md`.
 - Internal: single incident channel; avoid pasting signed URLs or PII into chat.
 - External: only after owner + counsel approve; use `/support` as contact path.
 - Users: prefer authenticated Settings messaging when available.
+- Day-to-day participant support channel, verification rules, and templates:
+  `docs/VANTA_SUPPORT_OPERATIONS.md`, `docs/VANTA_SUPPORT_TEMPLATES.md`.
 
 ## Post-incident
 

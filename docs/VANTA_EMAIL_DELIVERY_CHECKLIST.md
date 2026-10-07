@@ -15,7 +15,7 @@ Use this checklist before relying on invite or password-reset email in closed be
 | Custom SMTP enabled in Supabase Auth (or confirmed hosted sender) | Ops | ☐ | Dashboard → Authentication → Emails / SMTP |
 | From address is brand-appropriate (e.g. `noreply@…`) | Ops | ☐ | Avoid raw `mail.app.supabase.io` for customer-facing beta if possible |
 | SPF / DKIM / DMARC pass for sending domain | Ops | ☐ | DNS for the SMTP domain |
-| Reply-to / bounce handling documented | Ops | ☐ | |
+| Reply-to / bounce handling documented | Ops | ☐ | Auth transactional mail may use no-reply; **participant support** must Reply-To a monitored org mailbox — see `VANTA_SUPPORT_OPERATIONS.md` |
 
 ---
 

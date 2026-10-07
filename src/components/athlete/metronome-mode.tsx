@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Route } from "next";
+import { useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,6 +27,7 @@ import {
   type BeatTempoRelation,
 } from "@/lib/game/beat-sync";
 import { computeRhythmScore } from "@/lib/game/rhythm-scoring";
+import { buildJustLiftArenaMeta } from "@/lib/arena/just-lift";
 import { MusicBankPanel } from "@/components/athlete/music-bank-panel";
 import {
   submitChallengeAttemptAction,
@@ -106,7 +108,15 @@ interface RepTimestamp {
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export function MetronomeModeScreen() {
+export function MetronomeModeScreen({
+  arenaReturn = false,
+}: {
+  arenaReturn?: boolean;
+}) {
+  const router = useRouter();
+  const backHref = (
+    arenaReturn ? "/app/arena/games/just-lift?path=music" : "/app/game-modes/just-lift"
+  ) as Route;
   // Settings
   const [bpmInput, setBpmInput] = useState(String(DEFAULT_BPM));
   const [bpm, setBpm] = useState(DEFAULT_BPM);
@@ -435,11 +445,27 @@ export function MetronomeModeScreen() {
           repTimestampsMs: repTimestamps.map((r) => r.capturedAt),
           scoreModel: "Metronome: tempo accuracy from rep timing vs target BPM.",
           ...(musicTrackPayload ? { musicTrack: musicTrackPayload } : {}),
+          ...(arenaReturn
+            ? {
+                arena: buildJustLiftArenaMeta({
+                  path: "music",
+                  objective: "rhythm",
+                  loadClass: "bodyweight",
+                  exerciseType: METRONOME_EXERCISE_TYPE,
+                  targetBpm: safeBpm,
+                }),
+              }
+            : {}),
         },
       });
 
       if (!saved.ok) {
         setScoreError(saved.error);
+        return;
+      }
+
+      if (arenaReturn) {
+        router.push(`/app/arena/games/just-lift/result/${saved.attempt.id}` as Route);
         return;
       }
 
@@ -466,7 +492,7 @@ export function MetronomeModeScreen() {
       <>
         <AthleteHeader
           title="Metronome"
-          back={{ href: "/app/game-modes/just-lift" as Route, label: "Just Lift" }}
+          back={{ href: backHref, label: "Just Lift" }}
         />
         <main className={athleteMainSpaced()}>
           <EmptyState
@@ -497,7 +523,7 @@ export function MetronomeModeScreen() {
     <>
       <AthleteHeader
         title="Metronome"
-          back={{ href: "/app/game-modes/just-lift" as Route, label: "Just Lift" }}
+          back={{ href: backHref, label: "Just Lift" }}
       />
       <main className={athleteMainStack()}>
         {/* Header card */}

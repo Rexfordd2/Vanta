@@ -7,7 +7,7 @@ import { signupAction } from "../actions";
 export const metadata = { title: "Invite Required" };
 
 interface Props {
-  searchParams: Promise<{ error?: string }>;
+  searchParams: Promise<{ error?: string; next?: string }>;
 }
 
 /**
@@ -15,7 +15,7 @@ interface Props {
  * Account creation requires a valid invitation delivered by email.
  */
 export default async function SignupPage({ searchParams }: Props) {
-  const { error } = await searchParams;
+  const { error, next } = await searchParams;
 
   return (
     <>
@@ -57,7 +57,7 @@ export default async function SignupPage({ searchParams }: Props) {
 
       <div className="flex flex-col gap-3">
         <Link
-          href="/login"
+          href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
           className={linkButtonClasses({ variant: "primary", size: "md" })}
         >
           Sign in

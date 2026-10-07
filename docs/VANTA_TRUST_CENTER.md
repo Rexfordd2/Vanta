@@ -34,6 +34,7 @@ Operational summary of how Vanta protects youth-athlete video and performance da
 | `/beta-consent` | Beta acknowledgements |
 | `/video-data-use` | Video & performance-data explanation |
 | `/support` | Contact / deletion / export path |
+| `docs/VANTA_SUPPORT_OPERATIONS.md` | Approved support channel, verification, escalation |
 | Settings → Privacy & data | In-app deletion & export **requests** |
 
 ## Security controls (app)
@@ -42,6 +43,7 @@ Operational summary of how Vanta protects youth-athlete video and performance da
 - Rate limits: auth, invite, analyze, events, checkout, upload-initiation, privacy requests
 - Origin checks on mutating cookie-auth API routes
 - Safe relative redirect allowlist
+- Arena party display uses opt-in adult labels only (`arena_display_label`); minors stay `Athlete`
 - Upload MIME + size + duration gates
 - No stack traces in public API responses (production)
 - Stripe webhook signature verification + idempotent writes

@@ -477,6 +477,7 @@ export function RealRepResultScreen() {
             gameModeId={data.gameModeId}
             challengeId={data.challengeId}
             movementId={data.movementId}
+            arenaGame={data.arenaGame}
           />
         ) : null}
         <UnconfidentClipGuidance

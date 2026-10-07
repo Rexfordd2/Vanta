@@ -8,14 +8,22 @@ import { acceptInviteAction } from "../actions";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
 
+import { parseSafeReturnPath } from "@/lib/trust/safe-redirect";
+
 export const metadata = { title: "You're Invited" };
 
 interface Props {
-  searchParams: Promise<{ coach?: string; error?: string; invite_uid?: string }>;
+  searchParams: Promise<{
+    coach?: string;
+    error?: string;
+    invite_uid?: string;
+    next?: string;
+  }>;
 }
 
 export default async function InvitePage({ searchParams }: Props) {
-  const { coach, error, invite_uid: inviteUserIdFromComplete } = await searchParams;
+  const { coach, error, invite_uid: inviteUserIdFromComplete, next } = await searchParams;
+  const safeNext = parseSafeReturnPath(next);
 
   // Check whether the athlete arrived here with a valid session.
   // The auth/callback route exchanges the OTP token before redirecting here.
@@ -113,6 +121,7 @@ export default async function InvitePage({ searchParams }: Props) {
 
       {hasSession ? (
         <form action={acceptInviteAction} className="flex flex-col gap-4">
+          {safeNext ? <input type="hidden" name="next" value={safeNext} /> : null}
           <FormField
             id="fullName"
             name="fullName"
@@ -142,7 +151,7 @@ export default async function InvitePage({ searchParams }: Props) {
             link, or sign in if you already have an account.
           </p>
           <Link
-            href="/login"
+            href={safeNext ? `/login?next=${encodeURIComponent(safeNext)}` : "/login"}
             className={linkButtonClasses({ variant: "secondary", size: "sm" })}
           >
             Sign In Instead

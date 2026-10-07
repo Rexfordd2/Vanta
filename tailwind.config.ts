@@ -90,10 +90,18 @@ const config: Config = {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(0)" },
         },
+        "arena-record-burst": {
+          "0%": { opacity: "0", transform: "scale(0.88)" },
+          "14%": { opacity: "1", transform: "scale(1.05)" },
+          "24%": { transform: "scale(1)" },
+          "78%": { opacity: "1" },
+          "100%": { opacity: "0", transform: "scale(1)" },
+        },
       },
       animation: {
         "vanta-reveal": "vanta-reveal 320ms cubic-bezier(0.25, 0.46, 0.45, 1) forwards",
         "vanta-progress": "vanta-progress 720ms cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite",
+        "arena-record-burst": "arena-record-burst 1.8s ease-out both",
       },
     },
   },

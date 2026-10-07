@@ -1,0 +1,807 @@
+"use server";
+
+import { getTrainingGameScoreForAthleteAction } from "@/app/app/actions";
+import { startJustLiftArenaAttemptAction } from "@/app/app/arena-just-lift-actions";
+import { issueArenaChallengeFromAttemptAction } from "@/app/app/arena-challenge-actions";
+import { isArenaCameraGameSlug, isArenaPackSlug } from "@/lib/arena/game-definition";
+import { getArenaGameDefinition, optionForArenaGame } from "@/lib/arena/game-pack";
+import {
+  JUST_LIFT_GAME_SLUG,
+  isJustLiftLoadClass,
+  isJustLiftObjective,
+  isJustLiftPath,
+  type JustLiftLoadClass,
+  type JustLiftObjective,
+  type JustLiftPath,
+} from "@/lib/arena/just-lift";
+import { getArenaMatch, getArenaRoom, listArenaMatchPlayers, listArenaMatchResults } from "@/lib/arena/match-service";
+import {
+  canIssueArenaChallengeFromAttempt,
+  lockPlayToChallengeMatch,
+} from "@/lib/arena/challenge-ui";
+import { arenaMeasurementLabel } from "@/lib/arena/measurement-class";
+import { ARENA_PARTY_UNSCORED_COPY } from "@/lib/arena/party-ui";
+import {
+  arenaPackPlayHref,
+  buildArenaPackMeta,
+  findPreviousPackBest,
+  packAttemptName,
+  packPersonalBestStatus,
+  parseArenaPackMeta,
+  pickArenaPackScore,
+  sanitizeReactRounds,
+  type ArenaPackMeta,
+} from "@/lib/arena/pack-attempt";
+import {
+  isCompleteReactSession,
+  medianReactMs,
+  reactRankingScore,
+  summarizeReactAttempt,
+  type ReactRoundOutcome,
+} from "@/lib/arena/react-game";
+import { buildValidArenaResult } from "@/lib/arena/result-validity";
+import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
+import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
+import type { Json } from "@/lib/supabase/database.types";
+import { finalizeArenaMatchResult } from "@/lib/supabase/repositories/arena-matches";
+import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+
+type ChallengeAttemptRow = {
+  id: string;
+  athlete_id: string;
+  rep_analysis_id: string | null;
+  rep_capture_id: string | null;
+  challenge_slug: string;
+  challenge_name: string;
+  exercise_type: string;
+  target_bpm: number;
+  rhythm_score: number | null;
+  tempo_accuracy: number | null;
+  movement_score: number | null;
+  velocity_avg_mps: number | null;
+  source: ChallengeAttemptSource;
+  confidence: number;
+  raw_output: Json;
+  created_at: string;
+  updated_at: string;
+};
+
+type PackRaw = {
+  schema?: "training_game_attempt_v1";
+  modeId?: string;
+  challengeId?: string;
+  challengeSlug?: string;
+  movementId?: string;
+  repCaptureId?: string;
+  status?: "capturing" | "processing" | "complete" | "failed";
+  startedAt?: string;
+  completedAt?: string;
+  totalScore?: number | null;
+  arena?: ArenaPackMeta & {
+    measurementClass?: string;
+    react?: {
+      rounds: ReactRoundOutcome[];
+      medianMs: number | null;
+      rankingScore: number | null;
+    };
+  };
+};
+
+function parseRaw(raw: Json): PackRaw {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  return raw as PackRaw;
+}
+
+async function getAuthenticatedUser() {
+  const supabase = await createSupabaseServerComponentClient();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) {
+    throw new Error("Not authenticated");
+  }
+  return { supabase, user };
+}
+
+function packSlug(meta: ArenaPackMeta): string {
+  return `${meta.gameSlug}:arena:${meta.optionId ?? meta.exerciseType}`;
+}
+
+function captureHrefForPack(meta: ArenaPackMeta, attemptId: string): string {
+  const params = new URLSearchParams({
+    movement: meta.movementId,
+    gameModeId: meta.gameModeId,
+    challengeId: meta.challengeId ?? "",
+    attemptId,
+    arenaGame: meta.gameSlug,
+    capture: "open",
+  });
+  if (meta.targetBpm != null) params.set("targetBpm", String(meta.targetBpm));
+  return `/app/grade?${params.toString()}`;
+}
+
+function displayPackScore(gameSlug: string, score: number | null, medianMs: number | null): string {
+  if (gameSlug === "react") {
+    if (medianMs == null) return "—";
+    return `${medianMs.toLocaleString("en-US")} ms`;
+  }
+  if (score == null) return "—";
+  return Number.isInteger(score) ? String(score) : score.toFixed(1);
+}
+
+function comparablePartsForMeta(meta: ArenaPackMeta): Record<string, string | number | null | undefined> {
+  if (meta.gameSlug === "react") return { rounds: 5 };
+  if (meta.gameSlug === "flight" || meta.gameSlug === "launch") {
+    return { movement: meta.movementId, component: meta.optionId };
+  }
+  if (meta.gameSlug === "beat-drop") {
+    return {
+      movement: meta.exerciseType,
+      objective: "rhythm",
+      ...(meta.targetBpm != null ? { bpm: meta.targetBpm } : {}),
+    };
+  }
+  return { movement: meta.exerciseType };
+}
+
+async function assertMatchTurn(input: {
+  matchId?: string | null;
+  userId: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!input.matchId) return { ok: true };
+  const { supabase } = await getAuthenticatedUser();
+  try {
+    const match = await getArenaMatch(supabase, input.matchId);
+    if (match?.room_id) {
+      const room = await getArenaRoom(supabase, match.room_id);
+      if (
+        room?.status === "live" &&
+        room.current_turn_athlete_id &&
+        room.current_turn_athlete_id !== input.userId
+      ) {
+        return { ok: false, error: "Wait — you're not up yet." };
+      }
+      const results = await listArenaMatchResults(supabase, match.id);
+      if (results.some((row) => row.athlete_id === input.userId)) {
+        return { ok: false, error: "Your score is already on the board." };
+      }
+    }
+  } catch {
+    // Match/room tables may not exist in this environment.
+  }
+  return { ok: true };
+}
+
+export async function startArenaPackAttemptAction(input: {
+  gameSlug: string;
+  optionId?: string | null;
+  matchId?: string | null;
+  roomId?: string | null;
+  eventId?: string | null;
+  targetBpm?: number | null;
+}): Promise<{ ok: true; attemptId: string; playHref: string } | { ok: false; error: string }> {
+  const { supabase, user } = await getAuthenticatedUser();
+  let gameSlug = input.gameSlug;
+  let optionId = input.optionId;
+  let targetBpm = input.targetBpm;
+
+  if (input.matchId) {
+    try {
+      const match = await getArenaMatch(supabase, input.matchId);
+      if (!match) {
+        return { ok: false, error: "This challenge is no longer active." };
+      }
+      const players = await listArenaMatchPlayers(supabase, match.id);
+      const results = await listArenaMatchResults(supabase, match.id);
+      const locked = lockPlayToChallengeMatch({
+        athleteId: user.id,
+        matchStatus: match.status,
+        gameSlug: match.game_slug,
+        rulesSnapshot: match.rules_snapshot,
+        playerIds: players.map((player) => player.athlete_id),
+        alreadyScored: results.some((row) => row.athlete_id === user.id),
+        clientGameSlug: gameSlug,
+      });
+      if (!locked.ok) return locked;
+      gameSlug = locked.rules.gameSlug;
+      optionId = locked.rules.optionId;
+      targetBpm = locked.rules.targetBpm;
+    } catch {
+      return { ok: false, error: "This challenge is no longer active." };
+    }
+  }
+
+  if (!isArenaPackSlug(gameSlug) || gameSlug === JUST_LIFT_GAME_SLUG) {
+    return { ok: false, error: "Unknown Arena game." };
+  }
+  const game = getArenaGameDefinition(gameSlug);
+  if (!game || game.availability !== "live") {
+    return { ok: false, error: "This game is not live." };
+  }
+  const meta = buildArenaPackMeta({
+    gameSlug,
+    optionId,
+    matchId: input.matchId,
+    roomId: input.roomId,
+    eventId: input.eventId,
+    targetBpm,
+  });
+  if (!meta) return { ok: false, error: "Choose a supported movement." };
+
+  const option = meta.optionId ? optionForArenaGame(meta.gameSlug, meta.optionId) : null;
+  const challenge =
+    meta.challengeId && meta.gameModeId
+      ? getTrainingGameChallenge(meta.gameModeId, meta.challengeId)
+      : null;
+  if (game.options.length > 0 && !challenge) {
+    return { ok: false, error: "That movement is not available." };
+  }
+
+  const turn = await assertMatchTurn({ matchId: input.matchId, userId: user.id });
+  if (!turn.ok) return turn;
+
+  const startedAt = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("challenge_attempts")
+    .insert({
+      athlete_id: user.id,
+      rep_analysis_id: null,
+      challenge_slug: packSlug(meta),
+      challenge_name: packAttemptName(game, option),
+      exercise_type: meta.exerciseType,
+      target_bpm: meta.targetBpm ?? challenge?.targetBpm ?? 0,
+      source: "heuristic",
+      confidence: 0,
+      raw_output: {
+        schema: "training_game_attempt_v1",
+        modeId: meta.gameModeId,
+        challengeId: meta.challengeId,
+        challengeSlug: challenge?.slug ?? meta.gameSlug,
+        movementId: meta.movementId,
+        status: "capturing",
+        startedAt,
+        arena: meta,
+      } as Json,
+    })
+    .select("*")
+    .single<ChallengeAttemptRow>();
+
+  if (error || !data) {
+    return { ok: false, error: "Could not start this attempt." };
+  }
+
+  return {
+    ok: true,
+    attemptId: data.id,
+    playHref: arenaPackPlayHref(meta.gameSlug, data.id),
+  };
+}
+
+export async function startArenaAttemptFromRulesAction(input: {
+  gameSlug: string;
+  path?: string;
+  optionId?: string | null;
+  exerciseType?: string;
+  objective?: string;
+  loadClass?: string;
+  challengeId?: string | null;
+  targetBpm?: number | null;
+  matchId?: string | null;
+  roomId?: string | null;
+  eventId?: string | null;
+}): Promise<{ ok: true; attemptId: string; playHref: string } | { ok: false; error: string }> {
+  if (input.gameSlug === JUST_LIFT_GAME_SLUG) {
+    const path: JustLiftPath = isJustLiftPath(input.path ?? "")
+      ? (input.path as JustLiftPath)
+      : "quick";
+    const objective: JustLiftObjective | undefined = isJustLiftObjective(input.objective ?? "")
+      ? (input.objective as JustLiftObjective)
+      : undefined;
+    const loadClass: JustLiftLoadClass | undefined = isJustLiftLoadClass(input.loadClass ?? "")
+      ? (input.loadClass as JustLiftLoadClass)
+      : undefined;
+    const created = await startJustLiftArenaAttemptAction({
+      path,
+      exerciseType: input.exerciseType,
+      objective,
+      loadClass,
+      challengeId: input.challengeId,
+      targetBpm: input.targetBpm,
+      matchId: input.matchId,
+      roomId: input.roomId,
+      eventId: input.eventId,
+    });
+    if (!created.ok) return created;
+    return {
+      ok: true,
+      attemptId: created.attemptId,
+      playHref: `/app/arena/games/just-lift/attempt/${created.attemptId}`,
+    };
+  }
+  return startArenaPackAttemptAction({
+    gameSlug: input.gameSlug,
+    optionId: input.optionId,
+    matchId: input.matchId,
+    roomId: input.roomId,
+    eventId: input.eventId,
+    targetBpm: input.targetBpm,
+  });
+}
+
+export type ArenaPackAttemptView = {
+  attemptId: string;
+  gameSlug: string;
+  gameName: string;
+  challengeName: string;
+  captureHref: string | null;
+  playKind: "camera" | "react";
+  repCaptureId: string | null;
+  status: string;
+  instructions: string;
+};
+
+export async function getArenaPackAttemptAction(
+  attemptId: string
+): Promise<ArenaPackAttemptView | null> {
+  const { supabase, user } = await getAuthenticatedUser();
+  const { data } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!data) return null;
+  const raw = parseRaw(data.raw_output);
+  const meta = parseArenaPackMeta(raw as Record<string, unknown>);
+  if (!meta) return null;
+  const game = getArenaGameDefinition(meta.gameSlug);
+  if (!game) return null;
+  return {
+    attemptId: data.id,
+    gameSlug: meta.gameSlug,
+    gameName: game.name,
+    challengeName: data.challenge_name,
+    captureHref: isArenaCameraGameSlug(meta.gameSlug)
+      ? captureHrefForPack(meta, data.id)
+      : null,
+    playKind: meta.gameSlug === "react" ? "react" : "camera",
+    repCaptureId: data.rep_capture_id ?? raw.repCaptureId ?? null,
+    status: raw.status ?? "capturing",
+    instructions: game.instructions,
+  };
+}
+
+export type ArenaPackResultView = {
+  attemptId: string;
+  gameSlug: string;
+  gameName: string;
+  challengeName: string;
+  optionLabel: string | null;
+  score: number | null;
+  displayScore: string;
+  prStatus: ReturnType<typeof packPersonalBestStatus>;
+  previousBest: number | null;
+  measurementClass: string;
+  measurementLabel: string;
+  primaryCue: string;
+  safetyCopy: string;
+  limitations: readonly string[];
+  shareText: string;
+  rematchHref: string;
+  captureHref: string | null;
+  comparableKey: string;
+  matchId: string | null;
+  roomId: string | null;
+  eventId: string | null;
+  medianMs: number | null;
+  techniqueScore: number | null;
+  rematch: {
+    gameSlug: string;
+    optionId: string | null;
+    targetBpm: number | null;
+  };
+  canChallenge: boolean;
+};
+
+function toAttemptLike(row: ChallengeAttemptRow) {
+  return {
+    id: row.id,
+    challengeName: row.challenge_name,
+    exerciseType: row.exercise_type,
+    rhythmScore: row.rhythm_score,
+    movementScore: row.movement_score,
+    rawOutput: parseRaw(row.raw_output) as Record<string, unknown>,
+  };
+}
+
+function packResultView(input: {
+  row: ChallengeAttemptRow;
+  meta: ArenaPackMeta;
+  valid: Extract<ReturnType<typeof buildValidArenaResult>, { ok: true }>;
+  previousBest: number | null;
+  captureHref: string | null;
+  medianMs: number | null;
+  techniqueScore: number | null;
+}): ArenaPackResultView {
+  const game = getArenaGameDefinition(input.meta.gameSlug)!;
+  const option = input.meta.optionId
+    ? optionForArenaGame(input.meta.gameSlug, input.meta.optionId)
+    : null;
+  return {
+    attemptId: input.row.id,
+    gameSlug: input.meta.gameSlug,
+    gameName: game.name,
+    challengeName: input.row.challenge_name,
+    optionLabel: option?.label ?? null,
+    score: input.valid.score,
+    displayScore: displayPackScore(input.meta.gameSlug, input.valid.score, input.medianMs),
+    prStatus: packPersonalBestStatus({
+      score: input.valid.score,
+      previousBest: input.previousBest,
+    }),
+    previousBest: input.previousBest,
+    measurementClass: input.valid.measurementClass,
+    measurementLabel: arenaMeasurementLabel(input.valid.measurementClass),
+    primaryCue: game.instructions,
+    safetyCopy: game.safetyConstraints[0] ?? "",
+    limitations: game.honestLimitations,
+    shareText: [
+      `VANTA ARENA · ${game.name.toUpperCase()}`,
+      input.valid.score == null
+        ? "No score"
+        : `Score ${displayPackScore(input.meta.gameSlug, input.valid.score, input.medianMs)}`,
+      arenaMeasurementLabel(input.valid.measurementClass),
+    ].join("\n"),
+    rematchHref: game.href ?? "/app/arena",
+    captureHref: input.captureHref,
+    comparableKey: input.valid.comparableKey,
+    matchId: input.meta.matchId,
+    roomId: input.meta.roomId,
+    eventId: input.meta.eventId,
+    medianMs: input.medianMs,
+    techniqueScore: input.techniqueScore,
+    rematch: {
+      gameSlug: input.meta.gameSlug,
+      optionId: input.meta.optionId,
+      targetBpm: input.meta.targetBpm,
+    },
+    canChallenge: canIssueArenaChallengeFromAttempt({
+      source: input.row.source,
+      score: input.valid.score,
+      measurementClass: input.valid.measurementClass,
+    }).ok,
+  };
+}
+
+async function attachPackMatchResult(input: {
+  matchId: string | null;
+  attemptId: string;
+}): Promise<void> {
+  if (!input.matchId) return;
+  const { supabase } = await getAuthenticatedUser();
+  await finalizeArenaMatchResult(supabase, {
+    matchId: input.matchId,
+    challengeAttemptId: input.attemptId,
+  });
+}
+
+async function previousBestForKey(
+  athleteId: string,
+  comparableKey: string,
+  excludeAttemptId: string
+) {
+  const { supabase } = await getAuthenticatedUser();
+  const { data: peerRows } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("athlete_id", athleteId)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  return findPreviousPackBest({
+    attempts: ((peerRows ?? []) as ChallengeAttemptRow[]).map(toAttemptLike),
+    comparableKey,
+    excludeAttemptId,
+  });
+}
+
+async function completeCameraPackFromRow(
+  row: ChallengeAttemptRow,
+  meta: ArenaPackMeta,
+  captureHref: string
+): Promise<{ ok: true; status: "complete"; result: ArenaPackResultView }> {
+  const { supabase } = await getAuthenticatedUser();
+  const game = getArenaGameDefinition(meta.gameSlug);
+  if (!game) throw new Error("Unknown game.");
+  const score = pickArenaPackScore({
+    gameSlug: meta.gameSlug,
+    rhythmScore: row.rhythm_score,
+    movementScore: row.movement_score,
+  });
+  const measurementClass = score == null ? "unavailable" : "camera_estimated";
+  const valid = buildValidArenaResult({
+    gameSlug: meta.gameSlug,
+    score,
+    measurementClass,
+    scoringVersion: meta.scoringVersion,
+    rulesVersion: meta.rulesVersion,
+    challengeAttemptId: row.id,
+    comparableKeyParts: comparablePartsForMeta(meta),
+  });
+  if (!valid.ok) throw new Error("Could not validate score.");
+
+  const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+  const nowIso = new Date().toISOString();
+  const mergedRaw: PackRaw = {
+    ...parseRaw(row.raw_output),
+    schema: "training_game_attempt_v1",
+    status: "complete",
+    completedAt: nowIso,
+    totalScore: valid.score,
+    arena: { ...meta, comparableKey: valid.comparableKey, measurementClass: valid.measurementClass },
+  };
+  await supabase
+    .from("challenge_attempts")
+    .update({
+      confidence: valid.score != null ? 1 : row.confidence,
+      raw_output: mergedRaw as Json,
+      updated_at: nowIso,
+    })
+    .eq("id", row.id)
+    .eq("athlete_id", row.athlete_id);
+  try {
+    await attachPackMatchResult({
+      matchId: meta.matchId,
+      attemptId: row.id,
+    });
+  } catch {
+    throw new Error("Could not post this score to the challenge.");
+  }
+
+  return {
+    ok: true,
+    status: "complete",
+    result: packResultView({
+      row,
+      meta,
+      valid,
+      previousBest: previousBest?.score ?? null,
+      captureHref,
+      medianMs: null,
+      techniqueScore: row.movement_score,
+    }),
+  };
+}
+
+export async function finalizeArenaPackAttemptAction(
+  attemptId: string
+): Promise<
+  | { ok: true; status: "pending"; attemptId: string; repCaptureId: string | null }
+  | { ok: true; status: "failed"; message: string; captureHref: string }
+  | { ok: true; status: "complete"; result: ArenaPackResultView }
+  | { ok: false; error: string }
+> {
+  const { supabase, user } = await getAuthenticatedUser();
+  const { data: row } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!row) return { ok: false, error: "Attempt not found." };
+
+  const raw = parseRaw(row.raw_output);
+  const meta = parseArenaPackMeta(raw as Record<string, unknown>);
+  if (!meta) return { ok: false, error: "This attempt is not an Arena pack score." };
+  if (meta.gameSlug === "react") {
+    const react = raw.arena?.react;
+    if (raw.status === "complete" && react) {
+      const valid = buildValidArenaResult({
+        gameSlug: "react",
+        score: react.rankingScore,
+        measurementClass: react.rankingScore == null ? "unavailable" : "local_device",
+        scoringVersion: meta.scoringVersion,
+        rulesVersion: meta.rulesVersion,
+        challengeAttemptId: row.id,
+        comparableKeyParts: { rounds: 5 },
+      });
+      if (!valid.ok) return { ok: false, error: "Could not validate React score." };
+      const previousBest = await previousBestForKey(
+        row.athlete_id,
+        valid.comparableKey,
+        row.id
+      );
+      return {
+        ok: true,
+        status: "complete",
+        result: packResultView({
+          row,
+          meta,
+          valid,
+          previousBest: previousBest?.score ?? null,
+          captureHref: null,
+          medianMs: react.medianMs,
+          techniqueScore: null,
+        }),
+      };
+    }
+    return { ok: true, status: "pending", attemptId, repCaptureId: null };
+  }
+
+  const captureHref = captureHrefForPack(meta, attemptId);
+  const repCaptureId = row.rep_capture_id ?? raw.repCaptureId ?? null;
+  if (!repCaptureId) {
+    const ready =
+      (row.rhythm_score != null && meta.objective === "rhythm") ||
+      (row.movement_score != null && meta.objective === "technique");
+    if (ready) {
+      try {
+        return await completeCameraPackFromRow(row, meta, captureHref);
+      } catch {
+        return { ok: false, error: "Could not validate score." };
+      }
+    }
+    return { ok: true, status: "pending", attemptId, repCaptureId: null };
+  }
+
+  const score = await getTrainingGameScoreForAthleteAction(repCaptureId);
+  if (!score || (score.status !== "complete" && score.status !== "failed")) {
+    return { ok: true, status: "pending", attemptId, repCaptureId };
+  }
+  if (score.status === "failed") {
+    await supabase
+      .from("challenge_attempts")
+      .update({
+        confidence: 0,
+        raw_output: {
+          ...raw,
+          schema: "training_game_attempt_v1",
+          status: "failed",
+          completedAt: new Date().toISOString(),
+          totalScore: null,
+          arena: meta,
+        } as Json,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", attemptId)
+      .eq("athlete_id", user.id);
+    return {
+      ok: true,
+      status: "failed",
+      message: meta.roomId ? ARENA_PARTY_UNSCORED_COPY : score.feedback.summary,
+      captureHref,
+    };
+  }
+
+  const source: ChallengeAttemptSource =
+    score.metrics.averageVelocity != null ? "pose" : row.source === "demo" ? "demo" : "pose";
+  const nowIso = new Date().toISOString();
+  await supabase
+    .from("challenge_attempts")
+    .update({
+      movement_score: score.metrics.formScore ?? score.metrics.totalScore ?? null,
+      rhythm_score: score.metrics.rhythmScore ?? null,
+      tempo_accuracy: score.metrics.tempoScore ?? null,
+      velocity_avg_mps: score.metrics.averageVelocity ?? null,
+      source,
+      updated_at: nowIso,
+    })
+    .eq("id", attemptId)
+    .eq("athlete_id", user.id);
+
+  const { data: refreshed } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!refreshed) return { ok: false, error: "Could not store this score." };
+  try {
+    return await completeCameraPackFromRow(refreshed, meta, captureHref);
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error ? error.message : "Could not validate score.",
+    };
+  }
+}
+
+export async function persistReactArenaAttemptAction(input: {
+  attemptId: string;
+  rounds: unknown;
+}): Promise<{ ok: true; status: "complete"; result: ArenaPackResultView } | { ok: false; error: string }> {
+  const rounds = sanitizeReactRounds(input.rounds);
+  if (!rounds || !isCompleteReactSession(rounds)) {
+    return { ok: false, error: "Finish all five rounds on this phone." };
+  }
+  const summary = summarizeReactAttempt(rounds);
+  const medianMs = medianReactMs(rounds);
+  const rankingScore = medianMs == null ? null : reactRankingScore(medianMs);
+
+  const { supabase, user } = await getAuthenticatedUser();
+  const { data: row } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", input.attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!row) return { ok: false, error: "Attempt not found." };
+  const raw = parseRaw(row.raw_output);
+  const meta = parseArenaPackMeta(raw as Record<string, unknown>);
+  if (!meta || meta.gameSlug !== "react") {
+    return { ok: false, error: "This attempt is not a React score." };
+  }
+  const game = getArenaGameDefinition("react");
+  if (!game) return { ok: false, error: "Unknown game." };
+
+  const valid = buildValidArenaResult({
+    gameSlug: "react",
+    score: rankingScore,
+    measurementClass: rankingScore == null ? "unavailable" : "local_device",
+    scoringVersion: meta.scoringVersion,
+    rulesVersion: meta.rulesVersion,
+    challengeAttemptId: row.id,
+    comparableKeyParts: { rounds: 5 },
+  });
+  if (!valid.ok) return { ok: false, error: "Could not validate React score." };
+  if (rankingScore == null && meta.roomId) {
+    return { ok: false, error: ARENA_PARTY_UNSCORED_COPY };
+  }
+
+  const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+  const nowIso = new Date().toISOString();
+  await supabase
+    .from("challenge_attempts")
+    .update({
+      movement_score: rankingScore,
+      confidence: valid.score != null ? 1 : 0,
+      source: valid.score == null ? "unavailable" : "heuristic",
+      raw_output: {
+        ...raw,
+        schema: "training_game_attempt_v1",
+        status: "complete",
+        completedAt: nowIso,
+        totalScore: valid.score,
+        arena: {
+          ...meta,
+          comparableKey: valid.comparableKey,
+          measurementClass: valid.measurementClass,
+          react: { rounds, medianMs, rankingScore },
+        },
+      } as Json,
+      updated_at: nowIso,
+    })
+    .eq("id", row.id)
+    .eq("athlete_id", user.id);
+
+  try {
+    await attachPackMatchResult({ matchId: meta.matchId, attemptId: row.id });
+  } catch {
+    return {
+      ok: false,
+      error: meta.roomId ? ARENA_PARTY_UNSCORED_COPY : "Could not post this score to the challenge.",
+    };
+  }
+
+  const result = packResultView({
+    row,
+    meta,
+    valid,
+    previousBest: previousBest?.score ?? null,
+    captureHref: null,
+    medianMs,
+    techniqueScore: null,
+  });
+  result.shareText = [
+    "VANTA ARENA · REACT",
+    medianMs == null ? "No score" : `${medianMs} ms median`,
+    `${summary.validCount} valid · ${summary.falseStarts} false start${summary.falseStarts === 1 ? "" : "s"}`,
+    arenaMeasurementLabel(valid.measurementClass),
+  ].join("\n");
+  return { ok: true, status: "complete", result };
+}
+
+export async function issueArenaPackChallengeAction(input: { attemptId: string }) {
+  return issueArenaChallengeFromAttemptAction(input);
+}

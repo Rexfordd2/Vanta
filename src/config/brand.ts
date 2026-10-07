@@ -67,8 +67,10 @@ export const BRAND = {
       /** Core tool: record/upload a rep for grading */
       grade: "Grade",
       capture: "Grade",
-      /** Trials hub tab — shortened for bottom bar (see gameMode for full name). */
+      /** Coach-assigned trial loops — not the athlete bottom-nav label. */
       trials: "Trials",
+      /** Competitive hub tab — occupies the game-mode nav slot. */
+      arena: "Arena",
       /** Rep history / trends hub */
       progress: "History",
     },
@@ -143,6 +145,71 @@ export const COPY = {
     expired: "Trial Expired",
     inProgress: "Trial In Progress",
     pending: "Assigned — Not Started",
+  },
+  arena: {
+    title: "VANTA ARENA",
+    subtitle: "Compete. Set records. Run it back.",
+    emptyBoard: "Your first score starts the board.",
+    playCta: "Play a Game",
+    play: {
+      title: "Play",
+      detail: "Choose a game and record an attempt.",
+    },
+    challenge: {
+      title: "Challenge",
+      detail: "Compete with someone.",
+    },
+    playTogether: {
+      title: "Play together",
+      detail: "Same gym. Scan in. No friend list.",
+    },
+    event: {
+      title: "Event",
+      detail: "Rent a gym. Run a Vanta night.",
+      host: "Host event",
+      join: "Join event",
+      noPrize: "No cash prizes.",
+    },
+    crew: {
+      title: "Crews",
+      detail: "Eight athletes. Fair contribution. Real Arena scores.",
+      compete: "Eligible Arena events count. Solo grinding does not.",
+    },
+    season: {
+      title: "Season",
+      detail: "Wins, consistency, and improvement. Not a grind.",
+    },
+    challengeSoon:
+      "Post a score, then send a private challenge link. No followers. No messages.",
+    eventSoon:
+      "Local events are next. Play now. Host a gym night when Event mode ships.",
+    justLift: {
+      title: "JUST LIFT",
+      safety:
+        "This is not a max-out. Use bodyweight or a working load you can repeat cleanly.",
+      emptyBest: "Your first score starts the board.",
+    },
+    rankings: {
+      title: "Rankings",
+      detail: "People you actually competed with. Not a public board.",
+      opponents: "Friends / recent opponents",
+      opponentsEmpty:
+        "Challenge someone or play together. Rankings only include people you've scored against.",
+      event: "Local event",
+      eventEmpty: "Join or host a local Event. Rankings only include people you competed with.",
+      eventLater: "Event records appear when you compete in a hosted local event.",
+      records: "My records",
+      recordsEmpty: "Your first eligible score starts the board.",
+      roomEmpty: "Room records appear after a local session.",
+      personalBest: "Personal best",
+      roomRecord: "Room record",
+      eventRecord: "Event record",
+      venueRecord: "Venue record",
+      venueLater: "Venue records are later. Athlete Houze venues are not assumed.",
+      noGlobal: "There is no public global leaderboard.",
+      identityRankLater: "Arena rank ships later.",
+      gamesPlayed: "games played",
+    },
   },
   coach: {
     panelTitle: "Coach OS",

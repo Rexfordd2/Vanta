@@ -34,6 +34,12 @@ Remote public helpers used by policies:
 | `storage_path_athlete_id(name)` | First path segment → athlete UUID |
 | `storage_rep_videos_path_valid(name)` | `{athlete}/{session}/{rep}/{file}` |
 | `storage_rep_thumbnails_path_valid(name)` | Thumbnail path shape |
+| `is_arena_match_host(match_id)` | Match creator |
+| `is_arena_match_participant(match_id)` | Joined/invited/forfeited player |
+| `is_arena_match_assigned_coach(match_id)` | Coach of any player |
+| `arena_display_label(athlete_id)` | Opt-in adult display name, else `Athlete` |
+| `is_arena_room_host(room_id)` | Party room creator |
+| `is_arena_room_member(room_id)` | Party roster member |
 
 Policies use `auth.uid()` (not mutable `user_metadata`).
 
@@ -53,6 +59,12 @@ Policies use `auth.uid()` (not mutable `user_metadata`).
 | `coach_comments` | own athlete rows | n/a | insert assigned | **RLS reject** | denied |
 | `missions` | own / assigned | coach / self-assign policies | owner rules | blocked | denied |
 | `challenge_attempts` (trials) | own | own only | assigned read | blocked | denied |
+| `arena_matches` | participant/host | insert self + host status | assigned read | blocked | denied |
+| `arena_match_players` | participant/host | self join_status only | assigned read | blocked | denied |
+| `arena_match_results` | participant/host | **none** (RPC finalize) | assigned read | blocked | denied |
+| `arena_invites` | creator/redeemer | host insert | n/a | blocked | denied |
+| `arena_rooms` | host/member | **none** (RPC create/start/join) | n/a | blocked | denied |
+| `arena_room_members` | host/member | **none** (RPC) | n/a | blocked | denied |
 | `billing_customers` | self select | server/service | n/a | n/a | denied |
 | `analytics_events` | per migration policies | server ingest path | n/a | n/a | restricted |
 | `beta_leads` | public insert policy only as designed | marketing insert | n/a | n/a | insert-only path |
@@ -96,6 +108,44 @@ Grants show `GRANT ALL … TO anon/authenticated` (Supabase default); **RLS is t
 | Anon cannot read tracks | PASS |
 | Owner signed URL; peer/anon cannot mint | PASS |
 | Owner storage DELETE | PASS |
+
+### Arena competition domain (`20260915041607_arena_competition_domain.sql`)
+
+Contract tests in `src/tests/arena-domain-rls.test.ts`. Live multi-account smoke is not applied to remote until operator approval.
+
+| Case | Enforcement |
+|------|-------------|
+| Participant/host read match | RLS select |
+| Unrelated user 0 rows | RLS select |
+| Invitee preview via hashed token RPC | `arena_preview_invite` (anon + authenticated) |
+| Replay redeem rejected | `arena_redeem_invite` → `replay` |
+| Same-user re-open | `already_redeemed` then play |
+| Async duel completes | finalize RPC completes when both joined players have results |
+
+### Arena async friend challenge (`20260915161152_arena_async_friend_challenge.sql`)
+
+| Case | Enforcement |
+|------|-------------|
+| Anon preview | hash-gated projection only |
+| Redeem | authenticated; one-time; `replay` for a second user |
+| Rules snapshot | no video/legal-name keys |
+| Private match read | existing participant RLS |
+| Client cannot write results | no INSERT/UPDATE grant + trigger |
+| Host cannot rewrite analysis | results RPC only; no analysis columns copied |
+| Minor display default | `arena_display_label` requires 18+ and opt-in |
+
+### Arena party rooms (`20260915163729_arena_party_rooms.sql`)
+
+| Case | Enforcement |
+|------|-------------|
+| Host/member read room | RLS select |
+| Unrelated user 0 rows | RLS select |
+| Join | hashed code RPC; no friend graph |
+| Capacity | Score Attack 2–12; Head to Head 2 |
+| Started room | new joins return `started` |
+| Scores | persist on `arena_match_results` via finalize; room turn sync after score |
+| Display | `arena_room_display` labels + scores only |
+| Client writes | no INSERT/UPDATE grant on rooms/members |
 
 ---
 

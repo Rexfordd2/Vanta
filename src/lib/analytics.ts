@@ -203,7 +203,20 @@ export type AnalyticsEvent =
   | {
       name: "playback_failed";
       props: { reason?: string; refreshed?: boolean };
-    };
+    }
+  | { name: "arena_challenge_created"; props: { gameSlug?: string } }
+  | { name: "arena_challenge_shared"; props: { method?: "share" | "copy" | "qr" } }
+  | { name: "arena_challenge_opened"; props: { loggedIn?: boolean } }
+  | { name: "arena_challenge_accepted"; props: { gameSlug?: string } }
+  | { name: "arena_challenge_attempt_started"; props: { gameSlug?: string } }
+  | { name: "arena_challenge_completed"; props: { outcome?: "win" | "loss" | "tie" } }
+  | { name: "arena_challenge_rematch_created"; props: { gameSlug?: string } }
+  | { name: "arena_party_created"; props: { gameSlug?: string } }
+  | { name: "arena_party_joined"; props: { gameSlug?: string } }
+  | { name: "arena_party_started"; props: { gameSlug?: string } }
+  | { name: "arena_party_attempt_completed"; props: { gameSlug?: string } }
+  | { name: "arena_party_completed"; props: { gameSlug?: string } }
+  | { name: "arena_party_play_again"; props: { gameSlug?: string } };
 
 export type EventName = AnalyticsEvent["name"];
 export type EventProps<N extends EventName> = Extract<

@@ -106,7 +106,7 @@ export default async function LoginPage({ searchParams }: Props) {
         <p className="text-vanta-smoke text-xs">
           Need access?{" "}
           <Link
-            href="/signup"
+            href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}
             className={cn(
               focusRingClass,
               "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white focus-visible:ring-offset-vanta-black"

@@ -15,7 +15,10 @@ import {
 } from "@/lib/server/canonical-app-origin";
 import {
   isSafeRelativeRedirect,
+  parseSafeReturnPath,
   sanitizeInternalRedirect,
+  sanitizeReturnPath,
+  withSafeReturnQuery,
 } from "@/lib/trust/safe-redirect";
 
 describe("canonical app origin", () => {
@@ -195,6 +198,20 @@ describe("trusted origin policy — resolveRequestOrigin", () => {
     expect(resolveRequestOrigin(req)).toBe("http://127.0.0.1");
   });
 
+  it("allows the exact configured HTTPS origin in development for field tunnels", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://field-app.trycloudflare.com";
+    const req = new NextRequest("https://field-app.trycloudflare.com/app/arena");
+    expect(resolveRequestOrigin(req)).toBe("https://field-app.trycloudflare.com");
+  });
+
+  it("does not trust a spoofed host when a field HTTPS origin is configured", () => {
+    process.env.NEXT_PUBLIC_APP_URL = "https://field-app.trycloudflare.com";
+    const req = new NextRequest("https://evil.example/app", {
+      headers: { host: "evil.example" },
+    });
+    expect(resolveRequestOrigin(req)).toBe("http://127.0.0.1");
+  });
+
   it("resolveTrustedVercelDeploymentOrigin prefers VERCEL_URL", () => {
     process.env.VERCEL_URL = "vanta-abc-athleteledger.vercel.app";
     process.env.VERCEL_BRANCH_URL = "vanta-git-branch-athleteledger.vercel.app";
@@ -255,5 +272,28 @@ describe("safe internal redirects", () => {
     expect(sanitizeInternalRedirect("/login?next=/login", "/")).toBe("/");
     expect(sanitizeInternalRedirect("/signup", "/")).toBe("/");
     expect(sanitizeInternalRedirect("not a url", "/app")).toBe("/app");
+  });
+
+  it("preserves challenge return paths and rejects open redirects", () => {
+    expect(parseSafeReturnPath("/challenge/abc123")).toBe("/challenge/abc123");
+    expect(sanitizeReturnPath("/challenge/abc123", "/app")).toBe("/challenge/abc123");
+    expect(parseSafeReturnPath("/party/K7M4Q")).toBe("/party/K7M4Q");
+    expect(sanitizeReturnPath("/party/K7M4Q", "/app")).toBe("/party/K7M4Q");
+    expect(withSafeReturnQuery("/login", "/party/K7M4Q")).toBe(
+      "/login?next=%2Fparty%2FK7M4Q"
+    );
+    expect(parseSafeReturnPath("/app/arena")).toBe("/app/arena");
+    expect(parseSafeReturnPath("https://evil.example")).toBeNull();
+    expect(parseSafeReturnPath("//evil.example")).toBeNull();
+    expect(parseSafeReturnPath("/javascript:alert(1)")).toBeNull();
+    expect(parseSafeReturnPath("/data:text/html,hi")).toBeNull();
+    expect(parseSafeReturnPath("")).toBeNull();
+    expect(sanitizeReturnPath("https://evil.example", "/app")).toBe("/app");
+    expect(withSafeReturnQuery("/invite", "/challenge/abc123")).toBe(
+      "/invite?next=%2Fchallenge%2Fabc123"
+    );
+    expect(withSafeReturnQuery("/invite?error=session-expired", "https://evil.example")).toBe(
+      "/invite?error=session-expired"
+    );
   });
 });

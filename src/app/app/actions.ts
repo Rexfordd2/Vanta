@@ -10,6 +10,7 @@
 
 import type { CaptureSessionManifest } from "@/types/capture-session-manifest";
 import { parseCaptureManifest, createCaptureSessionManifest } from "@/lib/capture/capture-session-manifest";
+import { isArenaCameraGameSlug } from "@/lib/arena/game-definition";
 import { captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -289,6 +290,7 @@ export interface CreateRepCaptureInput {
     gameModeId: string;
     challengeId: string;
     attemptId: string;
+    arenaGame?: string;
   } | null;
   /** Optional rhythm cues captured during live recording (metronome start, target BPM). */
   rhythmCapture?: {
@@ -594,6 +596,9 @@ export async function createRepCaptureAction(
               gameModeId: input.gameContext.gameModeId,
               challengeId: input.gameContext.challengeId,
               attemptId: input.gameContext.attemptId,
+              ...(input.gameContext.arenaGame
+                ? { arenaGame: input.gameContext.arenaGame }
+                : {}),
             },
           }
         : {}),
@@ -838,6 +843,15 @@ export async function stampRepVideoUploadAction(
                 attemptId: String(
                   (prevMeta.trainingGame as Record<string, unknown>).attemptId ?? ""
                 ),
+                ...(isArenaCameraGameSlug(
+                  String((prevMeta.trainingGame as Record<string, unknown>).arenaGame ?? "")
+                )
+                  ? {
+                      arenaGame: String(
+                        (prevMeta.trainingGame as Record<string, unknown>).arenaGame
+                      ),
+                    }
+                  : {}),
               }
             : null,
         rhythmCapture:
@@ -1081,6 +1095,37 @@ export async function finishSessionAction(sessionId: string): Promise<void> {
     },
     published_at: new Date().toISOString(),
   });
+
+  // Report to Athlete Houze only after the session score write succeeds.
+  // Fire-and-forget: never block Vanta UX; never log tokens.
+  void import("@/lib/athlete-houze-bridge/report-to-houze")
+    .then(({ reportVantaEventToAthleteHouze }) =>
+      reportVantaEventToAthleteHouze({
+        eventType: "performance.training_session.completed",
+        vantaAthleteId: user.id,
+        occurredAt: new Date().toISOString(),
+        title: "Training session scored",
+        summary: `Session ${sessionId} scored for movement ${movementId}`,
+        metrics: {
+          overallScore: sessionScore.totalScore,
+          qualityScore: sessionScore.qualityScore,
+        },
+        measurements: [
+          {
+            name: "overallScore",
+            value: sessionScore.totalScore,
+            unit: "score",
+          },
+        ],
+        sourceReferences: [
+          { type: "vanta_session", id: sessionId, label: movementId },
+        ],
+        idempotencyKey: `session-score:${sessionId}`,
+      }),
+    )
+    .catch(() => {
+      /* swallow — Houze delivery must not fail Vanta session completion */
+    });
 
   // ── Compute trend score across sessions ─────────────────────────────────────
   const { data: allSessionScores } = await supabase
@@ -1549,6 +1594,7 @@ export interface RepResultData {
   gameModeId: string | null;
   challengeId: string | null;
   gameAttemptId: string | null;
+  arenaGame: string | null;
   /** True when a private storage object exists for this capture (no path leaked). */
   hasStoredVideo: boolean;
 }
@@ -1698,7 +1744,12 @@ export async function getRepResultForAthleteAction(
 
   const uploadMeta = (capture.upload_metadata ?? {}) as Record<string, unknown>;
   const trainingGame = uploadMeta.trainingGame as
-    | { gameModeId?: string; challengeId?: string; attemptId?: string }
+    | {
+        gameModeId?: string;
+        challengeId?: string;
+        attemptId?: string;
+        arenaGame?: string;
+      }
     | undefined;
   const retryOfRepId =
     uploadMeta.retryOfRepId != null ? String(uploadMeta.retryOfRepId) : null;
@@ -1784,6 +1835,11 @@ export async function getRepResultForAthleteAction(
     gameModeId: trainingGame?.gameModeId ?? null,
     challengeId: trainingGame?.challengeId ?? null,
     gameAttemptId: trainingGame?.attemptId ?? null,
+    arenaGame:
+      typeof trainingGame?.arenaGame === "string" &&
+      isArenaCameraGameSlug(trainingGame.arenaGame)
+        ? trainingGame.arenaGame
+        : null,
     hasStoredVideo: Boolean(capture.video_path && capture.storage_bucket),
   };
 

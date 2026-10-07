@@ -257,6 +257,26 @@ describe("acceptInviteAction", () => {
     await expectRedirect(acceptInviteAction(makeInviteForm()), "/app");
   });
 
+  it("returns to a safe challenge path after enrollment", async () => {
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ next: "/challenge/abc123" })),
+      "/challenge/abc123"
+    );
+  });
+
+  it("keeps a safe challenge next on enrollment failure", async () => {
+    mockGetUser.mockResolvedValueOnce({
+      data: { user: null },
+      error: null,
+    });
+    const { acceptInviteAction } = await import("@/app/(auth)/actions");
+    await expectRedirect(
+      acceptInviteAction(makeInviteForm({ next: "/challenge/abc123" })),
+      "/invite?error=session-expired&next=%2Fchallenge%2Fabc123"
+    );
+  });
+
   it("redirects to session-expired when invite user session is missing", async () => {
     mockGetUser.mockResolvedValueOnce({
       data: { user: null },

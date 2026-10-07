@@ -1,0 +1,58 @@
+import { redirect, notFound } from "next/navigation";
+import { FLAGS } from "@/config/feature-flags";
+import { ArenaPackHubScreen } from "@/components/arena/arena-pack-hub-screen";
+import { isArenaPackSlug } from "@/lib/arena/game-definition";
+import { getArenaGameDefinition } from "@/lib/arena/game-pack";
+import { listPersonalChallengeAttemptsAction } from "@/app/app/actions";
+import { parseArenaPackMeta, pickArenaPackScore } from "@/lib/arena/pack-attempt";
+
+export const dynamic = "force-dynamic";
+
+interface Props {
+  params: Promise<{ gameSlug: string }>;
+}
+
+export async function generateMetadata({ params }: Props) {
+  const { gameSlug } = await params;
+  const game = getArenaGameDefinition(gameSlug);
+  return { title: game ? `${game.name} | Arena` : "Arena" };
+}
+
+export default async function ArenaPackGamePage({ params }: Props) {
+  if (!FLAGS.gameMode) redirect("/app");
+  const { gameSlug } = await params;
+  if (!isArenaPackSlug(gameSlug) || gameSlug === "just-lift") notFound();
+  const game = getArenaGameDefinition(gameSlug);
+  if (!game || game.availability !== "live") notFound();
+
+  let records: { label: string; score: number; comparableKey: string }[] = [];
+  if (!FLAGS.demoMode) {
+    try {
+      const attempts = await listPersonalChallengeAttemptsAction(80);
+      const best = new Map<string, { label: string; score: number; comparableKey: string }>();
+      for (const attempt of attempts) {
+        const meta = parseArenaPackMeta(attempt.rawOutput ?? null);
+        if (!meta || meta.gameSlug !== gameSlug) continue;
+        const score = pickArenaPackScore({
+          gameSlug,
+          rhythmScore: attempt.rhythmScore,
+          movementScore: attempt.movementScore,
+        });
+        if (score == null) continue;
+        const existing = best.get(meta.comparableKey);
+        if (!existing || score > existing.score) {
+          best.set(meta.comparableKey, {
+            label: attempt.challengeName,
+            score,
+            comparableKey: meta.comparableKey,
+          });
+        }
+      }
+      records = [...best.values()];
+    } catch {
+      records = [];
+    }
+  }
+
+  return <ArenaPackHubScreen gameSlug={gameSlug} records={records} />;
+}

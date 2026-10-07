@@ -107,12 +107,19 @@ function mockNoUser() {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe("middleware — production auth mode", () => {
+  const originalDemo = process.env.NEXT_PUBLIC_DEMO_MODE;
+
   beforeEach(() => {
     setDemoMode(false);
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    if (originalDemo === undefined) {
+      delete process.env.NEXT_PUBLIC_DEMO_MODE;
+    } else {
+      process.env.NEXT_PUBLIC_DEMO_MODE = originalDemo;
+    }
   });
 
   // 1. Unauthenticated → /app/* → redirect to login
@@ -193,6 +200,13 @@ describe("middleware — production auth mode", () => {
     expect(res.status).not.toBe(307);
   });
 
+  it("allows unauthenticated access to an Arena challenge invite link", async () => {
+    mockNoUser();
+    const res = await middleware(makeRequest("/challenge/abc123token"));
+    expect(res.status).not.toBe(307);
+    expect(res.status).not.toBe(302);
+  });
+
   // 10. /demo redirects to / in production mode
   it("redirects /demo to / in production mode", async () => {
     mockNoUser();
@@ -213,6 +227,39 @@ describe("middleware — production auth mode", () => {
     expect(res.status).toBe(307);
     const location = res.headers.get("location") ?? "";
     expect(location).toContain("/app");
+  });
+
+  it("sends a logged-in athlete with a safe challenge next to that challenge", async () => {
+    mockUser("athlete");
+    const req = makeRequest("/login?next=/challenge/abc123");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toContain("/challenge/abc123");
+    expect(location).not.toContain("evil");
+  });
+
+  it("falls back to role home when logged-in next is unsafe", async () => {
+    mockUser("athlete");
+    const req = makeRequest("/login?next=https://evil.example/challenge/x");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location.endsWith("/app") || location.includes("/app")).toBe(true);
+    expect(location).not.toContain("evil.example");
+  });
+
+  it("carries a safe challenge next through invite for an incomplete athlete", async () => {
+    mockUser("athlete", { enrolled: false });
+    const req = makeRequest("/login?next=/challenge/abc123");
+    const res = await middleware(req);
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toContain("/invite");
+    expect(location).toContain("next=%2Fchallenge%2Fabc123");
   });
 
   it("keeps logged-in athlete on /login/reset-password", async () => {

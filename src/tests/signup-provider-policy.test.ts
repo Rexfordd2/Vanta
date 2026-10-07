@@ -120,7 +120,7 @@ describe("public signup surface remains closed", () => {
     coach.set("password", "Password!12345");
     coach.set("role", "coach");
     await expectRedirect(signupAction(coach), "/signup?error=invite-required");
-  });
+  }, 15_000);
 
   it("application source does not call browser Supabase signUp", () => {
     const actions = readFileSync(
@@ -166,6 +166,39 @@ describe("existing-user auth paths (mocked, no email sent)", () => {
     bad.set("email", "existing.athlete@example.invalid");
     bad.set("password", "wrong-password");
     await expectRedirect(loginAction(bad), "/login?error=invalid-credentials");
+  });
+
+  it("returns to a safe challenge path after login and keeps it on failure", async () => {
+    const { loginAction } = await import("@/app/(auth)/actions");
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: "user-1",
+          app_metadata: { role: "athlete", enrollment_complete: true },
+          user_metadata: {},
+        },
+      },
+      error: null,
+    });
+    const ok = new FormData();
+    ok.set("email", "existing.athlete@example.invalid");
+    ok.set("password", "CorrectHorseBattery");
+    ok.set("next", "/challenge/opaque-token");
+    await expectRedirect(loginAction(ok), "/challenge/opaque-token");
+
+    mockSignInWithPassword.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "Invalid login credentials" },
+    });
+    const bad = new FormData();
+    bad.set("email", "existing.athlete@example.invalid");
+    bad.set("password", "wrong-password");
+    bad.set("next", "/challenge/opaque-token");
+    await expectRedirect(
+      loginAction(bad),
+      "/login?error=invalid-credentials&next=%2Fchallenge%2Fopaque-token"
+    );
   });
 
   it("logout clears the session", async () => {

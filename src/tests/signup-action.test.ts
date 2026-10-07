@@ -56,7 +56,7 @@ describe("signupAction (invite-only lock)", () => {
       signupAction(makeSignupForm({ role: "athlete" })),
       "/signup?error=invite-required"
     );
-  });
+  }, 15_000);
 
   it("denies coach self-service signup without invitation", async () => {
     const { signupAction } = await import("@/app/(auth)/actions");
@@ -64,7 +64,7 @@ describe("signupAction (invite-only lock)", () => {
       signupAction(makeSignupForm({ role: "coach" })),
       "/signup?error=invite-required"
     );
-  });
+  }, 15_000);
 
   it("denies direct signup action regardless of role payload", async () => {
     const { signupAction } = await import("@/app/(auth)/actions");

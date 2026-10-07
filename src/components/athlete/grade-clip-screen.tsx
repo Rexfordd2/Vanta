@@ -93,6 +93,7 @@ import {
   serializeCaptureManifest,
 } from "@/lib/capture/capture-session-manifest";
 import { resolveResultHrefFromCapture } from "@/lib/capture/resolve-result-destination";
+import { isArenaCameraGameSlug } from "@/lib/arena/game-definition";
 import {
   shouldWarnBeforeSubmit,
   computeCaptureQualityScore,
@@ -326,6 +327,7 @@ export function GradeClipScreen() {
   const gameModeIdParam = searchParams.get("gameModeId");
   const challengeIdParam = searchParams.get("challengeId");
   const attemptIdParam = searchParams.get("attemptId");
+  const arenaGameParam = searchParams.get("arenaGame");
   const gameContext = useMemo(
     () =>
       gameModeIdParam && challengeIdParam && attemptIdParam
@@ -333,9 +335,12 @@ export function GradeClipScreen() {
             gameModeId: gameModeIdParam,
             challengeId: challengeIdParam,
             attemptId: attemptIdParam,
+            ...(arenaGameParam && isArenaCameraGameSlug(arenaGameParam)
+              ? { arenaGame: arenaGameParam }
+              : {}),
           }
         : null,
-    [gameModeIdParam, challengeIdParam, attemptIdParam]
+    [gameModeIdParam, challengeIdParam, attemptIdParam, arenaGameParam]
   );
   const gameChallenge =
     gameContext != null

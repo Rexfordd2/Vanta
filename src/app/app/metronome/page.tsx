@@ -4,9 +4,14 @@ import { FLAGS } from "@/config/feature-flags";
 
 export const metadata = { title: "Metronome | Just Lift" };
 
-export default function MetronomePage() {
+export default async function MetronomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ from?: string }>;
+}) {
   if (!FLAGS.gameMode) {
     redirect("/app");
   }
-  return <MetronomeModeScreen />;
+  const params = await searchParams;
+  return <MetronomeModeScreen arenaReturn={params.from === "arena"} />;
 }

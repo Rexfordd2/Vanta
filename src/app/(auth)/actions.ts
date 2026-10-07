@@ -13,7 +13,15 @@ import {
   resolveAuthEmailOrigin,
   shouldUseCanonicalAbsoluteRedirects,
 } from "@/lib/server/canonical-app-origin";
-import { sanitizeInternalRedirect } from "@/lib/trust/safe-redirect";
+import {
+  parseSafeReturnPath,
+  sanitizeReturnPath,
+  withSafeReturnQuery,
+} from "@/lib/trust/safe-redirect";
+
+function loginErrorRedirect(code: string, next: string): never {
+  redirect(withSafeReturnQuery(`/login?error=${code}`, next) as Route);
+}
 
 function authRedirect(destination: Route): never {
   if (shouldUseCanonicalAbsoluteRedirects()) {
@@ -36,20 +44,20 @@ export async function loginAction(formData: FormData): Promise<void> {
   const next = String(formData.get("next") ?? "").trim();
 
   if (!email || !password) {
-    redirect("/login?error=fields-required");
+    loginErrorRedirect("fields-required", next);
   }
 
   const { checkRateLimit, RATE_LIMITS } = await import("@/lib/server/rate-limit");
   const authLimit = checkRateLimit(`login:${email}`, RATE_LIMITS.auth);
   if (!authLimit.allowed) {
-    redirect("/login?error=rate-limited");
+    loginErrorRedirect("rate-limited", next);
   }
 
   const supabase = await createSupabaseServerComponentClient();
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
 
   if (error) {
-    redirect("/login?error=invalid-credentials");
+    loginErrorRedirect("invalid-credentials", next);
   }
   // Use the auth response directly to avoid role reads depending on a follow-up
   // cookie round-trip in the same server action.
@@ -65,16 +73,12 @@ export async function loginAction(formData: FormData): Promise<void> {
         .eq("id", userId)
         .maybeSingle();
       if (!profile?.id) {
-        authRedirect("/invite" as Route);
+        authRedirect(withSafeReturnQuery("/invite", next) as Route);
       }
     }
   }
 
-  const { isSafeRelativeRedirect } = await import("@/lib/trust/safe-redirect");
-  const destination: Route =
-    next && isSafeRelativeRedirect(next)
-      ? (sanitizeInternalRedirect(next, roleHome(role)) as Route)
-      : roleHome(role);
+  const destination = (parseSafeReturnPath(next) ?? roleHome(role)) as Route;
 
   authRedirect(destination);
 }
@@ -130,17 +134,25 @@ export async function logoutAction(): Promise<void> {
 export async function acceptInviteAction(formData: FormData): Promise<void> {
   const fullName = String(formData.get("fullName") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const next = String(formData.get("next") ?? "").trim();
+  function inviteFail(code: string): never {
+    redirect(withSafeReturnQuery(`/invite?error=${code}`, next) as Route);
+  }
+  function finishEnrolled(role: UserRole): never {
+    authRedirect(sanitizeReturnPath(next, roleHome(role)) as Route);
+  }
   logInviteDebug("accept_invite_action_start", {
     path: "/invite",
     fullNameProvided: Boolean(fullName),
     passwordLength: password.length,
+    hasReturnPath: Boolean(parseSafeReturnPath(next)),
   });
 
   if (!fullName || !password) {
-    redirect("/invite?error=fields-required");
+    inviteFail("fields-required");
   }
   if (password.length < 8) {
-    redirect("/invite?error=password-too-short");
+    inviteFail("password-too-short");
   }
 
   const {
@@ -165,7 +177,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   });
 
   if (sessionError || !user || !user.email) {
-    redirect("/invite?error=session-expired");
+    inviteFail("session-expired");
   }
 
   const acceptLimit = await checkDurableRateLimit(
@@ -173,7 +185,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     DURABLE_AUTH_LIMITS.inviteAccept
   );
   if (!acceptLimit.allowed) {
-    redirect("/invite?error=rate-limited");
+    inviteFail("rate-limited");
   }
 
   const inviteRoleRaw = String(user.app_metadata?.role ?? "").trim();
@@ -182,7 +194,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       userId: user.id,
       inviteRole: inviteRoleRaw,
     });
-    redirect("/invite?error=session-expired");
+    inviteFail("session-expired");
   }
   const inviteRole = inviteRoleRaw as "athlete" | "coach";
 
@@ -196,7 +208,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       inviteRole,
       invitedByCoachIdLooksLikeUuid: false,
     });
-    redirect("/invite?error=session-expired");
+    inviteFail("session-expired");
   }
 
   const admin = getSupabaseAdminClient();
@@ -214,10 +226,10 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   // When an enrollment_invitations row exists, it is authoritative for role/email.
   if (pendingInvite) {
     if (pendingInvite.role !== inviteRole) {
-      redirect("/invite?error=session-expired");
+      inviteFail("session-expired");
     }
     if (pendingInvite.email !== user.email.trim().toLowerCase()) {
-      redirect("/invite?error=session-expired");
+      inviteFail("session-expired");
     }
   } else {
     // Reload / lost-response recovery: enrollment may already be complete.
@@ -231,7 +243,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
         userId: user.id,
         inviteRole,
       });
-      redirect(roleHome(inviteRole));
+      finishEnrolled(inviteRole);
     }
   }
 
@@ -261,9 +273,9 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
           message.includes("pwned") ||
           message.includes("compromised"))
       ) {
-        redirect("/invite?error=password-invalid");
+        inviteFail("password-invalid");
       }
-      redirect("/invite?error=password-update-failed");
+      inviteFail("password-update-failed");
     }
   }
 
@@ -279,18 +291,18 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
       status: finalized.status,
     });
     if (finalized.status === "expired") {
-      redirect("/invite?error=invitation-expired");
+      inviteFail("invitation-expired");
     }
     if (finalized.status === "revoked") {
-      redirect("/invite?error=invitation-revoked");
+      inviteFail("invitation-revoked");
     }
     if (finalized.status === "no_team") {
-      redirect("/invite?error=no-team-for-coach");
+      inviteFail("no-team-for-coach");
     }
     if (finalized.status === "invalid") {
-      redirect("/invite?error=invitation-invalid");
+      inviteFail("invitation-invalid");
     }
-    redirect("/invite?error=enrollment-retry");
+    inviteFail("enrollment-retry");
   }
 
   const { data: authUserRow, error: authFetchError } =
@@ -298,7 +310,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   if (authFetchError || !authUserRow.user) {
     console.error("[auth/invite] getUserById failed:", authFetchError?.message);
     // Enrollment already committed — send user to role home rather than false failure.
-    redirect(roleHome(inviteRole));
+    finishEnrolled(inviteRole);
   }
 
   const priorAppMeta = authUserRow.user.app_metadata ?? {};
@@ -332,7 +344,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
     invitedByCoachId:
       inviteRole === "athlete" ? invitedByCoachIdCandidate : null,
   });
-  redirect(roleHome(inviteRole));
+  finishEnrolled(inviteRole);
 }
 
 // ─── Password Reset Request ───────────────────────────────────────────────────

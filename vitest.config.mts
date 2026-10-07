@@ -11,6 +11,15 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}"],
+    // Windows + Next server-module imports contend under full parallelism.
+    // Cap workers so 5–12s integration imports stay deterministic.
+    maxWorkers: "50%",
+    // Isolate public feature flags from the developer shell (e.g. a prior
+    // `next build` with NEXT_PUBLIC_ENABLE_GAME_MODE=true must not fail default-off contracts).
+    env: {
+      NEXT_PUBLIC_ENABLE_GAME_MODE: "",
+      NEXT_PUBLIC_DEMO_MODE: "",
+    },
   },
   resolve: {
     alias: {

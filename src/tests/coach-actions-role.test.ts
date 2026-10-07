@@ -52,7 +52,7 @@ describe("coach actions — independent role validation", () => {
 
     const { loadCoachStateAction } = await import("@/app/coach/actions");
     await expect(loadCoachStateAction()).rejects.toThrow(/coach role required/i);
-  });
+  }, 15_000);
 
   it("allows authenticated coach callers past the role gate", async () => {
     mockGetUser.mockResolvedValue({

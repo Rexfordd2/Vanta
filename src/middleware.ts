@@ -9,6 +9,10 @@ import {
   resolveRequestOrigin,
   shouldEnforceCanonicalHost,
 } from "@/lib/server/canonical-app-origin";
+import {
+  parseSafeReturnPath,
+  withSafeReturnQuery,
+} from "@/lib/trust/safe-redirect";
 
 /**
  * Vanta route guard middleware.
@@ -94,15 +98,13 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/forgot-password");
 
   if (isAuthRoute && user) {
+    const origin = resolveRequestOrigin(request);
+    const safeNext = parseSafeReturnPath(request.nextUrl.searchParams.get("next"));
     const enrolled = await isEnrollmentComplete(supabase, user.id, user);
     if (!enrolled && (role === "athlete" || role === "coach")) {
-      return NextResponse.redirect(
-        new URL("/invite", resolveRequestOrigin(request))
-      );
+      return NextResponse.redirect(new URL(withSafeReturnQuery("/invite", safeNext), origin));
     }
-    return NextResponse.redirect(
-      new URL(roleHome(role), resolveRequestOrigin(request))
-    );
+    return NextResponse.redirect(new URL(safeNext ?? roleHome(role), origin));
   }
 
   // ─── Athlete routes (/app/*) ─────────────────────────────────────────────
@@ -116,7 +118,10 @@ export async function middleware(request: NextRequest) {
     }
     if (!(await isEnrollmentComplete(supabase, user.id, user))) {
       return NextResponse.redirect(
-        new URL("/invite", resolveRequestOrigin(request))
+        new URL(
+          withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
+          resolveRequestOrigin(request)
+        )
       );
     }
     return response;
@@ -132,7 +137,10 @@ export async function middleware(request: NextRequest) {
     }
     if (!(await isEnrollmentComplete(supabase, user.id, user))) {
       return NextResponse.redirect(
-        new URL("/invite", resolveRequestOrigin(request))
+        new URL(
+          withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
+          resolveRequestOrigin(request)
+        )
       );
     }
     return response;
@@ -158,14 +166,8 @@ export async function middleware(request: NextRequest) {
 function redirectToLogin(request: NextRequest, intendedPath: string) {
   const origin = resolveRequestOrigin(request);
   const url = new URL("/login", origin);
-  // Keep next as a path-only value (no absolute/external targets).
-  const safeNext =
-    intendedPath.startsWith("/") &&
-    !intendedPath.startsWith("//") &&
-    !intendedPath.includes("\\")
-      ? intendedPath
-      : "/";
-  if (safeNext !== "/login" && safeNext !== "/signup" && safeNext !== "/forgot-password") {
+  const safeNext = parseSafeReturnPath(intendedPath);
+  if (safeNext) {
     url.searchParams.set("next", safeNext);
   }
   return NextResponse.redirect(url);

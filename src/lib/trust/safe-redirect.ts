@@ -87,6 +87,60 @@ function safeDecode(value: string): string {
 }
 
 /**
+ * Canonical safe-return helper. Same rules as sanitizeInternalRedirect:
+ * internal relative paths only; reject absolute, protocol-relative, and malformed targets.
+ */
+export function sanitizeReturnPath(
+  candidate: string | null | undefined,
+  fallback = "/"
+): string {
+  return sanitizeInternalRedirect(candidate, fallback);
+}
+
+/**
+ * Returns a safe internal return path, or null when missing, unsafe, or an auth-entry loop.
+ */
+export function parseSafeReturnPath(
+  candidate: string | null | undefined
+): string | null {
+  const raw = typeof candidate === "string" ? candidate.trim() : "";
+  if (!raw || !isSafeRelativeRedirect(raw)) return null;
+  try {
+    const url = new URL(raw, "https://vanta.invalid");
+    const pathname = url.pathname || "/";
+    if (AUTH_ENTRY_PATHS.has(pathname)) return null;
+    return `${pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Attach a sanitized `next` query param onto an internal destination.
+ * Leaves the destination unchanged when `next` is missing or unsafe.
+ */
+export function withSafeReturnQuery(
+  destination: string,
+  next: string | null | undefined
+): string {
+  const destRaw = typeof destination === "string" ? destination.trim() : "";
+  if (!destRaw.startsWith("/") || destRaw.startsWith("//") || destRaw.includes("\\")) {
+    return "/";
+  }
+  const safeNext = parseSafeReturnPath(next);
+  try {
+    const url = new URL(destRaw, "https://vanta.invalid");
+    if (url.origin !== "https://vanta.invalid") return "/";
+    if (safeNext) {
+      url.searchParams.set("next", safeNext);
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return "/";
+  }
+}
+
+/**
  * Normalize a user-supplied next/returnTo/redirectTo value to a safe internal path.
  * Returns fallback when the value is missing, unsafe, or would create a login loop.
  */

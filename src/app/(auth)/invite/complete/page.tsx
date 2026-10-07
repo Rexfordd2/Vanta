@@ -4,14 +4,23 @@ import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
+import { parseSafeReturnPath } from "@/lib/trust/safe-redirect";
 
-function buildInvitePath(coachId: string | null, error?: string): string {
+function buildInvitePath(
+  coachId: string | null,
+  error?: string,
+  next?: string | null
+): string {
   const url = new URL("/invite", window.location.origin);
   if (coachId) {
     url.searchParams.set("coach", coachId);
   }
   if (error) {
     url.searchParams.set("error", error);
+  }
+  if (next) {
+    const safeNext = parseSafeReturnPath(next);
+    if (safeNext) url.searchParams.set("next", safeNext);
   }
   return `${url.pathname}${url.search}`;
 }
@@ -23,21 +32,23 @@ export default function InviteCompletePage() {
     let cancelled = false;
     const currentUrl = new URL(window.location.href);
     const coach = currentUrl.searchParams.get("coach");
+    const next = currentUrl.searchParams.get("next");
 
     const redirectToInvite = (params?: {
       error?: string;
       inviteUserId?: string | null;
     }) => {
       const { error, inviteUserId } = params ?? {};
-      const destination = buildInvitePath(coach, error);
+      const destination = buildInvitePath(coach, error, next);
       const destinationUrl = new URL(destination, window.location.origin);
       if (inviteUserId) {
         destinationUrl.searchParams.set("invite_uid", inviteUserId);
       }
       logInviteDebug("invite_complete_redirect", {
-        destination: `${destinationUrl.pathname}${destinationUrl.search}`,
+        destination: destinationUrl.pathname,
         hasError: Boolean(error),
         hasInviteUserId: Boolean(inviteUserId),
+        hasReturnPath: destinationUrl.searchParams.has("next"),
       });
       window.location.replace(`${destinationUrl.pathname}${destinationUrl.search}`);
     };

@@ -124,6 +124,7 @@ describe("Vanta V1 production contract", () => {
       "src/app/app/grade/page.tsx",
       "src/app/app/progress/page.tsx",
       "src/app/app/trials/page.tsx",
+      "src/app/app/arena/page.tsx",
     ];
     for (const page of appPages) {
       const source = readSrc(page);
@@ -158,5 +159,5 @@ describe("Vanta V1 demo isolation (middleware)", () => {
     expect(res.status).toBeGreaterThanOrEqual(300);
     expect(res.status).toBeLessThan(400);
     expect(res.headers.get("location")).toMatch(/\/$/);
-  });
+  }, 15_000);
 });

@@ -21,6 +21,28 @@ describe("resolve result destination", () => {
     ).toBe(`/app/game-modes/result/${attemptId}`);
   });
 
+  it("routes Just Lift Arena clips to the Arena result screen", () => {
+    expect(
+      resolveResultHref({
+        repId,
+        attemptId,
+        resultDestination: "game_result",
+        arenaGame: "just-lift",
+      })
+    ).toBe(`/app/arena/games/just-lift/result/${attemptId}`);
+  });
+
+  it("routes pack camera games to their Arena result screens", () => {
+    expect(
+      resolveResultHref({
+        repId,
+        attemptId,
+        resultDestination: "game_result",
+        arenaGame: "flight",
+      })
+    ).toBe(`/app/arena/games/flight/result/${attemptId}`);
+  });
+
   it("extracts attemptId from upload metadata", () => {
     const attempt = extractAttemptIdFromUploadMetadata({
       trainingGame: { attemptId, gameModeId: "just-lift", challengeId: "x" },

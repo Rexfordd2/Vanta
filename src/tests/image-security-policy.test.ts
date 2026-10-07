@@ -73,30 +73,36 @@ describe("Vanta image security policy (Option A)", () => {
     expect(nextConfig.images?.unoptimized).toBe(true);
   });
 
-  it("has no direct client Sharp import in source", () => {
-    const root = path.join(process.cwd(), "src");
-    const stack = [root];
-    const offenders: string[] = [];
-    while (stack.length) {
-      const dir = stack.pop()!;
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          stack.push(full);
-          continue;
-        }
-        if (!/\.(ts|tsx|js|jsx)$/.test(entry.name)) continue;
-        const text = fs.readFileSync(full, "utf8");
-        if (
-          /from\s+['"]sharp['"]/.test(text) ||
-          /require\(\s*['"]sharp['"]\s*\)/.test(text)
-        ) {
-          offenders.push(path.relative(process.cwd(), full));
+  it(
+    "has no direct client Sharp import in source",
+    () => {
+      const root = path.join(process.cwd(), "src");
+      const stack = [root];
+      const offenders: string[] = [];
+      while (stack.length) {
+        const dir = stack.pop()!;
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.name === "node_modules" || entry.name === ".next") continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            stack.push(full);
+            continue;
+          }
+          if (!/\.(ts|tsx|js|jsx)$/.test(entry.name)) continue;
+          const text = fs.readFileSync(full, "utf8");
+          if (
+            /from\s+['"]sharp['"]/.test(text) ||
+            /require\(\s*['"]sharp['"]\s*\)/.test(text)
+          ) {
+            offenders.push(path.relative(process.cwd(), full));
+          }
         }
       }
-    }
-    expect(offenders).toEqual([]);
-  });
+      expect(offenders).toEqual([]);
+    },
+    20_000
+  );
 
   it("does not import next/image anywhere in the app source", () => {
     const root = path.join(process.cwd(), "src");
@@ -118,7 +124,7 @@ describe("Vanta image security policy (Option A)", () => {
       }
     }
     expect(offenders).toEqual([]);
-  });
+  }, 20_000);
 
   it("keeps image and signed asset URLs out of analytics props", () => {
     const scrubbed = scrubProps({

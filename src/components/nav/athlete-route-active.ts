@@ -1,6 +1,6 @@
 /** Which bottom-tab hub the current athlete route belongs to — used for aria-current / styling. */
 
-export type AthleteTabHub = "home" | "grade" | "trials" | "progress";
+export type AthleteTabHub = "home" | "grade" | "arena" | "progress";
 
 export function getAthleteTabHub(
   pathname: string,
@@ -20,12 +20,13 @@ export function getAthleteTabHub(
 
   if (
     gameMode &&
-    (pathname.startsWith("/app/trials") ||
+    (pathname.startsWith("/app/arena") ||
+      pathname.startsWith("/app/trials") ||
       pathname.startsWith("/app/game-modes") ||
       pathname.startsWith("/app/session") ||
       pathname.startsWith("/app/metronome"))
   ) {
-    return "trials";
+    return "arena";
   }
 
   if (pathname.startsWith("/app/progress")) return "progress";
@@ -41,7 +42,12 @@ export function athleteNavHrefToHub(
   if (href === "/app") return "home";
   if (href === "/app/grade") return "grade";
   if (href === "/app/progress") return "progress";
-  if (gameMode && (href === "/app/trials" || href === "/app/game-modes")) return "trials";
+  if (
+    gameMode &&
+    (href === "/app/arena" || href === "/app/trials" || href === "/app/game-modes")
+  ) {
+    return "arena";
+  }
   return null;
 }
 

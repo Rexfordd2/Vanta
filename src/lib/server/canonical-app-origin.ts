@@ -132,6 +132,22 @@ function isHttpsOrigin(origin: string): boolean {
   }
 }
 
+/**
+ * Exact match against NEXT_PUBLIC_APP_URL when that origin is HTTPS.
+ * Used for temporary field tunnels (e.g. trycloudflare) without trusting Host.
+ */
+function isExactConfiguredHttpsOrigin(origin: string): boolean {
+  const configured = parseConfiguredAppOrigin();
+  if (!configured || !isHttpsOrigin(configured)) return false;
+  try {
+    const url = new URL(origin);
+    if (url.username || url.password) return false;
+    return `${url.protocol}//${url.host}` === configured;
+  } catch {
+    return false;
+  }
+}
+
 function isApprovedLocalOrigin(origin: string): boolean {
   try {
     const url = new URL(origin);
@@ -296,6 +312,12 @@ export function resolveRequestOrigin(request: NextRequest | Request): string {
   if (configured && isHttpsOrigin(configured) && isVercelDeploymentHost(new URL(configured).hostname)) {
     // Local tooling pointed at a configured deploy origin.
     return configured;
+  }
+
+  // Temporary field/HTTPS tunnels: trust only the exact configured origin,
+  // never an arbitrary Host header.
+  if (isExactConfiguredHttpsOrigin(requestOrigin)) {
+    return requestOrigin;
   }
 
   console.error(`[origin] ${ORIGIN_RESOLVE_ERROR.NO_TRUSTED_ORIGIN}`);

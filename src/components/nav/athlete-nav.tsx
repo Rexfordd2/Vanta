@@ -7,8 +7,9 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
-import { Home, Video, Target, TrendingUp, Settings, Timer } from "lucide-react";
+import { Home, Video, Trophy, TrendingUp, Settings, Timer } from "lucide-react";
 import { isAthleteNavItemActive } from "@/components/nav/athlete-route-active";
+import { isArenaDisplayPath } from "@/lib/arena/party-ui";
 import { focusRingClass } from "@/components/ui/button";
 
 interface NavItem {
@@ -38,21 +39,22 @@ const BASE_NAV_ITEMS: NavItem[] = [
 /**
  * AthleteNav — fixed bottom tab bar for the athlete shell.
  *
- * Tabs: Today, Grade, History. When {@link FLAGS.gameMode} is on, inserts the
- * Lift hub (/app/trials) between Grade and History. Metronome stays on /app/metronome
- * as a visible header control (same weight as Settings), not a mystery menu.
+ * Tabs: Today, Grade, History. When {@link FLAGS.gameMode} is on, inserts Arena
+ * (`/app/arena`) between Grade and History in the existing game-mode slot.
+ * Metronome stays on /app/metronome as a header control, not a fifth tab.
  */
 export function AthleteNav() {
   const pathname = usePathname();
+  if (isArenaDisplayPath(pathname)) return null;
   const gm = FLAGS.gameMode;
   const navItems = gm
     ? [
         BASE_NAV_ITEMS[0],
         BASE_NAV_ITEMS[1],
         {
-          label: BRAND.nav.athlete.trials,
-          href: "/app/game-modes",
-          icon: Target,
+          label: BRAND.nav.athlete.arena,
+          href: "/app/arena",
+          icon: Trophy,
         } satisfies NavItem,
         BASE_NAV_ITEMS[2],
       ]
@@ -179,7 +181,7 @@ export function AthleteHeader({
           {showMetronomeShortcut && (
             <Link
               href="/app/metronome"
-              aria-label={`Metronome — ${BRAND.gameMode}`}
+              aria-label={`Metronome — ${BRAND.nav.athlete.arena}`}
               title="Metronome"
               className={cn(
                 "touch-target-icon rounded-sm border border-edge bg-depth shadow-vanta-inset",

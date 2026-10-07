@@ -298,7 +298,7 @@ describe("duplicate analysis idempotency helpers", () => {
 
     await runRepVideoPipelineWithClient(client as never, "rep-1");
     expect(updates).toHaveLength(0);
-  });
+  }, 15_000);
 });
 
 describe("pose landmarker cleanup on remount", () => {

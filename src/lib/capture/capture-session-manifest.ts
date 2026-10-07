@@ -27,6 +27,7 @@ export interface GameCaptureContext {
   gameModeId: string;
   challengeId: string;
   attemptId: string;
+  arenaGame?: string;
 }
 
 export interface CreateCaptureManifestInput {

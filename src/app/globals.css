@@ -334,11 +334,17 @@
 
   @media (prefers-reduced-motion: reduce) {
     .animate-vanta-reveal,
-    .animate-vanta-progress {
+    .animate-vanta-progress,
+    .animate-arena-record-burst {
       animation: none !important;
     }
 
     .animate-vanta-reveal {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+
+    .animate-arena-record-burst {
       opacity: 1 !important;
       transform: none !important;
     }

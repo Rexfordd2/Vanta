@@ -5,6 +5,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
+import { isArenaCameraGameSlug } from "@/lib/arena/game-definition";
 import { Button } from "@/components/ui/button";
 import { FeedbackBanner } from "@/components/ui/feedback-banner";
 
@@ -14,6 +15,7 @@ export interface GameAttemptRecoveryBannerProps {
   gameModeId?: string | null;
   challengeId?: string | null;
   movementId: string;
+  arenaGame?: string | null;
 }
 
 export function GameAttemptRecoveryBanner({
@@ -22,14 +24,21 @@ export function GameAttemptRecoveryBanner({
   gameModeId,
   challengeId,
   movementId,
+  arenaGame,
 }: GameAttemptRecoveryBannerProps) {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "attaching" | "attached" | "error">("idle");
+  const resultHref =
+    arenaGame && isArenaCameraGameSlug(arenaGame)
+      ? (`/app/arena/games/${arenaGame}/result/${attemptId}` as Route)
+      : (`/app/game-modes/result/${attemptId}` as Route);
 
   const challengeHref =
-    gameModeId && challengeId
-      ? (`/app/game-modes/${gameModeId}/${challengeId}` as Route)
-      : (`/app/game-modes/attempt/${attemptId}` as Route);
+    arenaGame && isArenaCameraGameSlug(arenaGame)
+      ? (`/app/arena/games/${arenaGame}` as Route)
+      : gameModeId && challengeId
+        ? (`/app/game-modes/${gameModeId}/${challengeId}` as Route)
+        : (`/app/game-modes/attempt/${attemptId}` as Route);
 
   async function handleAttach() {
     setStatus("attaching");
@@ -39,7 +48,7 @@ export function GameAttemptRecoveryBanner({
       return;
     }
     setStatus("attached");
-    router.push(`/app/game-modes/result/${attemptId}` as Route);
+    router.push(resultHref);
   }
 
   if (status === "attached") return null;
@@ -71,7 +80,7 @@ export function GameAttemptRecoveryBanner({
           size="sm"
           onClick={() =>
             router.push(
-              `/app/grade?movement=${encodeURIComponent(movementId)}&gameModeId=${encodeURIComponent(gameModeId ?? "")}&challengeId=${encodeURIComponent(challengeId ?? "")}&attemptId=${encodeURIComponent(attemptId)}` as Route
+              `/app/grade?movement=${encodeURIComponent(movementId)}&gameModeId=${encodeURIComponent(gameModeId ?? "")}&challengeId=${encodeURIComponent(challengeId ?? "")}&attemptId=${encodeURIComponent(attemptId)}${arenaGame && isArenaCameraGameSlug(arenaGame) ? `&arenaGame=${encodeURIComponent(arenaGame)}` : ""}` as Route
             )
           }
         >

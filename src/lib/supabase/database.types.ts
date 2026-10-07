@@ -69,6 +69,36 @@ export type EnrollmentDeliveryStatus =
   | "sent"
   | "provider_failure"
   | "suppressed";
+export type ArenaMatchType =
+  | "solo"
+  | "async_duel"
+  | "live_duel"
+  | "group"
+  | "event";
+export type ArenaMatchStatus =
+  | "draft"
+  | "open"
+  | "active"
+  | "complete"
+  | "cancelled";
+export type ArenaMatchVisibility = "private" | "participants" | "event_display";
+export type ArenaPlayerJoinStatus = "invited" | "joined" | "declined" | "forfeited";
+export type ArenaMeasurementClass =
+  | "camera_verified"
+  | "camera_estimated"
+  | "connected_hardware"
+  | "local_device"
+  | "manual"
+  | "unavailable";
+export type ArenaInviteStatus = "pending" | "redeemed" | "expired" | "revoked";
+export type ArenaRoomFormat = "score_attack" | "head_to_head";
+export type ArenaRoomStatus = "lobby" | "live" | "complete" | "cancelled";
+export type ArenaEventFormat = "open_leaderboard" | "qualifier_final";
+export type ArenaEventStatus = "lobby" | "live" | "final" | "complete" | "cancelled";
+export type ArenaEventMemberStatus = "joined" | "flagged" | "disqualified" | "withdrawn";
+export type ArenaCrewStatus = "active" | "disbanded";
+export type ArenaCrewMemberStatus = "joined" | "left";
+export type ArenaSeasonStatus = "upcoming" | "active" | "complete";
 
 type WithTimestamps = {
   created_at: string;
@@ -1047,11 +1077,447 @@ export interface Database {
           hit_count?: number;
           updated_at?: string;
         };
-        Update: Partial<Database["public"]["Tables"]["auth_abuse_limits"]["Insert"]>;
+        Update: Partial<
+          Database["public"]["Tables"]["auth_abuse_limits"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      arena_matches: {
+        Row: WithTimestamps & {
+          id: string;
+          game_slug: string;
+          match_type: ArenaMatchType;
+          status: ArenaMatchStatus;
+          created_by: string;
+          starts_at: string | null;
+          completed_at: string | null;
+          visibility: ArenaMatchVisibility;
+          event_id: string | null;
+          room_id: string | null;
+          rules_version: string;
+          scoring_version: string;
+          rules_snapshot: Json;
+        };
+        Insert: {
+          id?: string;
+          game_slug: string;
+          match_type: ArenaMatchType;
+          status?: ArenaMatchStatus;
+          created_by: string;
+          starts_at?: string | null;
+          completed_at?: string | null;
+          visibility?: ArenaMatchVisibility;
+          event_id?: string | null;
+          room_id?: string | null;
+          rules_version?: string;
+          scoring_version?: string;
+          rules_snapshot?: Json;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_matches"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_match_players: {
+        Row: WithTimestamps & {
+          id: string;
+          match_id: string;
+          athlete_id: string;
+          join_status: ArenaPlayerJoinStatus;
+          seed_order: number | null;
+          final_score: number | null;
+          final_rank: number | null;
+          measurement_class: ArenaMeasurementClass | null;
+          completed_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          match_id: string;
+          athlete_id: string;
+          join_status?: ArenaPlayerJoinStatus;
+          seed_order?: number | null;
+          final_score?: number | null;
+          final_rank?: number | null;
+          measurement_class?: ArenaMeasurementClass | null;
+          completed_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["arena_match_players"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      arena_match_results: {
+        Row: WithTimestamps & {
+          id: string;
+          match_id: string;
+          athlete_id: string;
+          challenge_attempt_id: string | null;
+          rep_analysis_id: string | null;
+          score: number | null;
+          measurement_class: ArenaMeasurementClass;
+          scoring_version: string;
+          rules_version: string;
+          comparable_key: string;
+          attempt_source: string | null;
+          confidence: number | null;
+          leaderboard_eligible: boolean;
+          completed_at: string;
+        };
+        Insert: {
+          id?: string;
+          match_id: string;
+          athlete_id: string;
+          challenge_attempt_id?: string | null;
+          rep_analysis_id?: string | null;
+          score?: number | null;
+          measurement_class: ArenaMeasurementClass;
+          scoring_version: string;
+          rules_version: string;
+          comparable_key: string;
+          attempt_source?: string | null;
+          confidence?: number | null;
+          completed_at?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Omit<
+            Database["public"]["Tables"]["arena_match_results"]["Insert"],
+            "leaderboard_eligible"
+          >
+        >;
+        Relationships: [];
+      };
+      arena_invites: {
+        Row: WithTimestamps & {
+          id: string;
+          match_id: string;
+          created_by: string;
+          token_hash: string;
+          short_code_hash: string | null;
+          status: ArenaInviteStatus;
+          expires_at: string;
+          redeemed_at: string | null;
+          redeemed_by: string | null;
+        };
+        Insert: {
+          id?: string;
+          match_id: string;
+          created_by: string;
+          token_hash: string;
+          short_code_hash?: string | null;
+          status?: ArenaInviteStatus;
+          expires_at: string;
+          redeemed_at?: string | null;
+          redeemed_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_invites"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_rooms: {
+        Row: WithTimestamps & {
+          id: string;
+          created_by: string;
+          code_hash: string;
+          format: ArenaRoomFormat;
+          status: ArenaRoomStatus;
+          game_slug: string;
+          capacity: number;
+          attempts_per_player: number;
+          match_id: string | null;
+          current_turn_athlete_id: string | null;
+          rules_snapshot: Json;
+          started_at: string | null;
+          completed_at: string | null;
+          expires_at: string;
+        };
+        Insert: {
+          id?: string;
+          created_by: string;
+          code_hash: string;
+          format: ArenaRoomFormat;
+          status?: ArenaRoomStatus;
+          game_slug: string;
+          capacity: number;
+          attempts_per_player?: number;
+          match_id?: string | null;
+          current_turn_athlete_id?: string | null;
+          rules_snapshot?: Json;
+          started_at?: string | null;
+          completed_at?: string | null;
+          expires_at: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_rooms"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_room_members: {
+        Row: WithTimestamps & {
+          id: string;
+          room_id: string;
+          athlete_id: string;
+          seed_order: number;
+        };
+        Insert: {
+          id?: string;
+          room_id: string;
+          athlete_id: string;
+          seed_order: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["arena_room_members"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      arena_events: {
+        Row: WithTimestamps & {
+          id: string;
+          created_by: string;
+          code_hash: string;
+          name: string;
+          location_label: string;
+          starts_at: string;
+          ends_at: string;
+          format: ArenaEventFormat;
+          status: ArenaEventStatus;
+          games_offered: string[];
+          current_game_slug: string | null;
+          capacity: number;
+          finalist_count: number;
+          generic_display: boolean;
+          venue_audio_cues: boolean;
+          sponsor_label: string | null;
+          current_match_id: string | null;
+          qualifier_match_id: string | null;
+          final_match_id: string | null;
+          current_turn_athlete_id: string | null;
+          rules_snapshot: Json;
+          started_at: string | null;
+          completed_at: string | null;
+          expires_at: string;
+        };
+        Insert: {
+          id?: string;
+          created_by: string;
+          code_hash: string;
+          name: string;
+          location_label: string;
+          starts_at: string;
+          ends_at: string;
+          format: ArenaEventFormat;
+          status?: ArenaEventStatus;
+          games_offered: string[];
+          current_game_slug?: string | null;
+          capacity: number;
+          finalist_count?: number;
+          generic_display?: boolean;
+          venue_audio_cues?: boolean;
+          sponsor_label?: string | null;
+          current_match_id?: string | null;
+          qualifier_match_id?: string | null;
+          final_match_id?: string | null;
+          current_turn_athlete_id?: string | null;
+          rules_snapshot?: Json;
+          started_at?: string | null;
+          completed_at?: string | null;
+          expires_at: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_events"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_event_members: {
+        Row: WithTimestamps & {
+          id: string;
+          event_id: string;
+          athlete_id: string;
+          seed_order: number;
+          member_status: ArenaEventMemberStatus;
+          is_finalist: boolean;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          athlete_id: string;
+          seed_order: number;
+          member_status?: ArenaEventMemberStatus;
+          is_finalist?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["arena_event_members"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      arena_event_flags: {
+        Row: {
+          id: string;
+          event_id: string;
+          result_id: string | null;
+          athlete_id: string;
+          kind: string;
+          reason: string;
+          created_by: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          result_id?: string | null;
+          athlete_id: string;
+          kind: string;
+          reason: string;
+          created_by: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_event_flags"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_event_actions: {
+        Row: {
+          id: string;
+          event_id: string;
+          actor_id: string;
+          action: string;
+          target_athlete_id: string | null;
+          target_result_id: string | null;
+          reason: string | null;
+          payload: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          event_id: string;
+          actor_id: string;
+          action: string;
+          target_athlete_id?: string | null;
+          target_result_id?: string | null;
+          reason?: string | null;
+          payload?: Json;
+          created_at?: string;
+        };
+        Update: Partial<
+          Database["public"]["Tables"]["arena_event_actions"]["Insert"]
+        >;
+        Relationships: [];
+      };
+      arena_crews: {
+        Row: {
+          id: string;
+          created_by: string;
+          code_hash: string;
+          name: string;
+          status: ArenaCrewStatus;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          created_by: string;
+          code_hash: string;
+          name: string;
+          status?: ArenaCrewStatus;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_crews"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_crew_members: {
+        Row: {
+          id: string;
+          crew_id: string;
+          athlete_id: string;
+          seed_order: number;
+          member_status: ArenaCrewMemberStatus;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          crew_id: string;
+          athlete_id: string;
+          seed_order: number;
+          member_status?: ArenaCrewMemberStatus;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_crew_members"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_seasons: {
+        Row: {
+          id: string;
+          name: string;
+          starts_at: string;
+          ends_at: string;
+          eligible_games: string[];
+          status: ArenaSeasonStatus;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          starts_at: string;
+          ends_at: string;
+          eligible_games: string[];
+          status?: ArenaSeasonStatus;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_seasons"]["Insert"]>;
+        Relationships: [];
+      };
+      arena_achievements: {
+        Row: {
+          id: string;
+          athlete_id: string;
+          season_id: string | null;
+          achievement_type: string;
+          title: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          athlete_id: string;
+          season_id?: string | null;
+          achievement_type: string;
+          title: string;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["arena_achievements"]["Insert"]>;
         Relationships: [];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      arena_leaderboard_projection: {
+        Row: {
+          result_id: string;
+          match_id: string;
+          game_slug: string;
+          match_type: ArenaMatchType;
+          score: number | null;
+          measurement_class: ArenaMeasurementClass;
+          scoring_version: string;
+          rules_version: string;
+          comparable_key: string;
+          leaderboard_eligible: boolean;
+          completed_at: string;
+          final_rank: number | null;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       consume_enrollment_invitation: {
         Args: {
@@ -1066,6 +1532,299 @@ export interface Database {
           p_full_name: string;
         };
         Returns: string;
+      };
+      is_arena_match_host: {
+        Args: { p_match_id: string };
+        Returns: boolean;
+      };
+      is_arena_match_participant: {
+        Args: { p_match_id: string };
+        Returns: boolean;
+      };
+      is_arena_match_assigned_coach: {
+        Args: { p_match_id: string };
+        Returns: boolean;
+      };
+      arena_display_label: {
+        Args: { p_athlete_id: string };
+        Returns: string;
+      };
+      arena_preview_invite: {
+        Args: { p_secret_hash: string };
+        Returns: {
+          invite_id: string;
+          match_id: string;
+          game_slug: string;
+          match_type: ArenaMatchType;
+          match_status: ArenaMatchStatus;
+          rules_version: string;
+          scoring_version: string;
+          challenger_label: string;
+          score_to_beat: number | null;
+          measurement_class: ArenaMeasurementClass | null;
+          expires_at: string;
+          invite_status: ArenaInviteStatus;
+          rules_snapshot: Json;
+        }[];
+      };
+      arena_redeem_invite: {
+        Args: { p_secret_hash: string };
+        Returns: string;
+      };
+      arena_finalize_match_result: {
+        Args: {
+          p_match_id: string;
+          p_challenge_attempt_id: string;
+        };
+        Returns: Database["public"]["Tables"]["arena_match_results"]["Row"];
+      };
+      arena_recompute_match_ranks: {
+        Args: { p_match_id: string };
+        Returns: undefined;
+      };
+      arena_match_status_is_allowed: {
+        Args: {
+          p_from: ArenaMatchStatus;
+          p_to: ArenaMatchStatus;
+        };
+        Returns: boolean;
+      };
+      is_arena_room_host: {
+        Args: { p_room_id: string };
+        Returns: boolean;
+      };
+      is_arena_room_member: {
+        Args: { p_room_id: string };
+        Returns: boolean;
+      };
+      arena_preview_room: {
+        Args: { p_code_hash: string };
+        Returns: {
+          room_id: string;
+          game_slug: string;
+          format: ArenaRoomFormat;
+          status: ArenaRoomStatus;
+          capacity: number;
+          member_count: number;
+          host_label: string;
+          rules_snapshot: Json;
+        }[];
+      };
+      arena_create_room: {
+        Args: {
+          p_code_hash: string;
+          p_format: ArenaRoomFormat;
+          p_game_slug: string;
+          p_capacity: number;
+          p_rules_snapshot: Json;
+        };
+        Returns: string;
+      };
+      arena_join_room: {
+        Args: { p_code_hash: string };
+        Returns: {
+          result: string;
+          room_id: string | null;
+        }[];
+      };
+      arena_start_room: {
+        Args: { p_room_id: string };
+        Returns: string;
+      };
+      arena_rotate_room_code: {
+        Args: { p_room_id: string; p_code_hash: string };
+        Returns: undefined;
+      };
+      arena_leave_room: {
+        Args: { p_room_id: string };
+        Returns: string;
+      };
+      arena_cancel_room: {
+        Args: { p_room_id: string };
+        Returns: string;
+      };
+      arena_play_again: {
+        Args: { p_room_id: string; p_code_hash: string };
+        Returns: string;
+      };
+      arena_host_complete_room: {
+        Args: { p_room_id: string };
+        Returns: string;
+      };
+      arena_room_display: {
+        Args: { p_room_id: string };
+        Returns: Json;
+      };
+      is_arena_event_host: {
+        Args: { p_event_id: string };
+        Returns: boolean;
+      };
+      is_arena_event_member: {
+        Args: { p_event_id: string };
+        Returns: boolean;
+      };
+      arena_preview_event: {
+        Args: { p_code_hash: string };
+        Returns: {
+          event_id: string;
+          name: string;
+          location_label: string;
+          format: ArenaEventFormat;
+          status: ArenaEventStatus;
+          capacity: number;
+          member_count: number;
+          starts_at: string;
+          ends_at: string;
+          host_label: string;
+          games_offered: string[];
+        }[];
+      };
+      arena_create_event: {
+        Args: {
+          p_code_hash: string;
+          p_name: string;
+          p_location_label: string;
+          p_starts_at: string;
+          p_ends_at: string;
+          p_format: ArenaEventFormat;
+          p_games: string[];
+          p_capacity: number;
+          p_finalist_count: number;
+          p_generic_display: boolean;
+          p_sponsor_label: string | null;
+          p_venue_audio_cues: boolean;
+          p_rules_snapshot: Json;
+        };
+        Returns: string;
+      };
+      arena_join_event: {
+        Args: { p_code_hash: string };
+        Returns: {
+          result: string;
+          event_id: string | null;
+        }[];
+      };
+      arena_start_event_game: {
+        Args: { p_event_id: string; p_game_slug: string };
+        Returns: string;
+      };
+      arena_close_event_game: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
+      arena_flag_event_result: {
+        Args: {
+          p_event_id: string;
+          p_result_id: string;
+          p_kind: string;
+          p_reason: string;
+        };
+        Returns: string;
+      };
+      arena_advance_finalists: {
+        Args: { p_event_id: string };
+        Returns: number;
+      };
+      arena_end_event: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
+      arena_set_event_audio: {
+        Args: { p_event_id: string; p_enabled: boolean };
+        Returns: string;
+      };
+      arena_rotate_event_code: {
+        Args: { p_event_id: string; p_code_hash: string };
+        Returns: undefined;
+      };
+      arena_leave_event: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
+      arena_cancel_event: {
+        Args: { p_event_id: string };
+        Returns: string;
+      };
+      arena_event_display: {
+        Args: { p_event_id: string };
+        Returns: Json;
+      };
+      arena_event_member_label: {
+        Args: { p_event_id: string; p_athlete_id: string };
+        Returns: string;
+      };
+      arena_preview_crew: {
+        Args: { p_code_hash: string };
+        Returns: {
+          crew_id: string;
+          name: string;
+          status: ArenaCrewStatus;
+          capacity: number;
+          member_count: number;
+          host_label: string;
+        }[];
+      };
+      arena_create_crew: {
+        Args: { p_code_hash: string; p_name: string };
+        Returns: string;
+      };
+      arena_join_crew: {
+        Args: { p_code_hash: string };
+        Returns: {
+          result: string;
+          crew_id: string | null;
+        }[];
+      };
+      arena_leave_crew: {
+        Args: { p_crew_id: string };
+        Returns: string;
+      };
+      arena_disband_crew: {
+        Args: { p_crew_id: string };
+        Returns: string;
+      };
+      arena_rotate_crew_code: {
+        Args: { p_crew_id: string; p_code_hash: string };
+        Returns: undefined;
+      };
+      arena_ensure_active_season: {
+        Args: Record<string, never>;
+        Returns: string;
+      };
+      arena_season_competition_rows: {
+        Args: { p_season_id: string };
+        Returns: {
+          athlete_id: string;
+          label: string;
+          crew_id: string | null;
+          crew_name: string | null;
+          match_id: string;
+          match_type: ArenaMatchType;
+          game_slug: string;
+          event_id: string | null;
+          score: number | null;
+          comparable_key: string;
+          measurement_class: ArenaMeasurementClass;
+          completed_at: string;
+          leaderboard_eligible: boolean;
+          disqualified: boolean;
+        }[];
+      };
+      arena_grant_achievement: {
+        Args: {
+          p_achievement_type: string;
+          p_title: string;
+          p_season_id: string | null;
+        };
+        Returns: string;
+      };
+      is_arena_crew_host: {
+        Args: { p_crew_id: string };
+        Returns: boolean;
+      };
+      is_arena_crew_member: {
+        Args: { p_crew_id: string };
+        Returns: boolean;
       };
     };
     Enums: {
@@ -1083,6 +1842,20 @@ export interface Database {
       enrollment_invitation_role: EnrollmentInvitationRole;
       enrollment_invitation_status: EnrollmentInvitationStatus;
       enrollment_delivery_status: EnrollmentDeliveryStatus;
+      arena_match_type: ArenaMatchType;
+      arena_match_status: ArenaMatchStatus;
+      arena_match_visibility: ArenaMatchVisibility;
+      arena_player_join_status: ArenaPlayerJoinStatus;
+      arena_measurement_class: ArenaMeasurementClass;
+      arena_invite_status: ArenaInviteStatus;
+      arena_room_format: ArenaRoomFormat;
+      arena_room_status: ArenaRoomStatus;
+      arena_event_format: ArenaEventFormat;
+      arena_event_status: ArenaEventStatus;
+      arena_event_member_status: ArenaEventMemberStatus;
+      arena_crew_status: ArenaCrewStatus;
+      arena_crew_member_status: ArenaCrewMemberStatus;
+      arena_season_status: ArenaSeasonStatus;
     };
     CompositeTypes: Record<string, never>;
   };
