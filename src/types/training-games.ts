@@ -24,9 +24,7 @@ export type TrainingGameCategory =
   | "reaction"
   | "endurance"
   | "attempt_score"
-  | "personal_best"
-  | "rank"
-  | "percentile";
+  | "personal_best";
 
 export type TrainingGameMode = {
   id: TrainingGameModeId;
@@ -101,5 +99,4 @@ export type TrainingGameResultViewModel = {
   suggestedExercises: string[];
   personalBest: number | null;
   currentRank: number | null;
-  percentilePlaceholder: number | null;
 };
