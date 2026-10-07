@@ -228,7 +228,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingAttempt, setPendingAttempt] = useState<TrainingGameAttempt | null>(null);
   const [result, setResult] = useState<TrainingGameResultViewModel | null>(null);
-  const [attemptHistory, setLeaderboard] = useState<TrainingGameHistoryEntry[]>([]);
+  const [attemptHistory, setAttemptHistory] = useState<TrainingGameHistoryEntry[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -264,7 +264,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
         limit: 10,
       });
       if (!cancelled) {
-        setLeaderboard(attemptHistoryRows);
+        setAttemptHistory(attemptHistoryRows);
         setLoading(false);
       }
     })();
