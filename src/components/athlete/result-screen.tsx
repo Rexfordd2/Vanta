@@ -15,8 +15,14 @@ import type { Route } from "next";
 import { useParams, useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Button } from "@/components/ui/button";
-import { Badge, ConfidenceBadge } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import {
+  EvidenceRail,
+  InstrumentPanel,
+  PrimaryReadout,
+  SignalState,
+} from "@/components/ui/performance-system";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   ConfidenceIncompleteBanner,
@@ -299,6 +305,86 @@ function BetaScoreBanner({ data }: { data: RepResultData }) {
   );
 }
 
+function JointMapResultEvidence({
+  data,
+  movementName,
+}: {
+  data: RepResultData;
+  movementName: string;
+}) {
+  const unconfident = isRepUnconfident(data);
+  const observabilityState = unconfident
+    ? "review"
+    : data.requiresReview
+      ? "review"
+      : "complete";
+  const signalTone = unconfident
+    ? "critical"
+    : data.requiresReview
+      ? "warning"
+      : data.confidenceKnown && data.confidenceLevel === "high"
+        ? "verified"
+        : "info";
+  const signalLabel = unconfident
+    ? "Ungraded"
+    : data.requiresReview
+      ? "Review"
+      : data.confidenceKnown && data.confidenceLevel === "high"
+        ? "High confidence"
+        : "Evidence recorded";
+
+  return (
+    <InstrumentPanel
+      eyebrow="Joint Map"
+      title="Evidence path"
+      description="What supports this rep result—and what Vanta intentionally does not claim."
+      tone="info"
+      status={<SignalState tone={signalTone}>{signalLabel}</SignalState>}
+    >
+      <div className="px-4 py-4 sm:px-5">
+        <EvidenceRail
+          steps={[
+            {
+              label: "Capture series",
+              state: "complete",
+              detail: data.hasStoredVideo
+                ? "Stored video is linked to this rep."
+                : "The rep record exists; stored-video playback is not available.",
+            },
+            {
+              label: "Observability",
+              state: observabilityState,
+              detail: unconfident
+                ? data.confidenceReasons[0] ??
+                  "The evidence did not support a reliable published score."
+                : data.confidenceKnown
+                  ? `Confidence ${data.confidenceScore}/100. Low-confidence evidence is routed to review instead of being forced into a precise score.`
+                  : "A numeric confidence value was not persisted for this rep.",
+            },
+            {
+              label: "Movement profile",
+              state: "complete",
+              detail: movementName,
+            },
+            {
+              label: "Phase-aware scoring",
+              state: "gated",
+              detail:
+                "Joint Map phase events are video-derived proxies and do not change scoring windows until validation and repeatability gates pass.",
+            },
+            {
+              label: "Kinetics",
+              state: "gated",
+              detail:
+                "Phone video does not directly measure force, impulse, RFD, ground reaction force, or joint kinetics.",
+            },
+          ]}
+        />
+      </div>
+    </InstrumentPanel>
+  );
+}
+
 function resolveDisplayOverall(data: RepResultData): number | null {
   if (data.videoGrading) {
     if (data.videoGrading.sufficient && data.videoGrading.overallScore != null) {
@@ -525,44 +611,40 @@ export function RealRepResultScreen() {
           </Card>
         )}
 
-        <Card flush>
-          <div className="p-4 flex items-start justify-between gap-4">
-            <div>
-              <p className="label mb-2">{movementName}</p>
-              {!unconfident ? (
-                <>
-                  <ConfidenceBadge
-                    confidence={
-                      data.confidenceKnown ? data.confidenceLevel : "unknown"
-                    }
-                  />
-                  <p className="text-vanta-smoke text-xs mt-2">
-                    {data.confidenceKnown
-                      ? `Confidence score ${data.confidenceScore}`
-                      : "Confidence score wasn’t saved for this rep. Use the cues as guidance and retry if the read doesn’t match what you felt."}
-                  </p>
-                </>
-              ) : (
-                <p className="text-vanta-smoke text-xs mt-1">
-                  No reliable overall grade for this capture.
-                </p>
-              )}
-            </div>
-            {!unconfident && displayOverall != null ? (
-              <ScoreChip score={displayOverall} size="xl" showBand />
-            ) : (
-              <div
-                className="inline-flex flex-col items-center justify-center rounded-sm border border-vanta-steel px-6 py-4 font-mono text-vanta-smoke"
-                aria-label="No overall score available"
-              >
-                <span className="text-2xl font-bold">—</span>
-                <span className="text-xs mt-1">
-                  {unconfident ? "Ungraded" : "No overall grade"}
-                </span>
-              </div>
-            )}
-          </div>
-        </Card>
+        <PrimaryReadout
+          label={movementName}
+          value={!unconfident && displayOverall != null ? displayOverall : "—"}
+          status={
+            <SignalState
+              tone={
+                unconfident
+                  ? "critical"
+                  : data.requiresReview
+                    ? "warning"
+                    : data.confidenceKnown && data.confidenceLevel === "high"
+                      ? "verified"
+                      : "info"
+              }
+            >
+              {unconfident
+                ? "Ungraded"
+                : data.requiresReview
+                  ? "Review"
+                  : data.confidenceKnown
+                    ? `${data.confidenceLevel} confidence`
+                    : "Confidence unavailable"}
+            </SignalState>
+          }
+          support={
+            unconfident
+              ? "No reliable overall grade for this capture."
+              : data.confidenceKnown
+                ? `Confidence ${data.confidenceScore}/100 · movement-specific result`
+                : "Movement-specific result · confidence value was not persisted"
+          }
+        />
+
+        <JointMapResultEvidence data={data} movementName={movementName} />
 
         {!unconfident ? <VideoPerformanceCard data={data} /> : null}
         {!unconfident ? (
