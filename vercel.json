@@ -1,0 +1,3 @@
+{
+  "buildCommand": "bash scripts/verify-vanta-release-candidate.sh"
+}
