@@ -6,27 +6,29 @@ import type { Route } from "next";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import {
   AttemptStartCard,
-  ChallengeCard,
-  ChallengeDetailPanel,
   ChallengeFriendCTA,
   ErrorState,
   GameLowConfidenceResultCard,
   GameCaptureLauncher,
-  GameLeaderboard,
-  GameModeHero,
+  GameAttemptHistory,
   JointMapEvidencePanel,
-  GameModesHub,
   GameResultSummary,
   GameScoreBreakdown,
   LoadingState,
   PersonalBestCard,
 } from "@/components/game-modes/game-mode-components";
+import {
+  ChallengeCard,
+  ChallengeDetailPanel,
+  GameModeHero,
+  GameModesHub,
+} from "@/components/game-modes/arcade-mode-surfaces";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import {
   createTrainingGameAttemptAction,
   finalizeTrainingGameAttemptAction,
   getTrainingGameAttemptAction,
-  listTrainingGameLeaderboardAction,
+  listTrainingGameHistoryAction,
 } from "@/app/app/game-mode-actions";
 import {
   getTrainingGameChallenge,
@@ -36,7 +38,7 @@ import {
 } from "@/lib/game/training-game-config";
 import type {
   TrainingGameAttempt,
-  TrainingGameLeaderboardEntry,
+  TrainingGameHistoryEntry,
   TrainingGameMode,
   TrainingGameResultViewModel,
 } from "@/types/training-games";
@@ -72,7 +74,7 @@ export function GameModeDetailScreen({ mode }: { mode: TrainingGameMode }) {
         <GameModeHero mode={mode} />
         <section className="grid grid-cols-1 gap-3">
           {challenges.map((challenge) => (
-            <ChallengeCard key={challenge.id} challenge={challenge} modeId={mode.id} />
+            <ChallengeCard key={challenge.id} challenge={challenge} />
           ))}
         </section>
       </main>
@@ -113,7 +115,7 @@ export function ChallengeStartScreen({
     <>
       <AthleteHeader title={mode.name} back={{ href: `/app/game-modes/${mode.id}` as Route, label: mode.name }} />
       <main className={athleteMainStack()}>
-        <ChallengeDetailPanel challenge={challenge} modeName={mode.name} />
+        <ChallengeDetailPanel challenge={challenge} />
         <AttemptStartCard
           pending={pending}
           onStart={() =>
@@ -197,7 +199,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
       <AthleteHeader title="Attempt" back={{ href: "/app/game-modes" as Route }} />
       <main className={athleteMainStack()}>
         {challenge && mode ? (
-          <ChallengeDetailPanel challenge={challenge} modeName={mode.name} />
+          <ChallengeDetailPanel challenge={challenge} />
         ) : null}
         <GameCaptureLauncher captureHref={captureHref} repCaptureId={attempt.repCaptureId} />
         {!attempt.repCaptureId ? (
@@ -226,7 +228,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingAttempt, setPendingAttempt] = useState<TrainingGameAttempt | null>(null);
   const [result, setResult] = useState<TrainingGameResultViewModel | null>(null);
-  const [leaderboard, setLeaderboard] = useState<TrainingGameLeaderboardEntry[]>([]);
+  const [attemptHistory, setLeaderboard] = useState<TrainingGameHistoryEntry[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -256,13 +258,13 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
       }
 
       setResult(finalized.result);
-      const leaderboardRows = await listTrainingGameLeaderboardAction({
+      const attemptHistoryRows = await listTrainingGameHistoryAction({
         modeId: finalized.result.mode.id,
         challengeId: finalized.result.challenge.id,
         limit: 10,
       });
       if (!cancelled) {
-        setLeaderboard(leaderboardRows);
+        setLeaderboard(attemptHistoryRows);
         setLoading(false);
       }
     })();
@@ -295,7 +297,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
           <JointMapEvidencePanel result={result} />
           <GameScoreBreakdown result={result} />
           <PersonalBestCard score={result.personalBest} delta={delta} />
-          <GameLeaderboard entries={leaderboard} />
+          <GameAttemptHistory entries={attemptHistory} />
           <ChallengeFriendCTA challengeName={result.challenge.name} />
           <Button
             type="button"

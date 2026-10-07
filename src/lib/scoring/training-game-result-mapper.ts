@@ -159,7 +159,6 @@ export function mapTrainingGameScoreToResultViewModel(input: {
   attempt: TrainingGameAttempt;
   score: TrainingGameScore;
   personalBest: number | null;
-  currentRank: number | null;
 }): TrainingGameResultViewModel {
   const { mode, challenge, attempt, score } = input;
   const categories =
@@ -178,6 +177,5 @@ export function mapTrainingGameScoreToResultViewModel(input: {
     corrections: score.feedback.corrections,
     suggestedExercises: score.feedback.suggestedExercises,
     personalBest: input.personalBest,
-    currentRank: input.currentRank,
   };
 }

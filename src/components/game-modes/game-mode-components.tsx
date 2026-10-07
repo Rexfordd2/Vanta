@@ -3,9 +3,8 @@
 import { LOW_CONFIDENCE_MESSAGES } from "@/types/analysis-result";
 import type { Route } from "next";
 import Link from "next/link";
-import { ArrowRight, Crosshair, Gauge, Radar, RotateCcw, ShieldCheck } from "lucide-react";
+import { Crosshair, Gauge, Radar, RotateCcw, ShieldCheck } from "lucide-react";
 import { Button, linkButtonClasses } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   EvidenceRail,
@@ -16,27 +15,11 @@ import {
   type VantaSignalTone,
 } from "@/components/ui/performance-system";
 import type {
-  TrainingGameChallenge,
-  TrainingGameLeaderboardEntry,
-  TrainingGameMode,
+  TrainingGameHistoryEntry,
   TrainingGameResultViewModel,
 } from "@/types/training-games";
-import { cn } from "@/lib/utils";
 
-function movementProfileLabel(movementId: string): string {
-  return movementId
-    .split("-")
-    .map((segment) => segment.charAt(0).toUpperCase() + segment.slice(1))
-    .join(" ");
-}
-
-function difficultyTone(
-  difficulty: TrainingGameChallenge["difficulty"]
-): VantaSignalTone {
-  if (difficulty === "monster") return "critical";
-  if (difficulty === "survivor") return "warning";
-  return "info";
-}
+import { formatMovementProfileLabel } from "@/lib/game/arcade-presentation";
 
 function confidencePresentation(result: TrainingGameResultViewModel): {
   label: string;
@@ -133,155 +116,6 @@ export function ErrorState({
           </Link>
         </div>
       ) : null}
-    </InstrumentPanel>
-  );
-}
-
-export function GameModeHero({ mode }: { mode: TrainingGameMode }) {
-  return (
-    <InstrumentPanel
-      eyebrow="Arcade lane"
-      title={mode.heroTitle}
-      description={mode.heroSubtitle}
-      tone="command"
-      status={<SignalState tone="info">Beta</SignalState>}
-    >
-      <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:px-5">
-        <MetricReadout label="Purpose" value="Repeat" detail="Use feedback to improve the next rep." />
-        <MetricReadout label="Truth rule" value="Evidence" detail="No universal athleticism score." />
-      </div>
-    </InstrumentPanel>
-  );
-}
-
-export function GameModeCard({
-  mode,
-  challengeCount,
-}: {
-  mode: TrainingGameMode;
-  challengeCount: number;
-}) {
-  return (
-    <Link
-      href={`/app/game-modes/${mode.id}` as Route}
-      className={cn(
-        "group block rounded-sm border border-edge/85 bg-raised shadow-vanta-sm ring-1 ring-inset ring-white/[0.04]",
-        "transition-[border-color,background-color,transform,box-shadow] duration-vanta ease-vanta",
-        "hover:-translate-y-px hover:border-edge-strong hover:bg-depth hover:shadow-vanta-md"
-      )}
-    >
-      <div className="flex items-start justify-between gap-4 p-4">
-        <div className="min-w-0">
-          <p className="label mb-1">Arcade mode</p>
-          <h2 className="text-lg font-semibold text-fg">{mode.name}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-fg-subtle">{mode.shortDescription}</p>
-        </div>
-        <ArrowRight
-          className="mt-1 size-4 shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5"
-          aria-hidden
-        />
-      </div>
-      <div className="flex items-center justify-between border-t border-edge/55 px-4 py-3">
-        <SignalState tone="neutral">{challengeCount} challenges</SignalState>
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-fg-subtle">
-          Open lane
-        </span>
-      </div>
-    </Link>
-  );
-}
-
-export function ChallengeCard({
-  challenge,
-  modeId,
-}: {
-  challenge: TrainingGameChallenge;
-  modeId: string;
-}) {
-  return (
-    <Link
-      href={`/app/game-modes/${modeId}/${challenge.id}` as Route}
-      className={cn(
-        "group block rounded-sm border border-edge/80 bg-raised shadow-vanta-sm",
-        "transition-[border-color,background-color,transform] duration-vanta ease-vanta",
-        "hover:-translate-y-px hover:border-edge-strong hover:bg-depth"
-      )}
-    >
-      <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-base font-semibold text-fg">{challenge.name}</p>
-            <p className="mt-1 text-sm leading-relaxed text-fg-subtle">{challenge.summary}</p>
-          </div>
-          <SignalState tone={difficultyTone(challenge.difficulty)}>
-            {challenge.difficulty}
-          </SignalState>
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <MetricReadout
-            label="Profile"
-            value={movementProfileLabel(challenge.movementId)}
-            detail="Current Vanta scoring profile"
-          />
-          <MetricReadout
-            label={challenge.timeCapSec ? "Time cap" : "Target"}
-            value={
-              challenge.timeCapSec
-                ? `${challenge.timeCapSec}s`
-                : challenge.targetBpm
-                  ? `${challenge.targetBpm}`
-                  : "Open"
-            }
-            detail={challenge.timeCapSec ? "Mission window" : challenge.targetBpm ? "BPM" : "No time cap"}
-          />
-        </div>
-      </div>
-    </Link>
-  );
-}
-
-export function ChallengeDetailPanel({
-  challenge,
-  modeName,
-}: {
-  challenge: TrainingGameChallenge;
-  modeName: string;
-}) {
-  return (
-    <InstrumentPanel
-      eyebrow={modeName}
-      title={challenge.name}
-      description={challenge.summary}
-      tone="command"
-      status={<SignalState tone={difficultyTone(challenge.difficulty)}>{challenge.difficulty}</SignalState>}
-    >
-      <div className="grid grid-cols-2 gap-2 px-4 py-4 sm:px-5">
-        <MetricReadout
-          label="Scoring profile"
-          value={movementProfileLabel(challenge.movementId)}
-          detail="Scores stay movement-specific."
-          emphasis
-        />
-        <MetricReadout
-          label="Cadence"
-          value={challenge.targetBpm ? `${challenge.targetBpm}` : "Self"}
-          detail={challenge.targetBpm ? "Target BPM" : "Athlete controlled"}
-        />
-        {challenge.timeCapSec ? (
-          <MetricReadout label="Mission window" value={`${challenge.timeCapSec}s`} detail="Time cap" />
-        ) : null}
-        <MetricReadout
-          label="Comparison"
-          value="Personal"
-          detail="No global percentile or cross-movement ranking."
-        />
-      </div>
-      <div className="border-t border-edge/55 px-4 py-3 sm:px-5">
-        <p className="text-xs leading-relaxed text-fg-subtle">
-          Beta contract: this challenge uses Vanta&apos;s current {movementProfileLabel(challenge.movementId)} profile.
-          The challenge name does not create a new biomechanics model.
-        </p>
-      </div>
     </InstrumentPanel>
   );
 }
@@ -553,7 +387,7 @@ export function JointMapEvidencePanel({
             {
               label: "Movement profile",
               state: "complete",
-              detail: movementProfileLabel(result.challenge.movementId),
+              detail: formatMovementProfileLabel(result.challenge.movementId),
             },
             {
               label: "Phase-aware scoring",
@@ -636,10 +470,10 @@ export function PersonalBestCard({
   );
 }
 
-export function GameLeaderboard({
+export function GameAttemptHistory({
   entries,
 }: {
-  entries: TrainingGameLeaderboardEntry[];
+  entries: TrainingGameHistoryEntry[];
 }) {
   if (entries.length === 0) {
     return (
@@ -704,45 +538,5 @@ export function ChallengeFriendCTA({ challengeName }: { challengeName: string })
         Share mechanics can be added later without turning personal history into a fake global ranking.
       </div>
     </InstrumentPanel>
-  );
-}
-
-export function GameModesHub({
-  modes,
-  challengeCounts,
-}: {
-  modes: TrainingGameMode[];
-  challengeCounts: Record<string, number>;
-}) {
-  return (
-    <div className="space-y-4">
-      <InstrumentPanel
-        eyebrow="Vanta / Arcade"
-        title="Choose the reason you want to repeat the rep."
-        description="Competition, mission pressure, or rhythm can change the experience. The evidence rules underneath do not change."
-        tone="command"
-        status={<SignalState tone="verified">Evidence first</SignalState>}
-      >
-        <div className="grid grid-cols-3 gap-2 px-4 py-4 sm:px-5">
-          <MetricReadout label="Modes" value={modes.length} detail="Training lanes" />
-          <MetricReadout
-            label="Comparison"
-            value="Self"
-            detail="Challenge-specific"
-          />
-          <MetricReadout label="Global rank" value="Off" detail="No fake cohort" />
-        </div>
-      </InstrumentPanel>
-
-      <section className="grid grid-cols-1 gap-3">
-        {modes.map((mode) => (
-          <GameModeCard
-            key={mode.id}
-            mode={mode}
-            challengeCount={challengeCounts[mode.id] ?? 0}
-          />
-        ))}
-      </section>
-    </div>
   );
 }

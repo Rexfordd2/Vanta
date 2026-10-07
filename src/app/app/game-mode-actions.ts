@@ -11,7 +11,7 @@ import { mapTrainingGameScoreToResultViewModel } from "@/lib/scoring/training-ga
 import type {
   TrainingGameAttempt,
   TrainingGameAttemptStatus,
-  TrainingGameLeaderboardEntry,
+  TrainingGameHistoryEntry,
   TrainingGameModeId,
   TrainingGameResultViewModel,
 } from "@/types/training-games";
@@ -208,11 +208,11 @@ function extractAttemptScore(row: ChallengeAttemptRow): number | null {
   return null;
 }
 
-function toLeaderboardRows(
+function toHistoryRows(
   athleteId: string,
   rows: ChallengeAttemptRow[]
-): TrainingGameLeaderboardEntry[] {
-  const scoredRows: Array<TrainingGameLeaderboardEntry & { _createdAt: string }> = [];
+): TrainingGameHistoryEntry[] {
+  const scoredRows: Array<TrainingGameHistoryEntry & { _createdAt: string }> = [];
   for (const row of rows) {
     const raw = parseRaw(row.raw_output);
     if (raw.status === "failed") continue;
@@ -220,7 +220,6 @@ function toLeaderboardRows(
     const score = extractAttemptScore(row);
     if (!raw.modeId || !raw.challengeId || score == null) continue;
     scoredRows.push({
-      rank: 0,
       userId: athleteId,
       attemptId: row.id,
       totalScore: score,
@@ -238,7 +237,6 @@ function toLeaderboardRows(
     return a.attemptId.localeCompare(b.attemptId);
   });
   return scoredRows.map((row, idx) => ({
-    rank: idx + 1,
     userId: row.userId,
     attemptId: row.attemptId,
     totalScore: row.totalScore,
@@ -260,11 +258,11 @@ function deriveChallengeCategoryScores(
   }, {});
 }
 
-export async function listTrainingGameLeaderboardAction(input: {
+export async function listTrainingGameHistoryAction(input: {
   modeId: string;
   challengeId: string;
   limit?: number;
-}): Promise<TrainingGameLeaderboardEntry[]> {
+}): Promise<TrainingGameHistoryEntry[]> {
   const { supabase, user } = await getAuthenticatedUser();
   const persistedSlug = buildPersistedChallengeSlug(input.modeId, input.challengeId);
   const limit = Math.min(Math.max(input.limit ?? 10, 1), 50);
@@ -275,7 +273,7 @@ export async function listTrainingGameLeaderboardAction(input: {
     .eq("challenge_slug", persistedSlug)
     .order("created_at", { ascending: false })
     .limit(200);
-  return toLeaderboardRows(user.id, (data ?? []) as ChallengeAttemptRow[]).slice(0, limit);
+  return toHistoryRows(user.id, (data ?? []) as ChallengeAttemptRow[]).slice(0, limit);
 }
 
 export async function finalizeTrainingGameAttemptAction(
@@ -360,24 +358,19 @@ export async function finalizeTrainingGameAttemptAction(
     };
   }
 
-  const leaderboard = await listTrainingGameLeaderboardAction({
+  const attemptHistory = await listTrainingGameHistoryAction({
     modeId: attempt.gameModeId,
     challengeId: attempt.challengeId,
     limit: 50,
   });
-  const currentRank =
-    leaderboard.find((entry) => entry.attemptId === attemptId)?.rank ?? null;
   const personalBest =
-    leaderboard.find((entry) => entry.attemptId !== attemptId)?.totalScore ?? null;
-  // Personal ordering is retained internally for selecting the best same-challenge attempt.
-  // It is not presented as population rank.
+    attemptHistory.find((entry) => entry.attemptId !== attemptId)?.totalScore ?? null;
   const result = mapTrainingGameScoreToResultViewModel({
     mode,
     challenge,
     attempt: refreshedAttempt,
     score,
     personalBest,
-    currentRank,
   });
   const categoryScores = deriveChallengeCategoryScores(result);
   const { error: categoryPersistError } = await supabase

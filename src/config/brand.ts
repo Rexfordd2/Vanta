@@ -38,7 +38,7 @@ export const BRAND = {
   antiPatterns: [
     "generic AI fitness app",
     "consumer wellness tracker",
-    "gamified arcade experience",
+    "arcade replacing the core correction workflow",
     "coach replacement",
     "fake athleticism score",
     "vibes-based feedback",

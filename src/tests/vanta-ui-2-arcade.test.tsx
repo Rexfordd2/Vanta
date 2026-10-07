@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  GameLeaderboard,
+  GameAttemptHistory,
   GameResultSummary,
   JointMapEvidencePanel,
 } from "@/components/game-modes/game-mode-components";
+import {
+  ChallengeDetailPanel,
+  GameModeHero,
+} from "@/components/game-modes/arcade-mode-surfaces";
+import {
+  getTrainingGameChallenge,
+  getTrainingGameMode,
+} from "@/lib/game/training-game-config";
 import type { TrainingGameResultViewModel } from "@/types/training-games";
 
 const result: TrainingGameResultViewModel = {
@@ -47,8 +55,6 @@ const result: TrainingGameResultViewModel = {
     slug: "athletic-trials",
     name: "Athletic Trials",
     shortDescription: "Benchmark athletic tests and personal bests.",
-    heroTitle: "Athletic Trials",
-    heroSubtitle: "Stack measurable athletic progress every attempt.",
   },
   challenge: {
     id: "trial-first-step-explosion",
@@ -60,6 +66,7 @@ const result: TrainingGameResultViewModel = {
     exerciseType: "sprint",
     difficulty: "rookie",
     targetBpm: 68,
+    attributeWeights: { speed: 0.4, power: 0.35, agility: 0.25 },
   },
   categoryBreakdown: [
     { id: "total", label: "Total", value: 84 },
@@ -69,7 +76,6 @@ const result: TrainingGameResultViewModel = {
   corrections: ["Projection ends too early"],
   suggestedExercises: ["Push away longer before you rise."],
   personalBest: 80,
-  currentRank: 1,
 };
 
 describe("Vanta UI 2 Arcade result semantics", () => {
@@ -97,10 +103,9 @@ describe("Vanta UI 2 Arcade result semantics", () => {
 
   it("labels private attempt history instead of a public leaderboard", () => {
     const markup = renderToStaticMarkup(
-      <GameLeaderboard
+      <GameAttemptHistory
         entries={[
           {
-            rank: 1,
             userId: "athlete-1",
             attemptId: "attempt-1",
             totalScore: 84,
@@ -117,5 +122,29 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     expect(markup).toContain("Personal best");
     expect(markup).toContain("not a population leaderboard");
     expect(markup).not.toContain("Leaderboard Preview");
+  });
+
+  it("gives Athletic Trials a benchmark-specific hierarchy without a separate component tree", () => {
+    const mode = getTrainingGameMode("athletic-trials")!;
+    const challenge = getTrainingGameChallenge(
+      "athletic-trials",
+      "trial-first-step-explosion"
+    )!;
+
+    const heroMarkup = renderToStaticMarkup(<GameModeHero mode={mode} />);
+    const detailMarkup = renderToStaticMarkup(
+      <ChallengeDetailPanel challenge={challenge} />
+    );
+
+    expect(heroMarkup).toContain("Benchmark lane");
+    expect(heroMarkup).toContain("Personal benchmark");
+    expect(heroMarkup).toContain("Previous reliable attempts");
+    expect(detailMarkup).toContain("Current trial emphasis");
+    expect(detailMarkup).toContain("Speed 40%");
+    expect(detailMarkup).toContain("Power 35%");
+    expect(detailMarkup).toContain("Agility 25%");
+    expect(detailMarkup).toContain(
+      "does not create a new biomechanics model"
+    );
   });
 });

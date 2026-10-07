@@ -234,3 +234,16 @@ The route structure remains unchanged during the pilot.
 Do not migrate Vanta to Tailwind 4 as part of this pilot.
 
 The pilot must prove the information architecture, component vocabulary, and mobile behavior first. Tailwind migration is a separate engineering task with full regression testing.
+
+
+## Code organization guardrails
+
+Arcade growth must stay data-driven rather than branch-driven.
+
+- `training-game-config.ts` owns challenge/domain data only.
+- `arcade-presentation.ts` owns mode-specific presentation language and emphasis.
+- Shared mode React surfaces live in `arcade-mode-surfaces.tsx`; do not create a separate component tree per mode.
+- Attempt/result/evidence surfaces stay shared in `game-mode-components.tsx`.
+- New modes should normally require one presentation entry and challenge data, not new routes or duplicated JSX.
+- Private athlete attempt history is named as history in code and UI; do not reintroduce leaderboard/rank terminology without a real cross-athlete cohort product.
+- Mode themes may change visual emphasis, but they may not create new biomechanics claims or scoring truth.
