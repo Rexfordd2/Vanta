@@ -39,7 +39,8 @@ const BASE_NAV_ITEMS: NavItem[] = [
  * AthleteNav — fixed bottom tab bar for the athlete shell.
  *
  * Tabs: Today, Grade, History. When {@link FLAGS.gameMode} is on, inserts the
- * Lift hub (/app/trials) between Grade and History. Metronome stays on /app/metronome
+ * athlete-directed Arcade hub (/app/game-modes) between Grade and History.
+ * Coach-assigned Vanta Trials remains a separate correction loop. Metronome stays on /app/metronome
  * as a visible header control (same weight as Settings), not a mystery menu.
  */
 export function AthleteNav() {
