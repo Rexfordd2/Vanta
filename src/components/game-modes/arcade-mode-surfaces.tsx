@@ -442,7 +442,7 @@ export function ArenaSocialEntry() {
     <InstrumentPanel
       eyebrow="Vanta / Arena"
       title="Play with your people."
-      description="Party rooms, private challenges, gym nights, and crews run on the same verified attempts. Each mode competes on one board lane. No cash, no wagers."
+      description="Party rooms, private challenges, gym nights, and crews score the same recorded Vanta attempts, with each score's measurement shown. Each mode competes on one board lane. No cash, no wagers."
       tone="command"
       status={<SignalState tone="stable">Social play</SignalState>}
     >

@@ -51,9 +51,9 @@ export function ArenaCrewJoinScreen({
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   Crew
                 </p>
-                <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
                   {preview.name}
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">{preview.hostLabel} opened this crew</p>
                 <p className="text-xs text-fg-subtle">
                   {preview.memberCount}/{preview.capacity || ARENA_CREW_MAX_MEMBERS} joined

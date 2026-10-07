@@ -51,9 +51,9 @@ export function ArenaPartyJoinScreen({
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {preview.gameLabel}
                 </p>
-                <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
                   {preview.hostLabel} opened a room
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">{preview.formatLabel}</p>
                 <p className="text-sm text-fg-subtle">{preview.formatDetail}</p>
                 <p className="text-xs text-fg-subtle">

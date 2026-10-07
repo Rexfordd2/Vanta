@@ -43,9 +43,9 @@ export function JustLiftAttemptScreen({ attemptId }: { attemptId: string }) {
       />
       <main className={athleteMainStack()}>
         <header className="space-y-1">
-          <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+          <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
             {name}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">
             Upload a clip, then we score only what the camera can actually measure.
           </p>

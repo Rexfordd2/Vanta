@@ -6,7 +6,6 @@ import { ArenaFeaturedGames } from "@/components/arena/arena-featured-games";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArenaScoreChip } from "@/components/arena/arena-score-chip";
-import { ScoreChip } from "@/components/ui/score-chip";
 import { focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { COPY } from "@/config/brand";
 import type { ArenaHomeSnapshot } from "@/lib/arena/home-snapshot";
@@ -91,7 +90,10 @@ function RecordsSnapshot({ snapshot }: { snapshot: ArenaHomeSnapshot }) {
       >
         <Link
           href={"/app/arena/rankings" as Route}
-          className={cn("transition-colors duration-vanta ease-vanta hover:text-fg", focusRingClass)}
+          className={cn(
+            "inline-flex min-h-11 items-center transition-colors duration-vanta ease-vanta hover:text-fg",
+            focusRingClass
+          )}
         >
           My Records
         </Link>
@@ -103,7 +105,11 @@ function RecordsSnapshot({ snapshot }: { snapshot: ArenaHomeSnapshot }) {
           value={
             snapshot.strongest ? (
               <span className="flex flex-col items-center gap-1">
-                <ScoreChip score={snapshot.strongest.score} size="xs" />
+                <ArenaScoreChip
+                  score={snapshot.strongest.score}
+                  gameSlug={snapshot.strongest.gameSlug}
+                  size="xs"
+                />
                 <span className="line-clamp-1 text-[10px] font-normal uppercase tracking-[0.08em] text-fg-muted">
                   {snapshot.strongest.gameLabel}
                 </span>
@@ -119,7 +125,11 @@ function RecordsSnapshot({ snapshot }: { snapshot: ArenaHomeSnapshot }) {
           value={
             snapshot.latest?.score != null ? (
               <span className="flex flex-col items-center gap-1">
-                <ScoreChip score={snapshot.latest.score} size="xs" />
+                <ArenaScoreChip
+                  score={snapshot.latest.score}
+                  gameSlug={snapshot.latest.gameSlug}
+                  size="xs"
+                />
                 <span className="line-clamp-1 text-[10px] font-normal uppercase tracking-[0.08em] text-fg-muted">
                   {snapshot.latest.gameLabel}
                 </span>
@@ -163,7 +173,7 @@ function RecentList({ snapshot }: { snapshot: ArenaHomeSnapshot }) {
                   <p className="mt-0.5 text-xs text-fg-subtle">{formatAttemptWhen(item.createdAt)}</p>
                 </div>
                 {item.score != null ? (
-                  <ScoreChip score={item.score} size="xs" />
+                  <ArenaScoreChip score={item.score} gameSlug={item.gameSlug} size="xs" />
                 ) : (
                   <span className="font-mono text-xs uppercase tracking-[0.12em] text-fg-subtle">
                     —
@@ -302,7 +312,7 @@ export function ArenaHomeScreen({
           <Link
             href={"/app/arena/rankings" as Route}
             className={cn(
-              "inline-block font-mono text-[11px] uppercase tracking-[0.16em] text-fg-subtle",
+              "inline-flex min-h-11 items-center font-mono text-[11px] uppercase tracking-[0.16em] text-fg-subtle",
               "transition-colors duration-vanta ease-vanta hover:text-fg",
               focusRingClass
             )}

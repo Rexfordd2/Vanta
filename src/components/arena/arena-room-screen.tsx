@@ -161,6 +161,13 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
             <p className="p-5 text-sm text-signal-red">{error}</p>
           </Card>
         ) : null}
+        {!view && !error ? (
+          <Card flush>
+            <p role="status" className="p-5 text-sm text-fg-muted">
+              Loading room…
+            </p>
+          </Card>
+        ) : null}
 
         {view ? (
           <>
@@ -177,7 +184,7 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {statusCopy(view)}
                 </p>
-                <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
                   {view.isHost && view.status === "lobby"
                     ? "Vanta Party"
                     : !view.isHost && view.status === "lobby"
@@ -185,7 +192,7 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
                       : view.isComplete
                         ? "Final"
                         : view.gameLabel}
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">
                   {view.gameLabel} · {view.formatLabel}
                 </p>

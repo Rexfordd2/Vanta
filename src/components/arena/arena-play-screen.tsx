@@ -13,9 +13,9 @@ export function ArenaPlayScreen() {
       />
       <main className={athleteMainStack()}>
         <header className="space-y-1">
-          <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+          <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
             {COPY.arena.play.title}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{COPY.arena.play.detail}</p>
         </header>
         <ArenaFeaturedGames />

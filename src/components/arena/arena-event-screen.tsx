@@ -141,6 +141,13 @@ export function ArenaEventScreen({ eventId }: { eventId: string }) {
             <p className="p-5 text-sm text-signal-red">{error}</p>
           </Card>
         ) : null}
+        {!view && !error ? (
+          <Card flush>
+            <p role="status" className="p-5 text-sm text-fg-muted">
+              Loading event…
+            </p>
+          </Card>
+        ) : null}
 
         {view ? (
           <>
@@ -157,9 +164,9 @@ export function ArenaEventScreen({ eventId }: { eventId: string }) {
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {statusCopy(view)} · {view.phaseLabel}
                 </p>
-                <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
                   {view.name}
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">{view.locationLabel}</p>
                 <p className="text-sm text-fg-subtle">
                   {view.gameLabel} · {view.formatLabel}

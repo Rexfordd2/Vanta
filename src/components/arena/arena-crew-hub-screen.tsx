@@ -37,9 +37,9 @@ export function ArenaCrewHubScreen() {
       <AthleteHeader title={COPY.arena.crew.title} back={{ href: "/app/arena" as Route, label: "Arena" }} />
       <main className={athleteMainStack()}>
         <header className="space-y-2">
-          <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
+          <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
             {COPY.arena.crew.title}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{COPY.arena.crew.detail}</p>
           <p className="text-xs text-fg-subtle">
             Max {ARENA_CREW_MAX_MEMBERS}. {COPY.arena.crew.compete}

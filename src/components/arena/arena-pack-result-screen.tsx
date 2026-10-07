@@ -156,9 +156,9 @@ export function ArenaPackResultScreen({
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {prCopy(result.prStatus)}
                 </p>
-                <h1 className="font-mono text-4xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-4xl font-bold uppercase tracking-[0.12em] text-fg">
                   {result.gameName}
-                </h1>
+                </h2>
                 {result.score != null ? (
                   <ArenaScoreChip
                     score={result.score}

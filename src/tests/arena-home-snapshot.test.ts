@@ -54,6 +54,7 @@ describe("arena home snapshot", () => {
     expect(snapshot.hasHistory).toBe(true);
     expect(snapshot.strongest).toEqual({
       gameLabel: "Just Lift",
+      gameSlug: "just-lift",
       score: 91,
       href: "/app/game-modes/result/older",
     });
@@ -81,6 +82,30 @@ describe("arena home snapshot", () => {
     ]);
     expect(snapshot.strongest?.score).toBe(64);
     expect(snapshot.latest?.score).toBeNull();
+  });
+
+  it("keeps React points unclamped and out of the 0–100 strongest comparison", () => {
+    const snapshot = buildArenaHomeSnapshot([
+      attempt({
+        id: "react",
+        createdAt: "2026-09-14T12:00:00.000Z",
+        challengeSlug: "react",
+        challengeName: "React",
+        rhythmScore: null,
+        movementScore: 718,
+        source: "heuristic",
+        rawOutput: { arena: { gameSlug: "react" } },
+      }),
+      attempt({
+        id: "lift",
+        createdAt: "2026-09-13T12:00:00.000Z",
+        rhythmScore: 82,
+        movementScore: 70,
+      }),
+    ]);
+    expect(snapshot.latest).toMatchObject({ id: "react", gameSlug: "react", score: 718 });
+    expect(snapshot.strongest).toMatchObject({ gameLabel: "Just Lift", score: 82 });
+    expect(snapshot.recent.find((row) => row.id === "lift")?.gameSlug).toBe("just-lift");
   });
 });
 

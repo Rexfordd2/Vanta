@@ -1,8 +1,9 @@
 import type { Route } from "next";
 import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
-import { isArenaPackSlug } from "@/lib/arena/game-definition";
+import { isArenaPackSlug, type ArenaPackSlug } from "@/lib/arena/game-definition";
 import { getArenaGameDefinition } from "@/lib/arena/game-pack";
 import { arenaPackResultHref } from "@/lib/arena/pack-attempt";
+import { arenaUsesHundredPointScoreDisplay } from "@/lib/arena/score-display";
 
 export type ArenaAttemptRecord = {
   id: string;
@@ -17,6 +18,7 @@ export type ArenaAttemptRecord = {
 
 export type ArenaRecordSnapshot = {
   gameLabel: string;
+  gameSlug?: ArenaPackSlug;
   score: number;
   href: Route;
 };
@@ -24,6 +26,7 @@ export type ArenaRecordSnapshot = {
 export type ArenaRecentItem = {
   id: string;
   gameLabel: string;
+  gameSlug?: ArenaPackSlug;
   score: number | null;
   createdAt: string;
   href: Route;
@@ -89,10 +92,29 @@ export function arenaAttemptHref(attempt: ArenaAttemptRecord): Route {
   return "/app/arena" as Route;
 }
 
+export function arenaAttemptGameSlug(attempt: ArenaAttemptRecord): ArenaPackSlug | undefined {
+  const raw = attempt.rawOutput;
+  const arena =
+    raw && typeof raw === "object" && raw.arena && typeof raw.arena === "object"
+      ? (raw.arena as { gameSlug?: unknown })
+      : null;
+  if (typeof arena?.gameSlug === "string" && isArenaPackSlug(arena.gameSlug)) {
+    return arena.gameSlug;
+  }
+  const prefix = attempt.challengeSlug.split(":")[0] ?? "";
+  return isArenaPackSlug(prefix) ? prefix : undefined;
+}
+
+/** Cross-game "strongest" only compares scores that share the 0–100 scale. */
+function sharesHundredPointScale(gameSlug: ArenaPackSlug | undefined): boolean {
+  return gameSlug === undefined || arenaUsesHundredPointScoreDisplay(gameSlug);
+}
+
 function toRecentItem(attempt: ArenaAttemptRecord): ArenaRecentItem {
   return {
     id: attempt.id,
     gameLabel: arenaGameLabel(attempt.challengeSlug, attempt.challengeName),
+    gameSlug: arenaAttemptGameSlug(attempt),
     score: displayAttemptScore(attempt),
     createdAt: attempt.createdAt,
     href: arenaAttemptHref(attempt),
@@ -116,9 +138,12 @@ export function buildArenaHomeSnapshot(
   for (const attempt of ordered) {
     const score = displayAttemptScore(attempt);
     if (score == null) continue;
+    const gameSlug = arenaAttemptGameSlug(attempt);
+    if (!sharesHundredPointScale(gameSlug)) continue;
     if (strongest == null || score > strongest.score) {
       strongest = {
         gameLabel: arenaGameLabel(attempt.challengeSlug, attempt.challengeName),
+        ...(gameSlug ? { gameSlug } : {}),
         score,
         href: arenaAttemptHref(attempt),
       };

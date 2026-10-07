@@ -126,7 +126,7 @@ export type ArenaSocialMode = {
 };
 
 /**
- * Arena social play is a wrapper over the same verified attempts. Each mode
+ * Arena social play is a wrapper over the same recorded attempts. Each mode
  * competes on exactly one Arcade lane; none of them carry cash or prizes.
  */
 export const ARENA_SOCIAL_MODES: readonly ArenaSocialMode[] = [

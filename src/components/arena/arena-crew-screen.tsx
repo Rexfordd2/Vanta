@@ -78,9 +78,9 @@ export function ArenaCrewScreen({ crewId }: { crewId: string }) {
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {view.status === "active" ? "Active" : "Disbanded"}
                 </p>
-                <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
                   {view.name}
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">{view.fairnessDetail}</p>
                 <p className="text-xs text-fg-subtle">{COPY.arena.crew.compete}</p>
                 {crewScore != null ? (

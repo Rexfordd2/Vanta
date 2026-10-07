@@ -70,10 +70,15 @@ export function ArenaEventDisplayScreen({ eventId }: { eventId: string }) {
   const champion = podium.find((row) => row.rank === 1) ?? null;
 
   return (
-    <div className="fixed inset-0 z-[80] overflow-hidden bg-canvas text-fg">
-      <div className="flex h-full flex-col gap-6 px-10 py-8 lg:px-16 lg:py-12">
+    <div className="fixed inset-0 z-[80] overflow-y-auto overflow-x-hidden bg-canvas text-fg">
+      <div className="flex min-h-full flex-col gap-6 px-5 py-6 sm:px-10 sm:py-8 lg:px-16 lg:py-12">
         {error ? (
           <p className="font-mono text-sm uppercase tracking-[0.16em] text-signal-red">{error}</p>
+        ) : null}
+        {!view && !error ? (
+          <p role="status" className="font-mono text-sm uppercase tracking-[0.16em] text-fg-subtle">
+            Loading…
+          </p>
         ) : null}
         {view ? (
           <>
@@ -85,12 +90,12 @@ export function ArenaEventDisplayScreen({ eventId }: { eventId: string }) {
                   : null
               }
             />
-            <header className="flex items-end justify-between gap-6">
+            <header className="flex flex-wrap items-end justify-between gap-6">
               <div>
                 <p className="font-mono text-sm uppercase tracking-[0.2em] text-fg-subtle">
                   Vanta Arena · Event
                 </p>
-                <h1 className="mt-2 font-mono text-6xl font-bold uppercase tracking-[0.12em] lg:text-7xl">
+                <h1 className="mt-2 break-words font-mono text-4xl font-bold uppercase tracking-[0.12em] sm:text-6xl lg:text-7xl">
                   {view.eventName}
                 </h1>
                 <p className="mt-2 font-mono text-sm uppercase tracking-[0.16em] text-fg-muted">
@@ -125,7 +130,7 @@ export function ArenaEventDisplayScreen({ eventId }: { eventId: string }) {
             </header>
 
             <section className="grid flex-1 grid-cols-1 gap-8 lg:grid-cols-[1.2fr_0.8fr]">
-              <div className="rounded-sm border border-edge/60 bg-depth/40 p-8">
+              <div className="rounded-sm border border-edge/60 bg-depth/40 p-5 sm:p-8">
                 {complete ? (
                   <>
                     <p className="font-mono text-xs uppercase tracking-[0.2em] text-fg-subtle">
@@ -180,7 +185,7 @@ export function ArenaEventDisplayScreen({ eventId }: { eventId: string }) {
                 )}
               </div>
 
-              <div className="rounded-sm border border-edge/60 bg-depth/30 p-8">
+              <div className="rounded-sm border border-edge/60 bg-depth/30 p-5 sm:p-8">
                 <p className="font-mono text-xs uppercase tracking-[0.2em] text-fg-subtle">
                   Leaderboard
                 </p>

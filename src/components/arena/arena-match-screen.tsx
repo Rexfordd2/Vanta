@@ -81,9 +81,9 @@ export function ArenaMatchScreen({ matchId }: { matchId: string }) {
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {view.gameLabel}
                 </p>
-                <h1 className="font-mono text-4xl font-bold uppercase tracking-[0.14em] text-fg">
+                <h2 className="font-mono text-4xl font-bold uppercase tracking-[0.14em] text-fg">
                   {headline(view)}
-                </h1>
+                </h2>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-fg-subtle">

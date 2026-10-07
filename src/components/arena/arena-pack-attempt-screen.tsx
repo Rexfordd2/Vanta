@@ -68,9 +68,9 @@ export function ArenaPackAttemptScreen({
       />
       <main className={athleteMainStack()}>
         <header className="space-y-1">
-          <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+          <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
             {name}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{instructions}</p>
         </header>
         {loading ? (

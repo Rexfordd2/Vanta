@@ -171,9 +171,9 @@ export function ArenaRankingsScreen({ snapshot }: { snapshot: ArenaRankingsSnaps
       />
       <main className={athleteMainStack()}>
         <header className="animate-vanta-reveal space-y-2 pt-1">
-          <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
+          <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
             {COPY.arena.rankings.title}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{COPY.arena.rankings.detail}</p>
           <p className="text-xs text-fg-subtle">{COPY.arena.rankings.noGlobal}</p>
         </header>

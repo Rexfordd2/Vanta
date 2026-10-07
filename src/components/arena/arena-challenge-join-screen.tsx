@@ -71,13 +71,13 @@ export function ArenaChallengeJoinScreen({
         {error ? (
           <Card flush className="border-signal-red/30">
             <div className="space-y-3 p-5">
-              <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+              <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
                 {error.includes("expired")
                   ? "This challenge expired."
                   : error.includes("no longer")
                     ? "This challenge is no longer active."
                     : "Challenge not found"}
-              </h1>
+              </h2>
               <p className="text-sm text-fg-muted">{error}</p>
               <Link
                 href={"/app/arena" as Route}
@@ -99,9 +99,9 @@ export function ArenaChallengeJoinScreen({
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   You&apos;ve been challenged
                 </p>
-                <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.12em] text-fg">
                   {card.gameLabel}
-                </h1>
+                </h2>
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-fg-subtle">
                   Score to beat
                 </p>

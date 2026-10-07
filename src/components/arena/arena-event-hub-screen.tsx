@@ -41,9 +41,9 @@ export function ArenaEventHubScreen() {
       />
       <main className={athleteMainStack()}>
         <header className="space-y-2">
-          <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
+          <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
             {COPY.arena.event.title}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{COPY.arena.event.detail}</p>
           <p className="text-xs text-fg-subtle">{COPY.arena.event.noPrize}</p>
         </header>

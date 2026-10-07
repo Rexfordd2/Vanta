@@ -35,9 +35,9 @@ export function ArenaSeasonScreen() {
       />
       <main className={athleteMainStack()}>
         <header className="space-y-2">
-          <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
+          <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
             {view?.name ?? COPY.arena.season.title}
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">{COPY.arena.season.detail}</p>
           {view ? (
             <p className="text-xs text-fg-subtle">

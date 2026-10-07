@@ -36,9 +36,9 @@ export function ArenaChallengeHubScreen() {
       />
       <main className={athleteMainStack()}>
         <header className="space-y-2">
-          <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
+          <h2 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg">
             Challenge
-          </h1>
+          </h2>
           <p className="text-sm text-fg-muted">
             Post a score, then tap Challenge someone. One link. One opponent.
           </p>

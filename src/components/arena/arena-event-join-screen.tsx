@@ -55,9 +55,9 @@ export function ArenaEventJoinScreen({
                 <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
                   {preview.gamesLabel}
                 </p>
-                <h1 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
+                <h2 className="font-mono text-2xl font-bold uppercase tracking-[0.12em] text-fg">
                   {preview.name}
-                </h1>
+                </h2>
                 <p className="text-sm text-fg-muted">{preview.locationLabel}</p>
                 <p className="text-sm text-fg-subtle">
                   {preview.formatLabel} · {preview.hostLabel}
