@@ -1,6 +1,5 @@
 "use client";
 
-import { LOW_CONFIDENCE_MESSAGES } from "@/types/analysis-result";
 import type { Route } from "next";
 import Link from "next/link";
 import { Crosshair, Gauge, Radar, RotateCcw, ShieldCheck } from "lucide-react";
@@ -230,18 +229,11 @@ export function GameLowConfidenceResultCard({
   challengeName,
   message,
   captureHref,
-  gameModeId,
 }: {
   challengeName: string;
   message: string;
   captureHref: string;
-  gameModeId?: string | null;
 }) {
-  const title =
-    gameModeId && gameModeId in LOW_CONFIDENCE_MESSAGES
-      ? LOW_CONFIDENCE_MESSAGES[gameModeId as keyof typeof LOW_CONFIDENCE_MESSAGES]
-      : "Could not confidently grade this clip";
-
   return (
     <InstrumentPanel
       eyebrow="Evidence gate"
