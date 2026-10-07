@@ -94,7 +94,7 @@ WHERE status = 'pending' AND rep_capture_id IS NULL
 | Launch capture | Lands on `/app/grade` with attempt context preserved. |
 | Upload | Progress UI; redirect to processing. |
 | Grading | Terminal status `graded` / `completed` / `needs_review`. |
-| Result | `/app/game-modes/result/[attemptId]` with score breakdown, personal best, leaderboard preview. |
+| Result | `/app/game-modes/result/[attemptId]` with evidence state, score breakdown, personal best, and private same-challenge attempt history. |
 | Refresh | Result page state preserved. |
 
 ---

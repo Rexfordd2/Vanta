@@ -1,63 +1,70 @@
 import { LegalPage } from "@/components/marketing/legal-page";
-import { MARKETING_COPY } from "@/modules/marketing/content";
 import { PRODUCT_CLAIM_GUARDS } from "@/lib/trust/product-claims";
 
 export const metadata = {
   title: "Privacy",
-  description: "Vanta privacy information for coaches, athletes, and beta leads.",
+  description:
+    "Vanta private beta privacy information for coaches, athletes, and beta leads.",
 };
 
 export default function PrivacyPage() {
   return (
     <LegalPage
-      label="Privacy"
+      label="Privacy · Private beta"
       title="Privacy for coach-led athlete feedback"
-      intro={MARKETING_COPY.legal.privacyIntro}
+      intro="Effective August 10, 2026. This notice explains how Vanta handles information during its private beta."
       sections={[
+        {
+          title: "Eligibility and youth accounts",
+          body: [
+            "Vanta is not available for self-service use by children under 13. Athletes ages 13–17 may participate only through the supported guardian and authorized coach or program workflow.",
+            "Coaches and program administrators must have authority to create athlete seats, submit footage, and make feedback available to athletes. Schools should use Vanta with the permissions and agreements required for student records.",
+          ],
+        },
         {
           title: "What we collect",
           body: [
-            "We collect account details such as names, emails, program information, age-band attestations for athletes, optional guardian contact for minors, and athlete-seat relationships when a coach invites athletes or manages a team account.",
-            "We also collect rep captures (training videos), analysis results, review notes, and product telemetry that help coaches understand movement quality. Videos are stored in private buckets and accessed via short-lived signed URLs.",
+            "We collect account details such as names, emails, program information, age-band attestations, optional guardian contact for minors, role and athlete-seat relationships, and support messages.",
+            "We also collect rep captures, uploaded video or audio, analysis results, review notes, optional music metadata, and limited product telemetry needed to operate and secure the service. Athlete media is stored privately and accessed through short-lived signed URLs.",
           ],
         },
         {
           title: "How we use data",
           body: [
-            "We use submitted information to onboard coaches, support athlete-seat management, deliver movement breakdowns, and operate coach review workflows.",
-            "We may analyze aggregated, de-identified usage patterns to improve scoring reliability, correction clarity, and product performance. Analytics events are scrubbed to avoid emails, raw video URLs, and other direct identifiers.",
+            "We use submitted information to onboard coaches, manage athlete seats, deliver movement breakdowns, support human coach review, troubleshoot the service, prevent misuse, and improve scoring reliability and correction clarity.",
+            "Vanta does not sell personal information or use athlete data for cross-context behavioral advertising. Aggregated or de-identified product analytics are scrubbed to avoid emails, raw video URLs, and other direct identifiers.",
           ],
         },
         {
           title: "Who can access it",
           body: [
-            "Coach accounts can access athlete data and rep-analysis outputs associated with their team or invited athlete seats. Athletes can access their own captures and feedback. Inviting an athlete does not make their profile or videos public.",
-            "Service providers that host infrastructure, analytics, or payment systems may process data on our behalf under contractual obligations to protect it.",
+            "Coach accounts can access athlete data associated with their team or invited athlete seats. Athletes can access their own captures and feedback. Inviting an athlete does not make a profile or video public.",
+            "Infrastructure and product service providers may process data on our behalf under contractual obligations. Billing providers receive payment data only when live checkout is enabled.",
+            "Real-athlete reporting to Athlete Houze, NIL Roster, or other third parties is disabled unless a future athlete-specific linking and consent flow is expressly enabled. Synthetic canary events are kept separate from real-athlete records.",
           ],
         },
         {
-          title: "Youth athletes",
+          title: "Retention, security, and requests",
           body: [
-            "Self-service signup for under-13 athletes is blocked until an approved compliant guardian flow exists. Athletes aged 13–17 must provide a guardian email and attestation during signup. Profile and video sharing remain disabled by default.",
-            "These product controls are operational safeguards, not a legal determination of COPPA or similar obligations. See the attorney-review list for open compliance questions.",
+            "Operational retention targets are documented internally; exact legal retention periods may vary by jurisdiction and account type. Beta data may be deleted when no longer needed or when a valid request is completed.",
+            "We use access controls and reasonable safeguards, but no system is completely secure. Do not upload medical records, government identifiers, or unrelated sensitive information.",
+            "You can request access, correction, export, or deletion from Settings or Support. We may verify identity and authority before acting. Related paths: /support, /video-data-use, /terms, /beta-consent.",
           ],
         },
         {
-          title: "Retention and requests",
-          body: [
-            "Operational retention targets are described in the Vanta Data Map (operator documentation). Exact legal retention periods require attorney review and may vary by jurisdiction and account type.",
-            "You can request account deletion or a data export from Settings (athletes) or via Support. Requests are queued for operator fulfillment and are not instantaneous automatic wipes.",
-            "Contact path: /support. Related: /video-data-use, /terms, /beta-consent.",
-          ],
-        },
-        {
-          title: "Product limits (not medical or recruiting advice)",
+          title: "Product limits",
           body: [
             PRODUCT_CLAIM_GUARDS.noDiagnosis,
             PRODUCT_CLAIM_GUARDS.noMedicalRecommendation,
             PRODUCT_CLAIM_GUARDS.noInjuryPreventionGuarantee,
             PRODUCT_CLAIM_GUARDS.noRecruitingGuarantee,
             PRODUCT_CLAIM_GUARDS.noCoachReplacement,
+          ],
+        },
+        {
+          title: "Changes",
+          body: [
+            "We may update this notice as the beta changes. Material changes will be posted here with a new effective date and, when appropriate, communicated through the product or onboarding channel.",
           ],
         },
       ]}

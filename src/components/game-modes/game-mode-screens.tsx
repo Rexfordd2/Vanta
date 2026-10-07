@@ -1,31 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import {
   AttemptStartCard,
-  ChallengeCard,
-  ChallengeDetailPanel,
-  ChallengeFriendCTA,
+  RivalChallengePreview,
   ErrorState,
   GameLowConfidenceResultCard,
   GameCaptureLauncher,
-  GameLeaderboard,
-  GameModeHero,
-  GameModesHub,
+  GameAttemptHistory,
+  JointMapEvidencePanel,
   GameResultSummary,
   GameScoreBreakdown,
   LoadingState,
   PersonalBestCard,
 } from "@/components/game-modes/game-mode-components";
+import {
+  ChallengeCard,
+  ChallengeDetailPanel,
+  GameModeHero,
+  GameModesHub,
+} from "@/components/game-modes/arcade-mode-surfaces";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import {
   createTrainingGameAttemptAction,
   finalizeTrainingGameAttemptAction,
   getTrainingGameAttemptAction,
-  listTrainingGameLeaderboardAction,
+  listTrainingGameHistoryAction,
 } from "@/app/app/game-mode-actions";
 import {
   getTrainingGameChallenge,
@@ -35,28 +38,33 @@ import {
 } from "@/lib/game/training-game-config";
 import type {
   TrainingGameAttempt,
-  TrainingGameLeaderboardEntry,
+  TrainingGameHistoryEntry,
   TrainingGameMode,
   TrainingGameResultViewModel,
 } from "@/types/training-games";
 import { Button } from "@/components/ui/button";
+import type { PublicSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-event-public";
 
-export function GameModesHubScreen() {
+export function GameModesHubScreen({
+  sponsoredEvents,
+}: {
+  sponsoredEvents: readonly PublicSponsoredArcadeEvent[];
+}) {
   const modes = listTrainingGameModes();
-  const challengeCounts = useMemo(
-    () =>
-      modes.reduce<Record<string, number>>((acc, mode) => {
-        acc[mode.id] = listChallengesForMode(mode.id).length;
-        return acc;
-      }, {}),
-    [modes]
-  );
+  const challengeCounts = modes.reduce<Record<string, number>>((acc, mode) => {
+    acc[mode.id] = listChallengesForMode(mode.id).length;
+    return acc;
+  }, {});
 
   return (
     <>
-      <AthleteHeader title="Game Modes" back={{ href: "/app" as Route, label: "Today" }} />
+      <AthleteHeader title="Arcade" back={{ href: "/app" as Route, label: "Today" }} />
       <main className={athleteMainStack()}>
-        <GameModesHub modes={modes} challengeCounts={challengeCounts} />
+        <GameModesHub
+          modes={modes}
+          challengeCounts={challengeCounts}
+          sponsoredEvents={sponsoredEvents}
+        />
       </main>
     </>
   );
@@ -66,12 +74,12 @@ export function GameModeDetailScreen({ mode }: { mode: TrainingGameMode }) {
   const challenges = listChallengesForMode(mode.id);
   return (
     <>
-      <AthleteHeader title={mode.name} back={{ href: "/app/game-modes" as Route, label: "Game Modes" }} />
+      <AthleteHeader title={mode.name} back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
       <main className={athleteMainStack()}>
         <GameModeHero mode={mode} />
         <section className="grid grid-cols-1 gap-3">
           {challenges.map((challenge) => (
-            <ChallengeCard key={challenge.id} challenge={challenge} modeId={mode.id} />
+            <ChallengeCard key={challenge.id} challenge={challenge} />
           ))}
         </section>
       </main>
@@ -101,7 +109,7 @@ export function ChallengeStartScreen({
             title="Challenge not found"
             detail="This challenge no longer exists."
             actionHref={"/app/game-modes" as Route}
-            actionLabel="Back to game modes"
+            actionLabel="Back to Arcade"
           />
         </main>
       </>
@@ -112,7 +120,7 @@ export function ChallengeStartScreen({
     <>
       <AthleteHeader title={mode.name} back={{ href: `/app/game-modes/${mode.id}` as Route, label: mode.name }} />
       <main className={athleteMainStack()}>
-        <ChallengeDetailPanel challenge={challenge} modeName={mode.name} />
+        <ChallengeDetailPanel challenge={challenge} />
         <AttemptStartCard
           pending={pending}
           onStart={() =>
@@ -179,7 +187,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
             title="Attempt unavailable"
             detail={error ?? "This attempt could not be loaded."}
             actionHref={"/app/game-modes" as Route}
-            actionLabel="Back to game modes"
+            actionLabel="Back to Arcade"
           />
         </main>
       </>
@@ -187,6 +195,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
   }
 
   const challenge = getTrainingGameChallenge(attempt.gameModeId, attempt.challengeId);
+  const mode = getTrainingGameMode(attempt.gameModeId);
   const captureHref =
     `/app/grade?movement=${encodeURIComponent(challenge?.movementId ?? "first-step-acceleration")}&gameModeId=${encodeURIComponent(attempt.gameModeId)}&challengeId=${encodeURIComponent(attempt.challengeId)}&attemptId=${encodeURIComponent(attempt.attemptId)}`;
 
@@ -194,10 +203,9 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
     <>
       <AthleteHeader title="Attempt" back={{ href: "/app/game-modes" as Route }} />
       <main className={athleteMainStack()}>
-        <LoadingState
-          title={challenge?.name ?? "Training Attempt"}
-          detail="Capture or upload your movement, then process for game scoring."
-        />
+        {challenge && mode ? (
+          <ChallengeDetailPanel challenge={challenge} />
+        ) : null}
         <GameCaptureLauncher captureHref={captureHref} repCaptureId={attempt.repCaptureId} />
         {!attempt.repCaptureId ? (
           <p className="text-center text-xs text-fg-subtle">
@@ -212,7 +220,7 @@ export function AttemptScreen({ attemptId }: { attemptId: string }) {
               window.location.assign(`/app/game-modes/result/${attempt.attemptId}`)
             }
           >
-            Open Game Result
+            Open result
           </Button>
         ) : null}
       </main>
@@ -225,7 +233,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pendingAttempt, setPendingAttempt] = useState<TrainingGameAttempt | null>(null);
   const [result, setResult] = useState<TrainingGameResultViewModel | null>(null);
-  const [leaderboard, setLeaderboard] = useState<TrainingGameLeaderboardEntry[]>([]);
+  const [attemptHistory, setAttemptHistory] = useState<TrainingGameHistoryEntry[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,13 +263,13 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
       }
 
       setResult(finalized.result);
-      const leaderboardRows = await listTrainingGameLeaderboardAction({
+      const attemptHistoryRows = await listTrainingGameHistoryAction({
         modeId: finalized.result.mode.id,
         challengeId: finalized.result.challenge.id,
         limit: 10,
       });
       if (!cancelled) {
-        setLeaderboard(leaderboardRows);
+        setAttemptHistory(attemptHistoryRows);
         setLoading(false);
       }
     })();
@@ -273,9 +281,9 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
   if (loading) {
     return (
       <>
-        <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+        <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
         <main className={athleteMainStack()}>
-          <LoadingState title="Building game result..." detail="Processing your score and leaderboard." />
+          <LoadingState title="Building result..." detail="Checking evidence and preparing your personal result." />
         </main>
       </>
     );
@@ -288,14 +296,33 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
         : null;
     return (
       <>
-        <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+        <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
         <main className={athleteMainStack()}>
           <GameResultSummary result={result} />
+          <JointMapEvidencePanel result={result} />
           <GameScoreBreakdown result={result} />
           <PersonalBestCard score={result.personalBest} delta={delta} />
-          <GameLeaderboard entries={leaderboard} />
-          <ChallengeFriendCTA challengeName={result.challenge.name} />
-          <Button type="button" variant="secondary" onClick={() => window.location.assign(`/app/game-modes/${result.mode.id}`)}>
+          <GameAttemptHistory entries={attemptHistory} />
+          <RivalChallengePreview challengeName={result.challenge.name} />
+          <Button
+            type="button"
+            variant="primary"
+            size="lg"
+            fullWidth
+            onClick={() =>
+              window.location.assign(
+                `/app/game-modes/${result.mode.id}/${result.challenge.id}`
+              )
+            }
+          >
+            Run it back
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            fullWidth
+            onClick={() => window.location.assign(`/app/game-modes/${result.mode.id}`)}
+          >
             Back to {result.mode.name}
           </Button>
         </main>
@@ -325,14 +352,13 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
 
   return (
     <>
-      <AthleteHeader title="Game Result" back={{ href: "/app/game-modes" as Route }} />
+      <AthleteHeader title="Arcade Result" back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
       <main className={athleteMainStack()}>
         {isLowConfidenceFailure ? (
           <GameLowConfidenceResultCard
             challengeName={failedChallengeName}
             message={error ?? failedAttempt?.score?.feedback.summary ?? "Setup quality was too weak to score this attempt."}
             captureHref={failedCaptureHref}
-            gameModeId={failedAttempt?.gameModeId}
           />
         ) : error ? (
           <ErrorState title="Result unavailable" detail={error} />

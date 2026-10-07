@@ -13,28 +13,25 @@ describe("athlete route active mapping", () => {
     expect(athleteNavHrefToHub("/app/arena", false)).toBeNull();
   });
 
-  it("maps arena and legacy game-mode routes to the arena hub when enabled", () => {
-    expect(getAthleteTabHub("/app/arena", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/arena/play", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/arena/challenge", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/arena/event", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/arena/rankings", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/game-modes", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/game-modes/just-lift", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/trials", true)).toBe("arena");
-    expect(getAthleteTabHub("/app/metronome", true)).toBe("arena");
-    expect(athleteNavHrefToHub("/app/arena", true)).toBe("arena");
-    expect(athleteNavHrefToHub("/app/game-modes", true)).toBe("arena");
-    expect(athleteNavHrefToHub("/app/trials", true)).toBe("arena");
+  it("maps Arcade and nested Arena routes to the Arcade (trials) hub when enabled", () => {
+    expect(getAthleteTabHub("/app/game-modes", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/game-modes/just-lift", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/arena", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/arena/play", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/arena/room/new", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/arena/challenge", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/arena/event", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/trials", true)).toBe("trials");
+    expect(getAthleteTabHub("/app/metronome", true)).toBe("trials");
+    expect(athleteNavHrefToHub("/app/game-modes", true)).toBe("trials");
+    expect(athleteNavHrefToHub("/app/trials", true)).toBe("trials");
   });
 
-  it("activates the Arena nav item on arena and legacy game-mode routes only when enabled", () => {
-    expect(isAthleteNavItemActive("/app/arena", "/app/arena", false)).toBe(false);
-    expect(isAthleteNavItemActive("/app/arena", "/app/arena", true)).toBe(true);
-    expect(isAthleteNavItemActive("/app/game-modes/just-lift", "/app/arena", true)).toBe(
-      true
-    );
-    expect(isAthleteNavItemActive("/app/metronome", "/app/arena", true)).toBe(true);
+  it("keeps the Arcade tab as the only competitive nav item", () => {
+    expect(athleteNavHrefToHub("/app/arena", true)).toBeNull();
+    expect(isAthleteNavItemActive("/app/game-modes", "/app/game-modes", false)).toBe(false);
     expect(isAthleteNavItemActive("/app/game-modes", "/app/game-modes", true)).toBe(true);
+    expect(isAthleteNavItemActive("/app/arena/room/abc", "/app/game-modes", true)).toBe(true);
+    expect(isAthleteNavItemActive("/app/metronome", "/app/game-modes", true)).toBe(true);
   });
 });

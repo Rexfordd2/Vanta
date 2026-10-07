@@ -61,7 +61,7 @@ export interface AnalysisMappingContext {
   athleteId: string;
   /**
    * Scoring-model UUID from the DB `scoring_models` table.
-   * Pass the string id from `ScoringModel.id` (e.g. "fsa-v2").
+   * In-memory registry keys (for example "fsa-v2") are not valid here.
    * The column accepts null — pass null if the model row hasn't been seeded.
    */
   scoringModelId: string | null;

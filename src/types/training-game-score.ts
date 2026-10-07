@@ -13,6 +13,13 @@ export type TrainingGameScore = {
   gameModeId?: string;
   challengeId?: string;
   status: TrainingGameScoreStatus;
+  confidence?: {
+    score?: number;
+    level?: "high" | "medium" | "low";
+    known: boolean;
+    requiresReview?: boolean;
+    reasons?: string[];
+  };
   startedAt: string;
   completedAt?: string;
   durationMs?: number;

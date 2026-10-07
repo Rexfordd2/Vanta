@@ -24,17 +24,13 @@ export type TrainingGameCategory =
   | "reaction"
   | "endurance"
   | "attempt_score"
-  | "personal_best"
-  | "rank"
-  | "percentile";
+  | "personal_best";
 
 export type TrainingGameMode = {
   id: TrainingGameModeId;
   slug: string;
   name: string;
   shortDescription: string;
-  heroTitle: string;
-  heroSubtitle: string;
 };
 
 export type TrainingGameChallenge = {
@@ -75,8 +71,7 @@ export type TrainingGameAttempt = {
   updatedAt?: string;
 };
 
-export type TrainingGameLeaderboardEntry = {
-  rank: number;
+export type TrainingGameHistoryEntry = {
   userId: string;
   attemptId: string;
   totalScore: number;
@@ -100,6 +95,4 @@ export type TrainingGameResultViewModel = {
   corrections: string[];
   suggestedExercises: string[];
   personalBest: number | null;
-  currentRank: number | null;
-  percentilePlaceholder: number | null;
 };

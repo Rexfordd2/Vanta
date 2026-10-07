@@ -1,5 +1,4 @@
 import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
-import { getScoringModel } from "@/modules/scoring-models";
 import { assignMissionFromRep, evaluateTrialCompletion } from "@/modules/missions";
 import {
   writeRepAnalysis,
@@ -30,6 +29,10 @@ import {
   findCoachReviewBlockingWrite,
   resolveAnalysisIdempotency,
 } from "@/lib/rep-analysis/analysis-idempotency";
+import {
+  reportVantaAssessmentToAthleteHouze,
+  sourceEnvironment,
+} from "@/lib/athlete-houze-reporter";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -53,6 +56,7 @@ export async function runAnalysisForCaptureId(
     cameraAngle: AnalysisCameraAngle;
     retryOfRepId?: string | null;
     poseFrames?: LandmarkFrame[];
+    requireAthleteHouzeDelivery?: boolean;
   }
 ): Promise<RunAnalysisForCaptureResult> {
   const { sessionId, movementId, cameraAngle, poseFrames } = opts;
@@ -138,7 +142,6 @@ export async function runAnalysisForCaptureId(
         .map((score) => ({ totalScore: Math.round(score) }));
     }
 
-    const scoringModel = getScoringModel(movementId);
     const hasPoseFrames = poseFrames != null && poseFrames.length >= MIN_FRAMES_REQUIRED;
     const result = orchestrateAnalysis(
       {
@@ -184,18 +187,11 @@ export async function runAnalysisForCaptureId(
         : null;
     const contracted = applyAutomatedResultContract(result, { displayScore });
 
-    const scoringModelId =
-      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-        scoringModel.id
-      )
-        ? scoringModel.id
-        : null;
-
     const payload = mapScoringResultToWritePayload(contracted, {
       repCaptureId: captureId,
       sessionId,
       athleteId: userId,
-      scoringModelId,
+      scoringModelId: null,
       supplementaryRawPayload,
       videoGrade,
     });
@@ -216,6 +212,29 @@ export async function runAnalysisForCaptureId(
     }
 
     const written = await writeRepAnalysis(supabase, payload);
+
+    try {
+      const delivery = await reportVantaAssessmentToAthleteHouze({
+        sourceRecordId: written.analysis.id,
+        repCaptureId: captureId,
+        sourceAthleteId: userId,
+        occurredAt: contracted.analyzedAt,
+        movementId: contracted.movementId,
+        totalScore: payload.analysis.primary_score ?? contracted.totalScore,
+        confidenceScore: contracted.confidenceScore,
+        analysisStatus: payload.analysis.status ?? "unknown",
+        manualReviewRequired: contracted.confidenceRating.requiresReview,
+        environment: sourceEnvironment(),
+      });
+      if (opts.requireAthleteHouzeDelivery && !delivery.ok) {
+        const reason = "skipped" in delivery
+          ? delivery.reason
+          : `${delivery.error}:${delivery.status ?? "network"}`;
+        throw new Error(`Synthetic canary report delivery failed (${reason}).`);
+      }
+    } catch (error) {
+      if (opts.requireAthleteHouzeDelivery) throw error;
+    }
 
     const band = confidenceBandFromScore(contracted.confidenceScore, {
       insufficient,

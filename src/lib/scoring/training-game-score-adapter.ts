@@ -127,6 +127,13 @@ export function adaptRepResultToTrainingGameScore(
       userId,
       movementId: result.movementId,
       status: "failed",
+      confidence: {
+        score: result.confidenceScore,
+        level: result.confidenceLevel,
+        known: result.confidenceKnown !== false,
+        requiresReview: result.requiresReview,
+        reasons: result.confidenceReasons ?? result.videoGrading?.insufficientReasons ?? [],
+      },
       startedAt: result.capturedAt,
       completedAt: result.analyzedAt,
       metrics: {
@@ -156,6 +163,13 @@ export function adaptRepResultToTrainingGameScore(
     userId,
     movementId: result.movementId,
     status: "complete",
+    confidence: {
+      score: result.confidenceScore,
+      level: result.confidenceLevel,
+      known: result.confidenceKnown !== false,
+      requiresReview: result.requiresReview,
+      reasons: result.confidenceReasons ?? [],
+    },
     startedAt: result.capturedAt,
     completedAt: result.analyzedAt,
     metrics: {
@@ -188,6 +202,11 @@ export function adaptRepCaptureSnapshotToTrainingGameScore(
     userId,
     movementId: capture.movementId,
     status: mapAnalysisStatusToGameScoreStatus(capture.analysisStatus),
+    confidence: {
+      known: false,
+      requiresReview: capture.analysisStatus === "needs_review",
+      reasons: [],
+    },
     startedAt: capture.capturedAt,
     durationMs: capture.durationMs ?? undefined,
     metrics: {

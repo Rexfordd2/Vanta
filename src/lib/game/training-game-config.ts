@@ -11,24 +11,18 @@ export const TRAINING_GAME_MODES: TrainingGameMode[] = [
     slug: "just-lift",
     name: "Just Lift",
     shortDescription: "Rhythm and form performance challenges.",
-    heroTitle: "Just Lift",
-    heroSubtitle: "Turn clean movement into a performance scorecard.",
   },
   {
     id: "apocalyptic-training",
     slug: "apocalyptic-training",
     name: "Apocalyptic Training",
     shortDescription: "Survival-themed training missions.",
-    heroTitle: "Apocalyptic Training",
-    heroSubtitle: "Train like each mission decides survival.",
   },
   {
     id: "athletic-trials",
     slug: "athletic-trials",
     name: "Athletic Trials",
     shortDescription: "Benchmark athletic tests and personal bests.",
-    heroTitle: "Athletic Trials",
-    heroSubtitle: "Stack measurable athletic progress every attempt.",
   },
 ];
 

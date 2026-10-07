@@ -138,7 +138,7 @@ describe("training game config integrity", () => {
     expect(squatTag).not.toContain("LANDINGMECHA");
   });
 
-  it("builds persisted leaderboard keys from mode and challenge id", () => {
+  it("builds persisted history keys from mode and challenge id", () => {
     const challenge = getTrainingGameChallenge("just-lift", "squat-tempo-control")!;
     expect(buildPersistedChallengeSlug(challenge.modeId, challenge.id)).toBe(
       "just-lift:just-lift-squat-tempo-control"

@@ -18,7 +18,7 @@ export const BRAND = {
 
   /** What the product promises */
   promise:
-    "Vanta is a coach-first movement-correction platform for football speed-power athletes. Every rep returns a movement-specific score, confidence, biggest leak, and one primary cue.",
+    "Vanta turns short training clips into movement-specific coaching feedback, coach-controlled correction loops, and verified Arcade competition built on the same evidence.",
 
   /** Brand positioning feel — not copy, used to guide tone decisions */
   feel: ["weapon first", "lab second", "movement third"] as const,
@@ -38,10 +38,12 @@ export const BRAND = {
   antiPatterns: [
     "generic AI fitness app",
     "consumer wellness tracker",
-    "gamified arcade experience",
+    "arcade replacing the core correction workflow",
     "coach replacement",
     "fake athleticism score",
     "vibes-based feedback",
+    "cash-like Arcade XP or pay-to-improve prize odds",
+    "participant-funded prize pots without separate regulated architecture",
   ] as const,
 
   /** Primary CTA copy — used on marketing, onboarding, and nav */
@@ -67,9 +69,9 @@ export const BRAND = {
       /** Core tool: record/upload a rep for grading */
       grade: "Grade",
       capture: "Grade",
-      /** Coach-assigned trial loops — not the athlete bottom-nav label. */
-      trials: "Trials",
-      /** Competitive hub tab — occupies the game-mode nav slot. */
+      /** Optional athlete-directed game surface. Coach-assigned Vanta Trials remains a separate concept. */
+      trials: "Arcade",
+      /** Social play inside the Arcade hub (Party, Challenge, Event, Crews). Not a bottom-nav tab. */
       arena: "Arena",
       /** Rep history / trends hub */
       progress: "History",

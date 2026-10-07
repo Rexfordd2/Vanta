@@ -146,7 +146,7 @@ Documented so operators do not confuse existence with V1 promise:
 | Live capture UI (`/app/grade` recorder) | Code exists; **contract default = off** until verified |
 | Just Lift / training games | Optional; must not lead the product story |
 | Music Bank / Spotify / SoundCloud | Optional training utilities |
-| Personal / mode “leaderboard” previews inside games | Not a global social leaderboard; must not become V1 marketing |
+| Personal attempt history inside Arcade | Private same-challenge history only; not a global social leaderboard or population percentile |
 | `/demo` + seeded localStorage | Demo mode only |
 
 ---
@@ -158,7 +158,7 @@ Documented so operators do not confuse existence with V1 promise:
 | `NEXT_PUBLIC_DEMO_MODE` | `false` | No seeded/synthetic production claims |
 | `NEXT_PUBLIC_MANUAL_REVIEW_FALLBACK` | `true` | Coach authority for uncertain reps |
 | `NEXT_PUBLIC_BILLING_ENABLED` | `false` | Billing optional |
-| `NEXT_PUBLIC_ENABLE_GAME_MODE` | `false` | Trials games / Just Lift not required for core loop |
+| `NEXT_PUBLIC_ENABLE_GAME_MODE` | `false` | Optional Arcade / Just Lift not required for core Vanta Trials loop |
 | `NEXT_PUBLIC_CLIENT_POSE` | `true` | Prefer pose from upload path when available |
 
 ---
