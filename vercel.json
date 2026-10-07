@@ -1,0 +1,3 @@
+{
+  "buildCommand": "bash scripts/verify-vanta-ui-2-responsive.sh"
+}
