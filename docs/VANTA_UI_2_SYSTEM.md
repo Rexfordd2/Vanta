@@ -251,3 +251,33 @@ Arcade growth must stay data-driven rather than branch-driven.
 - New modes should normally require one presentation entry and challenge data, not new routes or duplicated JSX.
 - Private athlete attempt history is named as history in code and UI; do not reintroduce leaderboard/rank terminology without a real cross-athlete cohort product.
 - Mode themes may change visual emphasis, but they may not create new biomechanics claims or scoring truth.
+
+
+## The Floor — casino-feel competition layer
+
+Arcade may use sportsbook/casino-floor presentation when the underlying state is truthful:
+
+- The Floor
+- Prize Board
+- Purse
+- Payout Zone
+- In the Money
+- Rivalry Ticket
+- Season Board
+- Cash Board
+- Board Open / Board Closed
+
+Do not fabricate sponsor names, purse amounts, participant counts, countdowns, payout amounts, earnings, or live-event state.
+
+Four competition boards give different athletes different ways to win:
+
+- Open — highest verified same-challenge score
+- Climb — headroom-adjusted improvement from a locked baseline
+- Lock-In — repeatability across a qualifying window
+- Crew — capped verified community contribution
+
+Arcade XP remains a non-cash progression currency and cannot be purchased, transferred, redeemed, or used to improve prize odds.
+
+The long-term economic target is recurring sponsor-funded athlete income through event purses, season-board bonuses, performance bounties, and verified-performance sponsorship opportunities.
+
+See `docs/ARCADE_COMPETITION_EARNINGS.md`.

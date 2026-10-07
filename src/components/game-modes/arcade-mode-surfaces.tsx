@@ -20,6 +20,11 @@ import type {
   TrainingGameMode,
 } from "@/types/training-games";
 import { cn } from "@/lib/utils";
+import {
+  ARCADE_COMPETITION_LANES,
+  ARCADE_EARNINGS_VISION,
+  ARCADE_REWARD_CONTRACT,
+} from "@/lib/game/arcade-competition";
 
 const visualBorderClass: Record<ArcadeModeVisual, string> = {
   rhythm: "border-signal-stable/30",
@@ -291,6 +296,118 @@ export function ChallengeDetailPanel({
   );
 }
 
+export function ArcadeCompetitionOverview() {
+  return (
+    <div className="space-y-3">
+      <InstrumentPanel
+        eyebrow="Vanta / The Floor"
+        title="Four boards. Four ways to win."
+        description="Raw performance, improvement, repeatability, and community contribution each get their own board so different athletes can own different edges."
+        tone="command"
+        status={<SignalState tone="verified">Board system</SignalState>}
+      >
+        <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-2 sm:px-5">
+          {ARCADE_COMPETITION_LANES.map((lane) => (
+            <div
+              key={lane.id}
+              className="rounded-sm border border-edge/55 bg-depth/45 p-3 shadow-vanta-inset"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-fg">
+                  {lane.name}
+                </p>
+                <SignalState tone={lane.tone}>{lane.boardLabel}</SignalState>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-fg-muted">
+                {lane.winCondition}
+              </p>
+              <p className="mt-2 text-xs leading-relaxed text-fg-subtle">
+                Edge: {lane.athleteEdge}
+              </p>
+            </div>
+          ))}
+        </div>
+      </InstrumentPanel>
+
+      <InstrumentPanel
+        eyebrow="Prize floor"
+        title="Sponsor-funded purses. Athlete entry $0."
+        description="When a real event is funded, Vanta can publish the purse, payout line, board rules, and eligibility. Until then, no fake cash amount appears."
+        tone="info"
+        status={<SignalState tone="stable">Purse-ready</SignalState>}
+      >
+        <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
+          <MetricReadout
+            label="Athlete entry"
+            value="$0"
+            detail="No participant buy-in"
+          />
+          <MetricReadout
+            label="Purse source"
+            value="Sponsor"
+            detail="Or Vanta-funded event"
+          />
+          <MetricReadout
+            label="Payout zone"
+            value="Rules"
+            detail="Published per funded board"
+          />
+        </div>
+      </InstrumentPanel>
+
+      <InstrumentPanel
+        eyebrow="Pro board / roadmap"
+        title="Stay in the money by staying on the board."
+        description={ARCADE_EARNINGS_VISION.endState}
+        status={<SignalState tone="positive">Earnings path</SignalState>}
+      >
+        <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
+          <MetricReadout
+            label="Event purses"
+            value="Earn"
+            detail="Sponsor-funded cash boards"
+          />
+          <MetricReadout
+            label="Season board"
+            value="Hold"
+            detail="Recurring standings + bonuses"
+          />
+          <MetricReadout
+            label="Brand bounties"
+            value="Unlock"
+            detail="Verified-performance opportunities"
+          />
+        </div>
+      </InstrumentPanel>
+
+      <InstrumentPanel
+        eyebrow="Progression"
+        title="Casino energy without a cash-like token."
+        description="Arcade XP drives progression and status. Cash prizes stay attached to funded event rules, not to a redeemable in-app currency."
+        status={<SignalState tone="warning">XP ≠ cash</SignalState>}
+      >
+        <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
+          <MetricReadout
+            label="Currency"
+            value={ARCADE_REWARD_CONTRACT.progressionCurrency.name}
+            detail="Progression only"
+          />
+          <MetricReadout
+            label="Cash value"
+            value="None"
+            detail="Not bought, sold, or transferred"
+          />
+          <MetricReadout
+            label="Quality cap"
+            value={ARCADE_REWARD_CONTRACT.qualityBonusAttemptCapPerDay}
+            detail="Bonus attempts per day"
+          />
+        </div>
+      </InstrumentPanel>
+    </div>
+  );
+}
+
 export function GameModesHub({
   modes,
   challengeCounts,
@@ -302,8 +419,8 @@ export function GameModesHub({
     <div className="space-y-4">
       <InstrumentPanel
         eyebrow="Vanta / Arcade"
-        title="Choose the reason you want to repeat the rep."
-        description="Benchmarking, mission pressure, or rhythm can change the experience. The evidence rules underneath do not change."
+        title="Enter the Floor."
+        description="Choose a training lane, then compete on the board that gives your strengths the best edge. The evidence rules underneath do not change."
         tone="command"
         status={<SignalState tone="verified">Evidence first</SignalState>}
       >
@@ -335,6 +452,8 @@ export function GameModesHub({
           />
         ))}
       </section>
+
+      <ArcadeCompetitionOverview />
     </div>
   );
 }

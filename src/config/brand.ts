@@ -42,6 +42,8 @@ export const BRAND = {
     "coach replacement",
     "fake athleticism score",
     "vibes-based feedback",
+    "cash-like Arcade XP or pay-to-improve prize odds",
+    "participant-funded prize pots without separate regulated architecture",
   ] as const,
 
   /** Primary CTA copy — used on marketing, onboarding, and nav */

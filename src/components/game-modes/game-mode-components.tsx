@@ -517,17 +517,24 @@ export function GameAttemptHistory({
   );
 }
 
-export function ChallengeFriendCTA({ challengeName }: { challengeName: string }) {
+export function RivalChallengePreview({ challengeName }: { challengeName: string }) {
   return (
     <InstrumentPanel
-      eyebrow="Privacy"
-      title="Personal result"
-      description={`${challengeName} stays in your private attempt history. Public challenge sharing is not enabled in this pilot.`}
-      status={<SignalState tone="stable">Private</SignalState>}
+      eyebrow="Rivalry ticket"
+      title="Same trial. Different edge."
+      description={`A rival challenge for ${challengeName} can compete on raw score, improvement, or repeatability while keeping the underlying Vanta movement score unchanged.`}
+      status={<SignalState tone="info">Challenge preview</SignalState>}
     >
-      <div className="flex items-start gap-2 px-4 py-3 text-xs leading-relaxed text-fg-subtle sm:items-center sm:px-5">
-        <Radar className="size-4 shrink-0 text-signal-stable" aria-hidden />
-        Share mechanics can be added later without turning personal history into a fake global ranking.
+      <div className="px-4 py-4 sm:px-5">
+        <div className="flex flex-wrap gap-1.5">
+          <SignalState tone="verified">Open</SignalState>
+          <SignalState tone="positive">Climb</SignalState>
+          <SignalState tone="stable">Lock-In</SignalState>
+        </div>
+        <div className="mt-3 flex items-start gap-2 text-xs leading-relaxed text-fg-subtle sm:items-center">
+          <Radar className="size-4 shrink-0 text-signal-blue" aria-hidden />
+          Competitive stakes can be reputation, board position, sponsor eligibility, or progression. Cash peer wagering stays outside the current Arcade contract.
+        </div>
       </div>
     </InstrumentPanel>
   );

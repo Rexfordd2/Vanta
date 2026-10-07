@@ -6,7 +6,7 @@ import type { Route } from "next";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import {
   AttemptStartCard,
-  ChallengeFriendCTA,
+  RivalChallengePreview,
   ErrorState,
   GameLowConfidenceResultCard,
   GameCaptureLauncher,
@@ -298,7 +298,7 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
           <GameScoreBreakdown result={result} />
           <PersonalBestCard score={result.personalBest} delta={delta} />
           <GameAttemptHistory entries={attemptHistory} />
-          <ChallengeFriendCTA challengeName={result.challenge.name} />
+          <RivalChallengePreview challengeName={result.challenge.name} />
           <Button
             type="button"
             variant="primary"

@@ -7,6 +7,7 @@ import {
   JointMapEvidencePanel,
 } from "@/components/game-modes/game-mode-components";
 import {
+  ArcadeCompetitionOverview,
   ChallengeDetailPanel,
   GameModeHero,
   GameModesHub,
@@ -178,6 +179,24 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     expect(detailMarkup).toContain("sm:grid-cols-2");
     expect(breakdownMarkup).toContain("grid-cols-1");
     expect(breakdownMarkup).toContain("sm:grid-cols-2");
+  });
+
+  it("uses casino-floor presentation for fair boards without inventing a funded purse", () => {
+    const markup = renderToStaticMarkup(<ArcadeCompetitionOverview />);
+
+    expect(markup).toContain("Vanta / The Floor");
+    expect(markup).toContain("Four boards");
+    expect(markup).toContain("Open");
+    expect(markup).toContain("Climb");
+    expect(markup).toContain("Lock-In");
+    expect(markup).toContain("Crew");
+    expect(markup).toContain("Prize floor");
+    expect(markup).toContain("Athlete entry");
+    expect(markup).toContain("$0");
+    expect(markup).toContain("Purse source");
+    expect(markup).toContain("Stay in the money");
+    expect(markup).toContain("Arcade XP");
+    expect(markup).toContain("XP ≠ cash");
   });
 
   it("gives Athletic Trials a benchmark-specific hierarchy without a separate component tree", () => {
