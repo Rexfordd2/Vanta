@@ -88,7 +88,7 @@ export default function HomePage() {
               label="First-Step Acceleration"
               value={84}
               status={<SignalState tone="verified">High confidence</SignalState>}
-              support="Movement-specific result — not a universal athleticism score."
+              support="Movement-specific result — not a one-size-fits-all score."
             />
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <MetricReadout
