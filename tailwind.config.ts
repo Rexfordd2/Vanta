@@ -28,6 +28,9 @@ const config: Config = {
           amber: "#F4A261",
           green: "#2A9D8F",
           blue: "#457B9D",
+          verified: "var(--vanta-verified)",
+          stable: "var(--vanta-stable)",
+          feature: "var(--vanta-feature)",
         },
         // Semantic facade — aligns with CSS variables in design-tokens.css
         fg: {
@@ -90,10 +93,15 @@ const config: Config = {
           "0%": { transform: "translateX(-100%)" },
           "100%": { transform: "translateX(0)" },
         },
+        "vanta-signal": {
+          "0%, 100%": { opacity: "0.45" },
+          "50%": { opacity: "1" },
+        },
       },
       animation: {
         "vanta-reveal": "vanta-reveal 320ms cubic-bezier(0.25, 0.46, 0.45, 1) forwards",
         "vanta-progress": "vanta-progress 720ms cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite",
+        "vanta-signal": "vanta-signal 900ms ease-in-out 1",
       },
     },
   },
