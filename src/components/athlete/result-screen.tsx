@@ -775,9 +775,9 @@ export function RealRepResultScreen() {
           </Button>
 
           {FLAGS.gameMode && (
-            <Link href={`/app/trials?repId=${data.repId}` as Route} className="block">
+            <Link href={"/app/game-modes/just-lift" as Route} className="block">
               <Button type="button" variant="ghost" fullWidth>
-                Use this result in Just Lift
+                Open Just Lift in Arcade
               </Button>
             </Link>
           )}
