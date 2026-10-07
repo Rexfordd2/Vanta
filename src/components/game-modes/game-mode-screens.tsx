@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Route } from "next";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
@@ -43,23 +43,28 @@ import type {
   TrainingGameResultViewModel,
 } from "@/types/training-games";
 import { Button } from "@/components/ui/button";
+import type { PublicSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-event-public";
 
-export function GameModesHubScreen() {
+export function GameModesHubScreen({
+  sponsoredEvents,
+}: {
+  sponsoredEvents: readonly PublicSponsoredArcadeEvent[];
+}) {
   const modes = listTrainingGameModes();
-  const challengeCounts = useMemo(
-    () =>
-      modes.reduce<Record<string, number>>((acc, mode) => {
-        acc[mode.id] = listChallengesForMode(mode.id).length;
-        return acc;
-      }, {}),
-    [modes]
-  );
+  const challengeCounts = modes.reduce<Record<string, number>>((acc, mode) => {
+    acc[mode.id] = listChallengesForMode(mode.id).length;
+    return acc;
+  }, {});
 
   return (
     <>
       <AthleteHeader title="Arcade" back={{ href: "/app" as Route, label: "Today" }} />
       <main className={athleteMainStack()}>
-        <GameModesHub modes={modes} challengeCounts={challengeCounts} />
+        <GameModesHub
+          modes={modes}
+          challengeCounts={challengeCounts}
+          sponsoredEvents={sponsoredEvents}
+        />
       </main>
     </>
   );

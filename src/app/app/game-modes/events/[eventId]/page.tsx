@@ -1,11 +1,11 @@
 import { redirect } from "next/navigation";
 import type { Route } from "next";
 import { FLAGS } from "@/config/feature-flags";
-import { ARCADE_SPONSORED_EVENTS } from "@/config/arcade-sponsored-events";
+import { ARCADE_SPONSORED_EVENT_DEFINITIONS } from "@/config/arcade-sponsored-events";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import { SponsoredEventDetail } from "@/components/game-modes/sponsored-event-surfaces";
-import { getSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-events";
+import { getPublicSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-events";
 
 interface Props {
   params: Promise<{ eventId: string }>;
@@ -17,9 +17,12 @@ export default async function SponsoredArcadeEventPage({ params }: Props) {
   }
 
   const { eventId } = await params;
-  const event = getSponsoredArcadeEvent(ARCADE_SPONSORED_EVENTS, eventId);
+  const event = getPublicSponsoredArcadeEvent(
+    ARCADE_SPONSORED_EVENT_DEFINITIONS,
+    eventId
+  );
 
-  if (!event || event.publicationState === "draft") {
+  if (!event) {
     redirect("/app/game-modes" as Route);
   }
 

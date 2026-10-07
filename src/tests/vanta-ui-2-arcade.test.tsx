@@ -161,6 +161,7 @@ describe("Vanta UI 2 Arcade result semantics", () => {
           "apocalyptic-training": 5,
           "athletic-trials": 5,
         }}
+        sponsoredEvents={[]}
       />
     );
     const heroMarkup = renderToStaticMarkup(<GameModeHero mode={mode} />);
@@ -182,7 +183,9 @@ describe("Vanta UI 2 Arcade result semantics", () => {
   });
 
   it("uses casino-floor presentation for fair boards without inventing a funded purse", () => {
-    const markup = renderToStaticMarkup(<ArcadeCompetitionOverview />);
+    const markup = renderToStaticMarkup(
+      <ArcadeCompetitionOverview sponsoredEvents={[]} />
+    );
 
     expect(markup).toContain("Vanta / The Floor");
     expect(markup).toContain("Four boards");
@@ -197,6 +200,8 @@ describe("Vanta UI 2 Arcade result semantics", () => {
     expect(markup).toContain("Stay in the money");
     expect(markup).toContain("Arcade XP");
     expect(markup).toContain("XP ≠ cash");
+    expect(markup).toContain("Sponsor slot ready");
+    expect(markup).not.toContain("$10,000");
   });
 
   it("gives Athletic Trials a benchmark-specific hierarchy without a separate component tree", () => {

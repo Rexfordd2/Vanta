@@ -25,12 +25,11 @@ import {
   ARCADE_EARNINGS_VISION,
   ARCADE_REWARD_CONTRACT,
 } from "@/lib/game/arcade-competition";
-import { ARCADE_SPONSORED_EVENTS } from "@/config/arcade-sponsored-events";
-import { listPrizeFloorSponsoredEvents } from "@/lib/game/arcade-sponsored-events";
 import {
   SponsoredEventCard,
   SponsorReadyEmptyState,
 } from "@/components/game-modes/sponsored-event-surfaces";
+import type { PublicSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-event-public";
 
 const visualBorderClass: Record<ArcadeModeVisual, string> = {
   rhythm: "border-signal-stable/30",
@@ -302,11 +301,11 @@ export function ChallengeDetailPanel({
   );
 }
 
-export function ArcadeCompetitionOverview() {
-  const sponsoredEvents = listPrizeFloorSponsoredEvents(
-    ARCADE_SPONSORED_EVENTS
-  );
-
+export function ArcadeCompetitionOverview({
+  sponsoredEvents,
+}: {
+  sponsoredEvents: readonly PublicSponsoredArcadeEvent[];
+}) {
   return (
     <div className="space-y-3">
       <InstrumentPanel
@@ -439,9 +438,11 @@ export function ArcadeCompetitionOverview() {
 export function GameModesHub({
   modes,
   challengeCounts,
+  sponsoredEvents,
 }: {
   modes: TrainingGameMode[];
   challengeCounts: Record<string, number>;
+  sponsoredEvents: readonly PublicSponsoredArcadeEvent[];
 }) {
   return (
     <div className="space-y-4">
@@ -481,7 +482,7 @@ export function GameModesHub({
         ))}
       </section>
 
-      <ArcadeCompetitionOverview />
+      <ArcadeCompetitionOverview sponsoredEvents={sponsoredEvents} />
     </div>
   );
 }

@@ -92,11 +92,11 @@ When the first sponsor is signed:
 4. Choose one or more existing Vanta challenges.
 5. Choose the board lane for each challenge: Open, Climb, Lock-In, or Crew.
 6. Allocate the event purse across boards.
-7. Allocate each board purse across payout zones.
+7. Allocate each board purse across payout zones using zone-total amounts.
 8. Finalize official rules and dispute/support URL.
 9. Define age and allowed-region eligibility.
 10. Confirm payout/tax operations.
-11. Add the event to `ARCADE_SPONSORED_EVENTS` as `draft`.
+11. Add the event to `ARCADE_SPONSORED_EVENT_DEFINITIONS` as `draft`.
 12. Run unit tests and production build.
 13. Preview the event route.
 14. Change `publicationState` to `scheduled`.
@@ -120,3 +120,19 @@ The first real sponsor will reveal requirements we should not guess today:
 Those should become persistence/integration work only when the first funded event proves the need.
 
 Until then, Vanta has the event contract, launch validator, generic event route, payout presentation, and Prize Floor discovery already in place.
+
+
+## Internal definition vs public athlete payload
+
+Sponsor configuration is intentionally split:
+
+- **Internal definition** — funding status, funded amount, payout method, tax-readiness, and operational support configuration.
+- **Public event** — sponsor identity, schedule, purse, boards, payout zones, athlete limits, eligibility, evidence requirement, and rules.
+
+The Arcade page receives the public projection only. Operational launch metadata is not serialized into the athlete client bundle.
+
+The validator stays on the server/config import path; Zod is not required by the athlete-facing Arcade component tree.
+
+## Ready-to-copy template
+
+Use `docs/ARCADE_SPONSOR_EVENT_TEMPLATE.md` when the first sponsor is signed.

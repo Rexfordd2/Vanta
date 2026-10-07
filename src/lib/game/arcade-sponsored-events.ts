@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
-import type { ArcadeCompetitionLaneId } from "@/lib/game/arcade-competition";
+import type {
+  PublicSponsoredArcadeEvent,
+  PublicSponsoredArcadeBoard,
+} from "@/lib/game/arcade-sponsored-event-public";
 
 const HTTPS_URL = z
   .string()
@@ -24,7 +27,7 @@ const LANE_ID = z.enum(["open", "climb", "lock-in", "crew"]);
 const payoutZoneSchema = z.object({
   id: SLUG,
   label: z.string().min(1).max(80),
-  amountCents: z.number().int().positive(),
+  totalAmountCents: z.number().int().positive(),
   placement: z
     .object({
       from: z.number().int().positive(),
@@ -92,10 +95,11 @@ export const sponsoredArcadeEventSchema = z.object({
   boards: z.array(sponsoredBoardSchema).min(1),
 });
 
-export type SponsoredArcadeEvent = z.infer<typeof sponsoredArcadeEventSchema>;
-export type SponsoredArcadeBoard = SponsoredArcadeEvent["boards"][number];
-export type SponsoredEventPublicationState =
-  SponsoredArcadeEvent["publicationState"];
+export type SponsoredArcadeEventDefinition = z.infer<
+  typeof sponsoredArcadeEventSchema
+>;
+export type SponsoredArcadeBoardDefinition =
+  SponsoredArcadeEventDefinition["boards"][number];
 
 export type SponsoredEventLaunchReadiness = {
   ready: boolean;
@@ -103,12 +107,15 @@ export type SponsoredEventLaunchReadiness = {
   totalPublicPurseCents: number;
 };
 
-function boardPayoutTotal(board: SponsoredArcadeBoard): number {
-  return board.payouts.reduce((sum, payout) => sum + payout.amountCents, 0);
+function boardPayoutTotal(board: SponsoredArcadeBoardDefinition): number {
+  return board.payouts.reduce(
+    (sum, payout) => sum + payout.totalAmountCents,
+    0
+  );
 }
 
 function validatePayoutPlacements(
-  board: SponsoredArcadeBoard,
+  board: SponsoredArcadeBoardDefinition,
   blockers: string[]
 ): void {
   const seen = new Set<number>();
@@ -140,7 +147,7 @@ function validatePayoutPlacements(
 }
 
 export function getSponsoredEventLaunchReadiness(
-  event: SponsoredArcadeEvent
+  event: SponsoredArcadeEventDefinition
 ): SponsoredEventLaunchReadiness {
   const blockers: string[] = [];
   const start = Date.parse(event.schedule.startsAt);
@@ -207,7 +214,7 @@ export function getSponsoredEventLaunchReadiness(
 
 export function defineSponsoredArcadeEvents(
   input: readonly unknown[]
-): readonly SponsoredArcadeEvent[] {
+): readonly SponsoredArcadeEventDefinition[] {
   const events = input.map((candidate, index) => {
     const parsed = sponsoredArcadeEventSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -242,52 +249,78 @@ export function defineSponsoredArcadeEvents(
   return events;
 }
 
-export function listPrizeFloorSponsoredEvents(
-  events: readonly SponsoredArcadeEvent[]
-): readonly SponsoredArcadeEvent[] {
-  return events.filter(
-    (event) =>
-      event.publicationState === "scheduled" ||
-      event.publicationState === "live"
-  );
+function toPublicBoard(
+  board: SponsoredArcadeBoardDefinition
+): PublicSponsoredArcadeBoard {
+  return {
+    id: board.id,
+    title: board.title,
+    laneId: board.laneId,
+    modeId: board.modeId,
+    challengeId: board.challengeId,
+    purseCents: board.purseCents,
+    payouts: board.payouts.map((payout) => ({
+      id: payout.id,
+      label: payout.label,
+      totalAmountCents: payout.totalAmountCents,
+      placement: payout.placement,
+    })),
+  };
 }
 
-export function getSponsoredArcadeEvent(
-  events: readonly SponsoredArcadeEvent[],
-  eventId: string
-): SponsoredArcadeEvent | null {
-  return events.find((event) => event.id === eventId) ?? null;
-}
-
-export function getSponsoredEventTotalPurseCents(
-  event: SponsoredArcadeEvent
-): number {
-  return event.boards.reduce((sum, board) => sum + board.purseCents, 0);
-}
-
-export function formatSponsoredEventMoney(
-  amountCents: number,
-  currency: "USD" = "USD"
-): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency,
-    maximumFractionDigits: 0,
-  }).format(amountCents / 100);
-}
-
-export function formatPayoutZoneLabel(
-  payout: SponsoredArcadeBoard["payouts"][number]
-): string {
-  if (!payout.placement) return payout.label;
-  if (payout.placement.from === payout.placement.to) {
-    return `#${payout.placement.from} · ${payout.label}`;
+function toPublicEvent(
+  event: SponsoredArcadeEventDefinition
+): PublicSponsoredArcadeEvent {
+  if (event.publicationState === "draft") {
+    throw new Error(
+      `Draft sponsored event ${event.id} cannot be projected publicly.`
+    );
   }
-  return `#${payout.placement.from}–${payout.placement.to} · ${payout.label}`;
+
+  return {
+    id: event.id,
+    title: event.title,
+    sponsor: { ...event.sponsor },
+    publicationState: event.publicationState,
+    schedule: { ...event.schedule },
+    currency: event.funding.currency,
+    totalPurseCents: event.boards.reduce(
+      (sum, board) => sum + board.purseCents,
+      0
+    ),
+    entry: {
+      feeCents: event.entry.feeCents,
+      maxQualifyingAttemptsPerAthlete:
+        event.entry.maxQualifyingAttemptsPerAthlete,
+    },
+    eligibility: {
+      minAge: event.eligibility.minAge,
+      allowedRegions: [...event.eligibility.allowedRegions],
+      eligibilitySummary: event.eligibility.eligibilitySummary,
+    },
+    evidence: { ...event.evidence },
+    rules: { ...event.rules },
+    boards: event.boards.map(toPublicBoard),
+  };
 }
 
-export function isSponsoredBoardLane(
-  laneId: string
-): laneId is ArcadeCompetitionLaneId {
-  return LANE_ID.safeParse(laneId).success;
+export function listPrizeFloorSponsoredEvents(
+  events: readonly SponsoredArcadeEventDefinition[]
+): readonly PublicSponsoredArcadeEvent[] {
+  return events
+    .filter(
+      (event) =>
+        event.publicationState === "scheduled" ||
+        event.publicationState === "live"
+    )
+    .map(toPublicEvent);
+}
+
+export function getPublicSponsoredArcadeEvent(
+  events: readonly SponsoredArcadeEventDefinition[],
+  eventId: string
+): PublicSponsoredArcadeEvent | null {
+  const event = events.find((candidate) => candidate.id === eventId);
+  if (!event || event.publicationState === "draft") return null;
+  return toPublicEvent(event);
 }

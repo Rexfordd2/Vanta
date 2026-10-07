@@ -8,13 +8,13 @@ import {
 import {
   formatPayoutZoneLabel,
   formatSponsoredEventMoney,
-  getSponsoredEventTotalPurseCents,
-  type SponsoredArcadeEvent,
-} from "@/lib/game/arcade-sponsored-events";
+  getPublicSponsoredEventTotalPurseCents,
+  type PublicSponsoredArcadeEvent,
+} from "@/lib/game/arcade-sponsored-event-public";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 
 function publicationTone(
-  state: SponsoredArcadeEvent["publicationState"]
+  state: PublicSponsoredArcadeEvent["publicationState"]
 ): "neutral" | "info" | "positive" {
   if (state === "live") return "positive";
   if (state === "scheduled") return "info";
@@ -38,9 +38,21 @@ export function SponsorReadyEmptyState() {
       status={<SignalState tone="stable">Infrastructure ready</SignalState>}
     >
       <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
-        <MetricReadout label="Sponsor" value="Plug in" detail="Brand + campaign" />
-        <MetricReadout label="Purse" value="Validate" detail="Funding + payouts" />
-        <MetricReadout label="Board" value="Publish" detail="Rules + eligibility" />
+        <MetricReadout
+          label="Sponsor"
+          value="Plug in"
+          detail="Brand + campaign"
+        />
+        <MetricReadout
+          label="Purse"
+          value="Validate"
+          detail="Funding + payouts"
+        />
+        <MetricReadout
+          label="Board"
+          value="Publish"
+          detail="Rules + eligibility"
+        />
       </div>
     </InstrumentPanel>
   );
@@ -49,9 +61,9 @@ export function SponsorReadyEmptyState() {
 export function SponsoredEventCard({
   event,
 }: {
-  event: SponsoredArcadeEvent;
+  event: PublicSponsoredArcadeEvent;
 }) {
-  const totalPurse = getSponsoredEventTotalPurseCents(event);
+  const totalPurse = getPublicSponsoredEventTotalPurseCents(event);
 
   return (
     <Link
@@ -75,10 +87,7 @@ export function SponsoredEventCard({
         <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
           <MetricReadout
             label="Purse"
-            value={formatSponsoredEventMoney(
-              totalPurse,
-              event.funding.currency
-            )}
+            value={formatSponsoredEventMoney(totalPurse, event.currency)}
             detail="Funded event purse"
             emphasis
           />
@@ -101,9 +110,9 @@ export function SponsoredEventCard({
 export function SponsoredEventDetail({
   event,
 }: {
-  event: SponsoredArcadeEvent;
+  event: PublicSponsoredArcadeEvent;
 }) {
-  const totalPurse = getSponsoredEventTotalPurseCents(event);
+  const totalPurse = getPublicSponsoredEventTotalPurseCents(event);
 
   return (
     <div className="space-y-3">
@@ -121,10 +130,7 @@ export function SponsoredEventDetail({
         <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
           <MetricReadout
             label="Total purse"
-            value={formatSponsoredEventMoney(
-              totalPurse,
-              event.funding.currency
-            )}
+            value={formatSponsoredEventMoney(totalPurse, event.currency)}
             detail="Funded public payout total"
             emphasis
           />
@@ -159,10 +165,7 @@ export function SponsoredEventDetail({
             }
             status={
               <SignalState tone="positive">
-                {formatSponsoredEventMoney(
-                  board.purseCents,
-                  event.funding.currency
-                )}
+                {formatSponsoredEventMoney(board.purseCents, event.currency)}
               </SignalState>
             }
           >
@@ -170,15 +173,20 @@ export function SponsoredEventDetail({
               {board.payouts.map((payout) => (
                 <div
                   key={payout.id}
-                  className="flex items-center justify-between gap-4 px-4 py-3 sm:px-5"
+                  className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5"
                 >
-                  <span className="text-sm text-fg-muted">
-                    {formatPayoutZoneLabel(payout)}
-                  </span>
+                  <div>
+                    <span className="text-sm text-fg-muted">
+                      {formatPayoutZoneLabel(payout)}
+                    </span>
+                    <span className="mt-0.5 block text-[10px] uppercase tracking-[0.12em] text-fg-subtle">
+                      Zone total
+                    </span>
+                  </div>
                   <span className="font-mono text-sm font-semibold tabular-nums text-fg">
                     {formatSponsoredEventMoney(
-                      payout.amountCents,
-                      event.funding.currency
+                      payout.totalAmountCents,
+                      event.currency
                     )}
                   </span>
                 </div>
@@ -206,9 +214,9 @@ export function SponsoredEventDetail({
             detail={event.eligibility.allowedRegions.join(", ")}
           />
           <MetricReadout
-            label="Evidence"
-            value="High"
-            detail="Review-hold entries excluded"
+            label="Attempts"
+            value={event.entry.maxQualifyingAttemptsPerAthlete}
+            detail="Maximum qualifying attempts"
           />
         </div>
         <div className="flex flex-col gap-2 border-t border-edge/55 px-4 py-4 sm:flex-row sm:px-5">
