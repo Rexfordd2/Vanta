@@ -109,6 +109,7 @@ import { normalizeCoachingNote } from "@/lib/coach/coaching-note-normalizer";
 import type { LoadInput } from "@/types/load-input";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { runAnalysisForCaptureId } from "@/lib/rep-analysis/run-analysis-for-capture";
+import { loadAthleteHouzeReporterConfig } from "@/lib/athlete-houze-reporter";
 import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/env-server";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
@@ -459,6 +460,47 @@ async function buildSubmitRepResultFromDb(
  * Score-without-clip path. Legacy rows stored with `source: "record"` are
  * treated identically. Prefer the upload flow for real-world feedback.
  */
+export async function runAthleteHouzeSyntheticCanaryAction(): Promise<SubmitRepResult> {
+  const config = loadAthleteHouzeReporterConfig();
+  if (!config) throw new Error("Synthetic canary is disabled.");
+
+  const { user, supabase } = await getAuthenticatedUser();
+  if (user.id !== config.canarySourceAthleteId) {
+    throw new Error("Synthetic canary is unavailable for this account.");
+  }
+
+  const movementId: MovementId = "first-step-acceleration";
+  const cameraAngle: AnalysisCameraAngle = "side";
+  const session = await createSession(supabase, {
+    athlete_id: user.id,
+    movement_id: movementId,
+    status: "active",
+    source: "athlete_app",
+    started_at: new Date().toISOString(),
+  });
+  const capture = await createRepCapture(supabase, {
+    session_id: session.id,
+    athlete_id: user.id,
+    movement_id: movementId,
+    camera_angle: cameraAngle,
+    analysis_status: "processing",
+    captured_at: new Date().toISOString(),
+    upload_metadata: {
+      source: "model_only",
+      captureMode: "model_only",
+      synthetic_test_data: true,
+      externalAthleteId: config.canaryExternalAthleteId,
+    },
+  });
+
+  return runAnalysisForCaptureId(supabase, user.id, capture.id, {
+    sessionId: session.id,
+    movementId,
+    cameraAngle,
+    requireAthleteHouzeDelivery: true,
+  });
+}
+
 export async function submitRepAction(
   input: SubmitRepInput
 ): Promise<SubmitRepResult> {

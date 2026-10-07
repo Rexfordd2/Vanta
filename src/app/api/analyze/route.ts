@@ -15,7 +15,7 @@
  *   sessionId      string          – sessions.id
  *   athleteId      string          – athlete_profiles.id
  *   movementId     MovementId      – one of the four Phase 1 movements
- *   scoringModelId string|null     – scoring_models.id (e.g. "fsa-v2")
+ *   scoringModelId string|null     – optional scoring_models UUID FK
  *   cameraAngle?   AnalysisCameraAngle
  *   poseFrames?    LandmarkFrame[] – client-extracted pose landmarks
  *   metricObservations? MetricObservation[]
@@ -40,7 +40,6 @@ import { MOVEMENT_IDS } from "@/types/movements";
 import { MovementScoringResultSchema } from "@/types/analysis";
 import type { MovementScoringResult } from "@/types/analysis";
 import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
-import { getScoringModel } from "@/modules/scoring-models";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { writeRepAnalysis } from "@/lib/supabase/repositories/sessions";
 import { buildPoseSupplementaryRawPayload } from "@/lib/analysis/pose-analysis-supplement";
@@ -69,6 +68,10 @@ import {
   isTrustedMutatingOrigin,
   untrustedOriginResponse,
 } from "@/lib/server/request-origin";
+import {
+  reportVantaAssessmentToAthleteHouze,
+  sourceEnvironment,
+} from "@/lib/athlete-houze-reporter";
 
 // ─── Request Validation ───────────────────────────────────────────────────────
 
@@ -97,7 +100,11 @@ const AnalyzeRequestSchema = z.object({
   sessionId: z.string().uuid("sessionId must be a UUID"),
   athleteId: z.string().uuid("athleteId must be a UUID"),
   movementId: z.enum(MOVEMENT_IDS),
-  scoringModelId: z.string().nullable().optional(),
+  scoringModelId: z
+    .string()
+    .uuid("scoringModelId must be a UUID")
+    .nullable()
+    .optional(),
   cameraAngle: z
     .enum(["front", "front_45", "side", "rear", "rear_45", "three_quarter"])
     .optional(),
@@ -302,8 +309,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  const resolvedScoringModelId =
-    body.scoringModelId ?? getScoringModel(ownedCapture.movement_id).id;
+  const resolvedScoringModelId = body.scoringModelId ?? null;
 
   const hasPoseFrames =
     body.poseFrames != null && body.poseFrames.length >= MIN_FRAMES_REQUIRED;
@@ -463,6 +469,23 @@ export async function POST(req: NextRequest) {
       FRIENDLY_MESSAGES.VIDEO_GRADING_FAILED,
       500
     );
+  }
+
+  try {
+    await reportVantaAssessmentToAthleteHouze({
+      sourceRecordId: repAnalysisId,
+      repCaptureId: body.repCaptureId,
+      sourceAthleteId: userId,
+      occurredAt: validated.data.analyzedAt,
+      movementId: validated.data.movementId,
+      totalScore: validated.data.totalScore,
+      confidenceScore: validated.data.confidenceScore,
+      analysisStatus: payload.analysis.status ?? "unknown",
+      manualReviewRequired: validated.data.confidenceRating.requiresReview,
+      environment: sourceEnvironment(),
+    });
+  } catch {
+    // Fail open for the accepted Vanta transaction.
   }
 
   return jsonApiOk({ result: validated.data, repAnalysisId });
