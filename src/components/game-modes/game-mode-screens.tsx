@@ -354,7 +354,6 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
             challengeName={failedChallengeName}
             message={error ?? failedAttempt?.score?.feedback.summary ?? "Setup quality was too weak to score this attempt."}
             captureHref={failedCaptureHref}
-            gameModeId={failedAttempt?.gameModeId}
           />
         ) : error ? (
           <ErrorState title="Result unavailable" detail={error} />
