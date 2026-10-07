@@ -95,7 +95,7 @@ See `docs/game-modes-post-launch-monitoring.md` for commands, artifacts, and dai
 9. On result page, verify:
    - score breakdown renders
    - personal best card renders
-   - leaderboard preview renders
+   - private same-challenge attempt history renders
 10. Verify legacy path still works:
    - complete a normal `/app/grade` flow
    - confirm redirect to `/app/result/[repId]`
@@ -115,7 +115,7 @@ See `docs/game-modes-post-launch-monitoring.md` for commands, artifacts, and dai
 
 ## Known beta limitations
 
-- Leaderboard is athlete-scoped (personal preview), not global cross-athlete ranking.
-- Percentile is a beta estimate placeholder.
+- Arcade history is athlete-scoped and same-challenge only; it is not a population leaderboard.
+- Population percentile is intentionally unavailable until a real reference cohort and validation method exist.
 - Some category rows may show `Not enough data` when upstream metrics are unavailable.
 - Attempts can remain pending if a user leaves before linking a rep; UI supports resume and communicates pending state.
