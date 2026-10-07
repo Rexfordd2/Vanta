@@ -369,11 +369,8 @@ export async function finalizeTrainingGameAttemptAction(
     leaderboard.find((entry) => entry.attemptId === attemptId)?.rank ?? null;
   const personalBest =
     leaderboard.find((entry) => entry.attemptId !== attemptId)?.totalScore ?? null;
-  // No population percentile is derived from personal attempt history.
-  // Keep the internal personal-order value for compatibility, but do not
-  // convert it into a population claim.
-  const percentilePlaceholder = null;
-
+  // Personal ordering is retained internally for selecting the best same-challenge attempt.
+  // It is not presented as population rank.
   const result = mapTrainingGameScoreToResultViewModel({
     mode,
     challenge,
@@ -381,7 +378,6 @@ export async function finalizeTrainingGameAttemptAction(
     score,
     personalBest,
     currentRank,
-    percentilePlaceholder,
   });
   const categoryScores = deriveChallengeCategoryScores(result);
   const { error: categoryPersistError } = await supabase
