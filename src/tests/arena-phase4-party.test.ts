@@ -5,9 +5,8 @@ import { isArenaPartyGame } from "@/lib/arena/game-definition";
 import {
   canJoinArenaRoom,
   canStartArenaRoom,
-  finishScoreAttack,
   nextArenaRoomTurn,
-  persistScoreAttackResults,
+  rankArenaLeaderboard,
 } from "@/lib/arena/party";
 import { acceptCanonicalArenaAttempt } from "@/lib/arena/score-acceptance";
 import { ARENA_RULES_VERSION, ARENA_SCORING_VERSION } from "@/lib/arena/types";
@@ -100,22 +99,15 @@ describe("arena phase 4 four-athlete Score Attack proof", () => {
     });
     expect(foreign).toEqual({ ok: false, reason: "attempt_not_owned" });
 
-    const finished = finishScoreAttack(scores);
-    expect(finished.status).toBe("complete");
-    expect(finished.ranking.map((row) => row.score)).toEqual([774, 718, 681, 640]);
-    expect(finished.ranking[0]?.rank).toBe(1);
-
-    const original = persistScoreAttackResults({
-      members: joinOrder.map((athleteId, index) => ({
-        athleteId,
+    const ranking = rankArenaLeaderboard(
+      joinOrder.map((athleteId, index) => ({
+        label: athleteId,
         score: scores[index] ?? null,
-      })),
-    });
-    const replay = persistScoreAttackResults({
-      members: joinOrder.map((athleteId) => ({ athleteId, score: null })),
-    });
-    expect(original.ranking[0]?.score).toBe(774);
-    expect(replay.ranking.every((row) => row.score == null)).toBe(true);
+        seedOrder: index + 1,
+      }))
+    );
+    expect(ranking.map((row) => row.score)).toEqual([774, 718, 681, 640]);
+    expect(ranking[0]).toMatchObject({ label: "jordan", rank: 1 });
   });
 
   it("returns logged-out players to the same party path after login", () => {

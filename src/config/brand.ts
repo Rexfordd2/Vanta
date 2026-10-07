@@ -181,10 +181,6 @@ export const COPY = {
       title: "Season",
       detail: "Wins, consistency, and improvement. Not a grind.",
     },
-    challengeSoon:
-      "Post a score, then send a private challenge link. No followers. No messages.",
-    eventSoon:
-      "Local events are next. Play now. Host a gym night when Event mode ships.",
     justLift: {
       title: "JUST LIFT",
       safety:

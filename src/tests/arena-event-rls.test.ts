@@ -106,7 +106,8 @@ describe("arena event UI contract", () => {
     expect(display).toContain("Up next");
     expect(display).toContain("Leaderboard");
     expect(display).toContain("Event record");
-    expect(display).toContain("Sponsor slot");
+    expect(display).toContain("Presented by");
+    expect(display).not.toContain("Sponsor slot");
     expect(display).toContain("ArenaRecordBurst");
     expect(display).not.toContain("AthleteNav");
     expect(display).not.toContain("AthleteHeader");

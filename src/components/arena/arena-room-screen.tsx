@@ -72,13 +72,23 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
     setIssued(readArenaRoomCode(roomId));
   }, [roomId]);
 
+  const settled = view?.status === "complete" || view?.status === "cancelled";
+
   useEffect(() => {
     void refresh();
+    if (settled) return;
     const timer = window.setInterval(() => {
-      void refresh();
+      if (document.visibilityState === "visible") void refresh();
     }, ARENA_ROOM_POLL_MS);
-    return () => window.clearInterval(timer);
-  }, [refresh]);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [refresh, settled]);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,7 +153,7 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
     <>
       <AthleteHeader
         title="Play together"
-        back={{ href: "/app/arena/challenge" as Route, label: "Challenge" }}
+        back={{ href: "/app/arena" as Route, label: "Arena" }}
       />
       <main className={athleteMainStack()}>
         {error ? (

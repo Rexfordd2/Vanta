@@ -115,6 +115,59 @@ export const ARCADE_EARNINGS_VISION = {
   currentStatus: "roadmap" as const,
 };
 
+export type ArenaSocialModeId = "party" | "challenge" | "event" | "crew";
+
+export type ArenaSocialMode = {
+  id: ArenaSocialModeId;
+  name: string;
+  href: string;
+  lane: ArcadeCompetitionLaneId;
+  detail: string;
+};
+
+/**
+ * Arena social play is a wrapper over the same verified attempts. Each mode
+ * competes on exactly one Arcade lane; none of them carry cash or prizes.
+ */
+export const ARENA_SOCIAL_MODES: readonly ArenaSocialMode[] = [
+  {
+    id: "party",
+    name: "Party",
+    href: "/app/arena/room/new",
+    lane: "open",
+    detail: "Same gym. Scan in. One attempt each, highest valid score wins.",
+  },
+  {
+    id: "challenge",
+    name: "Challenge",
+    href: "/app/arena/challenge",
+    lane: "open",
+    detail: "Send a private link. Same game, same rules, best valid score wins.",
+  },
+  {
+    id: "event",
+    name: "Event",
+    href: "/app/arena/event",
+    lane: "open",
+    detail: "Host a gym night with a shared board and a TV display.",
+  },
+  {
+    id: "crew",
+    name: "Crews",
+    href: "/app/arena/crew",
+    lane: "crew",
+    detail: "Up to eight athletes. Best four count, no one supplies more than 40%.",
+  },
+];
+
+export function getArcadeCompetitionLane(
+  id: ArcadeCompetitionLaneId
+): ArcadeCompetitionLane {
+  const lane = ARCADE_COMPETITION_LANES.find((row) => row.id === id);
+  if (!lane) throw new Error(`Unknown Arcade competition lane: ${id}`);
+  return lane;
+}
+
 const MIN_BASELINE_ATTEMPTS = 3;
 const LOCK_IN_RANGE_PENALTY = 8;
 

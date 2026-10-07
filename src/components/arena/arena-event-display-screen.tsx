@@ -107,16 +107,7 @@ export function ArenaEventDisplayScreen({ eventId }: { eventId: string }) {
                       {view.sponsorLabel}
                     </p>
                   </div>
-                ) : (
-                  <div className="rounded-sm border border-dashed border-edge/40 px-4 py-3">
-                    <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-fg-subtle">
-                      Sponsor slot
-                    </p>
-                    <p className="mt-1 font-mono text-sm uppercase tracking-[0.1em] text-fg-subtle">
-                      Optional
-                    </p>
-                  </div>
-                )}
+                ) : null}
                 {view.recordNotification ? (
                   <div className="rounded-sm border border-edge/60 px-4 py-3">
                     <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-fg-subtle">

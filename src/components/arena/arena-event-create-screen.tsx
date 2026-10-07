@@ -345,7 +345,7 @@ export function ArenaEventCreateScreen() {
             />
             <label className="block space-y-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-fg-subtle">
-                Sponsor slot (optional)
+                Presented by (optional)
               </span>
               <input
                 value={sponsorLabel}
@@ -354,7 +354,10 @@ export function ArenaEventCreateScreen() {
                 placeholder="Presented by…"
                 maxLength={40}
               />
-              <p className="text-xs text-fg-subtle">Display shell only. No billing.</p>
+              <p className="text-xs text-fg-subtle">
+                Host-supplied text on your event display. Not a Vanta-verified sponsor. No prize, purse,
+                or billing.
+              </p>
             </label>
           </div>
         </Card>

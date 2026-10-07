@@ -292,7 +292,7 @@ export function ArenaHomeScreen({
 }) {
   return (
     <>
-      <AthleteHeader />
+      <AthleteHeader back={{ href: "/app/game-modes" as Route, label: "Arcade" }} />
       <main className={athleteMainStack()}>
         <header className="animate-vanta-reveal space-y-2 pt-1">
           <h1 className="font-mono text-3xl font-bold uppercase tracking-[0.14em] text-fg sm:text-4xl">
@@ -313,13 +313,18 @@ export function ArenaHomeScreen({
 
         <section
           aria-label="Arena actions"
-          className="grid grid-cols-1 gap-3 sm:grid-cols-3"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
         >
           <PrimaryAction
             href={"/app/arena/play" as Route}
             title={COPY.arena.play.title}
             detail={COPY.arena.play.detail}
             emphasis
+          />
+          <PrimaryAction
+            href={"/app/arena/room/new" as Route}
+            title={COPY.arena.playTogether.title}
+            detail={COPY.arena.playTogether.detail}
           />
           <PrimaryAction
             href={"/app/arena/challenge" as Route}

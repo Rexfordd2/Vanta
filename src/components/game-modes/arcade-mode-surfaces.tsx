@@ -24,6 +24,8 @@ import {
   ARCADE_COMPETITION_LANES,
   ARCADE_EARNINGS_VISION,
   ARCADE_REWARD_CONTRACT,
+  ARENA_SOCIAL_MODES,
+  getArcadeCompetitionLane,
 } from "@/lib/game/arcade-competition";
 import {
   SponsoredEventCard,
@@ -435,6 +437,52 @@ export function ArcadeCompetitionOverview({
   );
 }
 
+export function ArenaSocialEntry() {
+  return (
+    <InstrumentPanel
+      eyebrow="Vanta / Arena"
+      title="Play with your people."
+      description="Party rooms, private challenges, gym nights, and crews run on the same verified attempts. Each mode competes on one board lane. No cash, no wagers."
+      tone="command"
+      status={<SignalState tone="stable">Social play</SignalState>}
+    >
+      <ul className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-2 sm:px-5">
+        {ARENA_SOCIAL_MODES.map((mode) => {
+          const lane = getArcadeCompetitionLane(mode.lane);
+          return (
+            <li key={mode.id}>
+              <Link
+                href={mode.href as Route}
+                className={cn(
+                  "group flex h-full min-h-[44px] flex-col gap-2 rounded-sm border border-edge/55 bg-depth/45 p-3 shadow-vanta-inset",
+                  "transition-[border-color,background-color] duration-vanta ease-vanta hover:border-edge-strong hover:bg-depth"
+                )}
+              >
+                <span className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-semibold uppercase tracking-[0.14em] text-fg">
+                    {mode.name}
+                  </span>
+                  <SignalState tone={lane.tone}>{lane.name} lane</SignalState>
+                </span>
+                <span className="text-sm leading-relaxed text-fg-muted">{mode.detail}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="border-t border-edge/55 px-4 py-3 sm:px-5">
+        <Link
+          href={"/app/arena" as Route}
+          className="inline-flex min-h-[44px] items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-fg-muted transition-colors duration-vanta ease-vanta hover:text-fg"
+        >
+          Open Arena
+          <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
+      </div>
+    </InstrumentPanel>
+  );
+}
+
 export function GameModesHub({
   modes,
   challengeCounts,
@@ -481,6 +529,8 @@ export function GameModesHub({
           />
         ))}
       </section>
+
+      <ArenaSocialEntry />
 
       <ArcadeCompetitionOverview sponsoredEvents={sponsoredEvents} />
     </div>

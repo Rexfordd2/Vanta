@@ -1138,37 +1138,6 @@ export async function finishSessionAction(sessionId: string): Promise<void> {
     published_at: new Date().toISOString(),
   });
 
-  // Report to Athlete Houze only after the session score write succeeds.
-  // Fire-and-forget: never block Vanta UX; never log tokens.
-  void import("@/lib/athlete-houze-bridge/report-to-houze")
-    .then(({ reportVantaEventToAthleteHouze }) =>
-      reportVantaEventToAthleteHouze({
-        eventType: "performance.training_session.completed",
-        vantaAthleteId: user.id,
-        occurredAt: new Date().toISOString(),
-        title: "Training session scored",
-        summary: `Session ${sessionId} scored for movement ${movementId}`,
-        metrics: {
-          overallScore: sessionScore.totalScore,
-          qualityScore: sessionScore.qualityScore,
-        },
-        measurements: [
-          {
-            name: "overallScore",
-            value: sessionScore.totalScore,
-            unit: "score",
-          },
-        ],
-        sourceReferences: [
-          { type: "vanta_session", id: sessionId, label: movementId },
-        ],
-        idempotencyKey: `session-score:${sessionId}`,
-      }),
-    )
-    .catch(() => {
-      /* swallow — Houze delivery must not fail Vanta session completion */
-    });
-
   // ── Compute trend score across sessions ─────────────────────────────────────
   const { data: allSessionScores } = await supabase
     .from("session_scores")

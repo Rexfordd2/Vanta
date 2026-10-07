@@ -86,7 +86,7 @@ export function ArenaPartyCreateScreen() {
     <>
       <AthleteHeader
         title={COPY.arena.playTogether.title}
-        back={{ href: "/app/arena/challenge" as Route, label: "Challenge" }}
+        back={{ href: "/app/arena" as Route, label: "Arena" }}
       />
       <main className={athleteMainStack()}>
         <header className="space-y-2">

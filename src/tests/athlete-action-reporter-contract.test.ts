@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const helperSource = readFileSync(
@@ -35,5 +35,13 @@ describe("athlete analysis reporting contract", () => {
     expect(canaryAction).toContain("synthetic_test_data: true");
     expect(canaryAction).toContain("runAnalysisForCaptureId");
     expect(canaryAction).toContain("requireAthleteHouzeDelivery: true");
+  });
+
+  it("has no Houze sender outside the canary-gated reporter", () => {
+    expect(actionsSource).not.toContain("athlete-houze-bridge");
+    expect(actionsSource).not.toContain("reportVantaEventToAthleteHouze");
+    expect(
+      existsSync(new URL("../lib/athlete-houze-bridge/report-to-houze.ts", import.meta.url))
+    ).toBe(false);
   });
 });

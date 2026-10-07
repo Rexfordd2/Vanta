@@ -17,12 +17,10 @@ import {
   canJoinArenaRoom,
   canStartArenaRoom,
   capacityForArenaRoomFormat,
-  finishScoreAttack,
   isArenaDisplayPath,
   isPrivateArenaDisplayPayload,
   matchTypeForArenaRoomFormat,
   nextArenaRoomTurn,
-  persistScoreAttackResults,
   rankArenaLeaderboard,
 } from "@/lib/arena/party";
 import { buildArenaQrMatrix } from "@/lib/arena/qr";
@@ -66,27 +64,32 @@ describe("arena party formats and capacity", () => {
 });
 
 describe("arena party scoring and turns", () => {
-  it("lets four athletes finish Score Attack with a persisted ranking", () => {
-    const session = finishScoreAttack([70, 91, 80, 64]);
-    expect(session.status).toBe("complete");
-    expect(session.ranking.map((row) => row.label)).toEqual([
+  it("ranks four Score Attack athletes by highest valid score", () => {
+    const ranking = rankArenaLeaderboard(
+      [70, 91, 80, 64].map((score, index) => ({
+        label: `Athlete ${index + 1}`,
+        score,
+        seedOrder: index + 1,
+      }))
+    );
+    expect(ranking.map((row) => row.label)).toEqual([
       "Athlete 2",
       "Athlete 3",
       "Athlete 1",
       "Athlete 4",
     ]);
-    expect(session.ranking[0]?.rank).toBe(1);
-    expect(session.ranking[0]?.score).toBe(91);
-    const persisted = persistScoreAttackResults({
-      members: [
-        { athleteId: "a", score: 70 },
-        { athleteId: "b", score: 91 },
-        { athleteId: "c", score: 80 },
-        { athleteId: "d", score: 64 },
-      ],
-    });
-    expect(persisted.persisted).toBe(true);
-    expect(persisted.ranking[0]?.score).toBe(91);
+    expect(ranking[0]?.rank).toBe(1);
+    expect(ranking[0]?.score).toBe(91);
+  });
+
+  it("shares rank on ties and breaks display order by earlier completion", () => {
+    const ranking = rankArenaLeaderboard([
+      { label: "Late", score: 80, completedAt: "2026-09-15T12:00:05Z", seedOrder: 1 },
+      { label: "Early", score: 80, completedAt: "2026-09-15T12:00:01Z", seedOrder: 2 },
+      { label: "Low", score: 60, completedAt: "2026-09-15T12:00:00Z", seedOrder: 3 },
+    ]);
+    expect(ranking.map((row) => row.label)).toEqual(["Early", "Late", "Low"]);
+    expect(ranking.map((row) => row.rank)).toEqual([1, 1, 3]);
   });
 
   it("advances attempt order and ignores null scores in ranking", () => {
@@ -241,38 +244,15 @@ describe("arena party turns, DNF, and play-again immutability", () => {
     });
   });
 
-  it("treats Play Again as a new competition, not a rewrite of completed results", () => {
-    const original = persistScoreAttackResults({
-      members: [
-        { athleteId: "a", score: 718 },
-        { athleteId: "b", score: 640 },
-        { athleteId: "c", score: 774 },
-        { athleteId: "d", score: 681 },
-      ],
-    });
-    const rematch = persistScoreAttackResults({
-      members: [
-        { athleteId: "a", score: null },
-        { athleteId: "b", score: null },
-        { athleteId: "c", score: null },
-        { athleteId: "d", score: null },
-      ],
-    });
-    expect(original.ranking[0]?.score).toBe(774);
-    expect(original.ranking.map((row) => row.score)).toEqual([774, 718, 681, 640]);
-    expect(rematch.ranking.every((row) => row.score == null)).toBe(true);
+  it("starts a Play Again board with no carried-over scores", () => {
+    const seeds = ["a", "b", "c", "d"].map((athleteId, index) => ({
+      label: athleteId,
+      score: null,
+      seedOrder: index + 1,
+    }));
+    const rematch = rankArenaLeaderboard(seeds);
+    expect(rematch.every((row) => row.score == null && row.rank == null)).toBe(true);
+    expect(rematch.map((row) => row.label)).toEqual(["a", "b", "c", "d"]);
     expect(ARENA_PARTY_UNSCORED_COPY).toBe("Attempt couldn't be scored.");
-  });
-
-  it("does not accept a client-claimed 9999 as the party result", () => {
-    const claimed = 9999;
-    const accepted = persistScoreAttackResults({
-      members: [
-        { athleteId: "a", score: 708 },
-        { athleteId: "b", score: 658 },
-      ],
-    });
-    expect(accepted.ranking.map((row) => row.score)).not.toContain(claimed);
-    expect(accepted.ranking[0]?.score).toBe(708);
   });
 });

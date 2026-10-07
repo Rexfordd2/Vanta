@@ -191,31 +191,6 @@ export function rankArenaLeaderboard(
   });
 }
 
-export function finishScoreAttack(
-  scores: readonly (number | null)[]
-): {
-  status: "complete";
-  ranking: ArenaLeaderboardEntry[];
-} {
-  if (
-    scores.length < ARENA_ROOM_MIN_PLAYERS ||
-    scores.length > ARENA_ROOM_MAX_PLAYERS
-  ) {
-    throw new Error("Score Attack needs 2 to 12 athletes.");
-  }
-  return {
-    status: "complete",
-    ranking: rankArenaLeaderboard(
-      scores.map((score, index) => ({
-        label: `Athlete ${index + 1}`,
-        score,
-        completedAt: `2026-09-15T12:00:0${index}Z`,
-        seedOrder: index + 1,
-      }))
-    ),
-  };
-}
-
 export function arenaRoomRecordNotification(input: {
   latestLabel: string;
   latestScore: number | null;
@@ -286,18 +261,3 @@ export function arenaRecentPartyLine(input: {
 }
 
 export const ARENA_PARTY_UNSCORED_COPY = "Attempt couldn't be scored.";
-
-export function persistScoreAttackResults(input: {
-  members: readonly { athleteId: string; score: number | null }[];
-}): { persisted: true; ranking: ArenaLeaderboardEntry[] } {
-  return {
-    persisted: true,
-    ranking: rankArenaLeaderboard(
-      input.members.map((member, index) => ({
-        label: `Athlete ${index + 1}`,
-        score: member.score,
-        seedOrder: index + 1,
-      }))
-    ),
-  };
-}

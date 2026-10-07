@@ -200,7 +200,7 @@ Supabase Realtime is used for **single-rep processing**. It is not a multiplayer
 
 ### 2.11 Athlete Houze
 
-`src/lib/athlete-houze-bridge/report-to-houze.ts` is a server-only report sender. Arena must not assume Houze venues, passports, or hardware. Event Mode is a **rented-gym proof** that can later report into Houze without being Houze.
+`src/lib/athlete-houze-reporter.ts` is the only Houze sender and is synthetic-canary-only. Arena does not report to Houze and must not assume Houze venues, passports, or hardware. Event Mode is a **rented-gym proof** that can later report into Houze without being Houze.
 
 ---
 
