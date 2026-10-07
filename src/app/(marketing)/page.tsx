@@ -3,6 +3,12 @@ import { BRAND } from "@/config/brand";
 import { Badge } from "@/components/ui/badge";
 import { ScoreChip } from "@/components/ui/score-chip";
 import {
+  InstrumentPanel,
+  MetricReadout,
+  PrimaryReadout,
+  SignalState,
+} from "@/components/ui/performance-system";
+import {
   marketingHeroPrimaryLinkClasses,
   marketingHeroSecondaryLinkClasses,
 } from "@/components/ui/button";
@@ -16,7 +22,7 @@ import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Every rep has direction.",
+  title: "Train. Prove. Compete.",
   description: BRAND.promise,
 };
 
@@ -24,9 +30,10 @@ export default function HomePage() {
   const { plan, readiness } = getBillingLaunchOffer();
 
   return (
-    <section className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-6 pb-24 pt-20">
+    <section className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-6 pb-24 pt-16 sm:pt-20">
       <LandingViewBeacon path="/" />
-      <section className="grid gap-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+
+      <section className="grid gap-10 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
         <div className="max-w-3xl">
           <Badge variant="info" className="mb-6">
             {MARKETING_COPY.hero.eyebrow}
@@ -52,22 +59,99 @@ export default function HomePage() {
               {MARKETING_COPY.hero.secondaryCta}
             </Link>
           </div>
-        </div>
-
-        <div className="surface rounded-sm p-6">
-          <p className="label mb-4">Why coaches care</p>
-          <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-1">
+          <div className="mt-8 grid gap-3 sm:grid-cols-3">
             {MARKETING_COPY.hero.supportingPoints.map((point, index) => (
-              <div key={point} className="border border-vanta-steel/80 p-4">
-                <p className="font-mono text-xs uppercase tracking-widest text-vanta-smoke">
+              <div
+                key={point}
+                className="border-l border-vanta-steel pl-3"
+              >
+                <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-vanta-smoke">
                   0{index + 1}
                 </p>
-                <p className="mt-2 text-sm leading-relaxed text-vanta-white">
+                <p className="mt-1 text-xs leading-relaxed text-vanta-ash">
                   {point}
                 </p>
               </div>
             ))}
           </div>
+        </div>
+
+        <InstrumentPanel
+          eyebrow="Vanta / Live loop"
+          title="One rep. Three systems."
+          description="The coaching layer and the competitive layer use the same movement evidence."
+          tone="command"
+          status={<SignalState tone="verified">Evidence first</SignalState>}
+        >
+          <div className="space-y-2 px-4 py-4 sm:px-5">
+            <PrimaryReadout
+              label="First-Step Acceleration"
+              value={84}
+              status={<SignalState tone="verified">High confidence</SignalState>}
+              support="Movement-specific result — not a universal athleticism score."
+            />
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <MetricReadout
+                label="Biggest leak"
+                value="Projection"
+                detail="Chest rises before the push is finished."
+              />
+              <MetricReadout
+                label="Next rep"
+                value="Push longer"
+                detail="Stay low and drive away before rising."
+              />
+            </div>
+          </div>
+          <div className="border-t border-vanta-steel/70 px-4 py-4 sm:px-5">
+            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-vanta-smoke">
+              Arcade / The Floor
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <SignalState tone="verified">Open</SignalState>
+              <SignalState tone="positive">Climb</SignalState>
+              <SignalState tone="stable">Lock-In</SignalState>
+              <SignalState tone="info">Crew</SignalState>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-vanta-ash">
+              Casino-floor energy, verified training evidence, and sponsor-ready Cash Boards — without fake prizes or fake live events.
+            </p>
+          </div>
+        </InstrumentPanel>
+      </section>
+
+      <section className="grid gap-8 border-t border-vanta-steel pt-16">
+        <div className="max-w-3xl">
+          <p className="label mb-4">{MARKETING_COPY.platform.eyebrow}</p>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
+            {MARKETING_COPY.platform.title}
+          </h2>
+          <p className="mt-4 max-w-2xl text-base leading-relaxed text-vanta-ash">
+            {MARKETING_COPY.platform.intro}
+          </p>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {MARKETING_COPY.platform.items.map((item, index) => (
+            <div key={item.label} className="surface relative overflow-hidden p-6">
+              <div
+                className={
+                  index === 0
+                    ? "absolute inset-x-0 top-0 h-px bg-signal-blue"
+                    : index === 1
+                      ? "absolute inset-x-0 top-0 h-px bg-signal-green"
+                      : "absolute inset-x-0 top-0 h-px bg-signal-red"
+                }
+                aria-hidden
+              />
+              <p className="font-mono text-xs uppercase tracking-widest text-vanta-smoke">
+                {item.label}
+              </p>
+              <h3 className="mt-3 text-xl text-vanta-white">{item.title}</h3>
+              <p className="mt-3 text-sm leading-relaxed text-vanta-ash">
+                {item.body}
+              </p>
+            </div>
+          ))}
         </div>
       </section>
 
@@ -99,18 +183,55 @@ export default function HomePage() {
         <div className="max-w-2xl">
           <p className="label mb-4">How Vanta Works</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
-            Upload, grade, correct, and prove improvement.
+            Capture, coach, prove, then compete.
           </h2>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
           {MARKETING_COPY.howItWorks.map((item) => (
-            <div key={item.step} className="surface p-6">
+            <div key={item.step} className="surface p-5">
               <p className="font-mono text-xs uppercase tracking-widest text-signal-blue">
                 Step {item.step}
               </p>
-              <h3 className="mt-3 text-xl text-vanta-white">{item.title}</h3>
+              <h3 className="mt-3 text-lg text-vanta-white">{item.title}</h3>
               <p className="mt-3 text-sm leading-relaxed text-vanta-ash">
                 {item.body}
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[0.8fr_1.2fr]">
+        <div>
+          <p className="label mb-4">{MARKETING_COPY.floor.eyebrow}</p>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
+            {MARKETING_COPY.floor.title}
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-vanta-ash">
+            {MARKETING_COPY.floor.description}
+          </p>
+          <div className="mt-6 flex flex-wrap gap-2">
+            <SignalState tone="verified">Prize Floor</SignalState>
+            <SignalState tone="positive">In the Money</SignalState>
+            <SignalState tone="warning">Rivalry Ticket</SignalState>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {MARKETING_COPY.floor.lanes.map((lane, index) => (
+            <div key={lane.name} className="surface p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-widest text-vanta-white">
+                    {lane.name}
+                  </p>
+                  <p className="mt-1 text-xs text-vanta-smoke">{lane.label}</p>
+                </div>
+                <span className="font-mono text-xs text-vanta-smoke">
+                  0{index + 1}
+                </span>
+              </div>
+              <p className="mt-4 text-sm leading-relaxed text-vanta-ash">
+                {lane.body}
               </p>
             </div>
           ))}
@@ -120,7 +241,9 @@ export default function HomePage() {
       <section className="grid gap-6 border-t border-vanta-steel pt-16 lg:grid-cols-2">
         <div className="surface p-6">
           <p className="label mb-4 text-signal-blue">What coaches get</p>
-          <h2 className="font-display text-3xl tracking-tight text-vanta-white">A clearer correction system.</h2>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white">
+            A clearer correction system.
+          </h2>
           <div className="mt-6 flex flex-col gap-4">
             {MARKETING_COPY.coachBenefits.map((item) => (
               <div key={item} className="border border-vanta-steel/80 p-4">
@@ -133,7 +256,7 @@ export default function HomePage() {
         <div className="surface p-6">
           <p className="label mb-4 text-signal-green">What athletes get</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white">
-            Feedback they can use on the next rep.
+            A reason to care about the next rep.
           </h2>
           <div className="mt-6 flex flex-col gap-4">
             {MARKETING_COPY.athleteBenefits.map((item) => (
@@ -149,7 +272,7 @@ export default function HomePage() {
         <div>
           <p className="label mb-4">{MARKETING_COPY.trials.title}</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
-            Turn correction into a repeatable athlete loop.
+            Coaching loop first. Arcade engagement second.
           </h2>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-vanta-ash">
             {MARKETING_COPY.trials.description}
@@ -158,8 +281,11 @@ export default function HomePage() {
         <div className="surface p-6">
           <div className="grid gap-4">
             {MARKETING_COPY.trials.items.map((item, index) => (
-              <div key={item} className="flex gap-4 border border-vanta-steel/80 p-4">
-                <div className="flex h-8 w-8 items-center justify-center border border-vanta-steel font-mono text-xs text-vanta-smoke">
+              <div
+                key={item}
+                className="flex gap-4 border border-vanta-steel/80 p-4"
+              >
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center border border-vanta-steel font-mono text-xs text-vanta-smoke">
                   {index + 1}
                 </div>
                 <p className="text-sm leading-relaxed text-vanta-ash">{item}</p>
@@ -167,6 +293,40 @@ export default function HomePage() {
             ))}
           </div>
         </div>
+      </section>
+
+      <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[0.85fr_1.15fr]">
+        <div>
+          <p className="label mb-4">{MARKETING_COPY.sponsorReady.eyebrow}</p>
+          <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
+            {MARKETING_COPY.sponsorReady.title}
+          </h2>
+          <p className="mt-4 max-w-xl text-base leading-relaxed text-vanta-ash">
+            {MARKETING_COPY.sponsorReady.description}
+          </p>
+        </div>
+        <InstrumentPanel
+          eyebrow="Cash boards"
+          title="Sponsor slot ready."
+          description="The infrastructure is ready for a real funded event. Until then, the public product does not invent a prize pool."
+          tone="info"
+          status={<SignalState tone="stable">Infrastructure ready</SignalState>}
+        >
+          <div className="grid grid-cols-1 gap-2 px-4 py-4 sm:grid-cols-3 sm:px-5">
+            <MetricReadout label="Sponsor" value="Plug in" detail="Brand + campaign" />
+            <MetricReadout label="Purse" value="Validate" detail="Funding + payout zones" />
+            <MetricReadout label="Board" value="Publish" detail="Rules + eligibility" />
+          </div>
+          <div className="border-t border-vanta-steel/70 px-4 py-4 sm:px-5">
+            <div className="grid gap-2">
+              {MARKETING_COPY.sponsorReady.items.map((item) => (
+                <p key={item} className="text-xs leading-relaxed text-vanta-ash">
+                  {item}
+                </p>
+              ))}
+            </div>
+          </div>
+        </InstrumentPanel>
       </section>
 
       <section className="grid gap-8 border-t border-vanta-steel pt-16 lg:grid-cols-[0.9fr_1.1fr]">
@@ -217,7 +377,7 @@ export default function HomePage() {
         <div>
           <p className="label mb-4">Beta offer</p>
           <h2 className="font-display text-3xl tracking-tight text-vanta-white sm:text-4xl">
-            Start with one coach account and scale athlete seats under it.
+            Bring the coaching loop, athlete training, and Arcade into one system.
           </h2>
           <p className="mt-4 max-w-2xl text-base leading-relaxed text-vanta-ash">
             {MARKETING_COPY.betaOffer.body}

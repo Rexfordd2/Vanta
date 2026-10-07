@@ -18,7 +18,7 @@ export const BRAND = {
 
   /** What the product promises */
   promise:
-    "Vanta is a coach-first movement-correction platform for football speed-power athletes. Every rep returns a movement-specific score, confidence, biggest leak, and one primary cue.",
+    "Vanta turns short training clips into movement-specific coaching feedback, coach-controlled correction loops, and verified Arcade competition built on the same evidence.",
 
   /** Brand positioning feel — not copy, used to guide tone decisions */
   feel: ["weapon first", "lab second", "movement third"] as const,
