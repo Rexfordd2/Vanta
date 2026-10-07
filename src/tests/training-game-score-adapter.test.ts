@@ -23,6 +23,10 @@ describe("training-game-score-adapter", () => {
       ],
       detectedFaults: [{ name: "Early hip rise" }],
       recommendedCues: [{ athleteCue: "Drive the floor away" }],
+      confidenceScore: 88,
+      confidenceLevel: "high",
+      confidenceKnown: true,
+      requiresReview: false,
       videoGrading: {
         velocityScore: 86,
         repConsistencyScore: 80,
@@ -39,6 +43,13 @@ describe("training-game-score-adapter", () => {
     expect(out.metrics.tempoScore).toBe(76);
     expect(out.feedback.summary).toContain("Drive the floor away");
     expect(out.feedback.corrections).toEqual(["Early hip rise"]);
+    expect(out.confidence).toEqual({
+      score: 88,
+      level: "high",
+      known: true,
+      requiresReview: false,
+      reasons: [],
+    });
   });
 
   it("maps low-confidence rep to failed game score with guidance", () => {
@@ -73,6 +84,9 @@ describe("training-game-score-adapter", () => {
     expect(out.metrics.totalScore).toBe(0);
     expect(out.feedback.summary).toMatch(/Confidence: 12\/100/i);
     expect(out.feedback.suggestedExercises.length).toBeGreaterThan(0);
+    expect(out.confidence?.known).toBe(true);
+    expect(out.confidence?.level).toBe("low");
+    expect(out.confidence?.requiresReview).toBe(true);
   });
 
   it("maps queued/processing snapshots into game score lifecycle states", () => {
