@@ -5,7 +5,7 @@ export const MARKETING_COPY = {
     eyebrow: "AI movement coaching + competitive training",
     headline: "Train with direction. Compete with proof.",
     subheadline:
-      "Vanta turns short training clips into movement-specific feedback, a coach-controlled correction loop, and verified Arcade competition. Improve the next rep now — and compete on sponsor-funded Cash Boards when funded events go live.",
+      "Upload a short training clip and Vanta turns it into movement-specific feedback, a coach-controlled correction loop, and verified Arcade competition. Improve the next rep now — and compete on sponsor-funded Cash Boards when funded events go live.",
     primaryCta: "Join the Beta",
     secondaryCta: "See Vanta in action",
     supportingPoints: [
@@ -65,7 +65,7 @@ export const MARKETING_COPY = {
   howItWorks: [
     {
       step: "01",
-      title: "Capture the rep",
+      title: "Upload the rep",
       body: "Upload a short training clip tied to one supported movement profile.",
     },
     {
@@ -102,7 +102,7 @@ export const MARKETING_COPY = {
   athleteBenefits: [
     "Upload a rep and get one clear mechanical cue for the next attempt.",
     "See score, confidence, and the biggest leak — including when confidence is low.",
-    "Build private same-challenge history instead of chasing a fake universal athleticism score.",
+    "Build private same-challenge history instead of chasing a fake one-size-fits-all score.",
     "Compete through Open, Climb, Lock-In, or Crew formats so more than raw ability can create an edge.",
   ],
   trials: {
@@ -161,7 +161,7 @@ export const MARKETING_COPY = {
   proof: {
     title: "Built to make progress obvious — then make progress matter.",
     stats: [
-      { label: "Rep output", value: "score + leak + cue" },
+      { label: "Upload output", value: "upload → score + leak + cue" },
       { label: "Coach control", value: "review + override + Trials" },
       { label: "Arcade layer", value: "Open + Climb + Lock-In + Crew" },
     ],
