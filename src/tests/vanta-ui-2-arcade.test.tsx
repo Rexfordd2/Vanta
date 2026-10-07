@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  GameLeaderboard,
+  GameResultSummary,
+  JointMapEvidencePanel,
+} from "@/components/game-modes/game-mode-components";
+import type { TrainingGameResultViewModel } from "@/types/training-games";
+
+const result: TrainingGameResultViewModel = {
+  attempt: {
+    attemptId: "attempt-1",
+    userId: "athlete-1",
+    gameModeId: "athletic-trials",
+    challengeId: "trial-first-step-explosion",
+    challengeSlug: "first-step-explosion",
+    status: "complete",
+    startedAt: "2026-10-06T12:00:00.000Z",
+    totalScore: 84,
+    score: {
+      captureId: "rep-1",
+      userId: "athlete-1",
+      movementId: "first-step-acceleration",
+      status: "complete",
+      confidence: {
+        score: 88,
+        level: "high",
+        known: true,
+        requiresReview: false,
+        reasons: [],
+      },
+      startedAt: "2026-10-06T12:00:00.000Z",
+      completedAt: "2026-10-06T12:00:08.000Z",
+      metrics: {
+        totalScore: 84,
+        formScore: 81,
+      },
+      feedback: {
+        summary: "Stay low and push away longer.",
+        corrections: ["Projection ends too early"],
+        suggestedExercises: ["Push away longer before you rise."],
+      },
+    },
+  },
+  mode: {
+    id: "athletic-trials",
+    slug: "athletic-trials",
+    name: "Athletic Trials",
+    shortDescription: "Benchmark athletic tests and personal bests.",
+    heroTitle: "Athletic Trials",
+    heroSubtitle: "Stack measurable athletic progress every attempt.",
+  },
+  challenge: {
+    id: "trial-first-step-explosion",
+    modeId: "athletic-trials",
+    slug: "first-step-explosion",
+    name: "First Step Explosion",
+    summary: "Benchmark opening acceleration.",
+    movementId: "first-step-acceleration",
+    exerciseType: "sprint",
+    difficulty: "rookie",
+    targetBpm: 68,
+  },
+  categoryBreakdown: [
+    { id: "total", label: "Total", value: 84 },
+    { id: "speed", label: "Speed", value: 80 },
+  ],
+  summary: "Stay low and push away longer.",
+  corrections: ["Projection ends too early"],
+  suggestedExercises: ["Push away longer before you rise."],
+  personalBest: 80,
+  currentRank: 1,
+};
+
+describe("Vanta UI 2 Arcade result semantics", () => {
+  it("prioritizes score, evidence, biggest leak, and next rep", () => {
+    const markup = renderToStaticMarkup(<GameResultSummary result={result} />);
+
+    expect(markup).toContain("84");
+    expect(markup).toContain("+4 vs previous best");
+    expect(markup).toContain("Biggest leak");
+    expect(markup).toContain("Projection ends too early");
+    expect(markup).toContain("Push away longer before you rise.");
+    expect(markup).toContain("High confidence");
+    expect(markup).not.toContain("Percentile");
+  });
+
+  it("exposes Joint Map claim boundaries without claiming kinetics", () => {
+    const markup = renderToStaticMarkup(<JointMapEvidencePanel result={result} />);
+
+    expect(markup).toContain("Joint Map");
+    expect(markup).toContain("Phase-aware scoring");
+    expect(markup).toContain("video-derived proxies");
+    expect(markup).toContain("does not directly measure force");
+    expect(markup).toContain("ground reaction force");
+  });
+
+  it("labels private attempt history instead of a public leaderboard", () => {
+    const markup = renderToStaticMarkup(
+      <GameLeaderboard
+        entries={[
+          {
+            rank: 1,
+            userId: "athlete-1",
+            attemptId: "attempt-1",
+            totalScore: 84,
+            challengeId: "trial-first-step-explosion",
+            gameModeId: "athletic-trials",
+            completedAt: "2026-10-06T12:00:08.000Z",
+            isPersonalBest: true,
+          },
+        ]}
+      />
+    );
+
+    expect(markup).toContain("Your attempts");
+    expect(markup).toContain("Personal best");
+    expect(markup).toContain("not a population leaderboard");
+    expect(markup).not.toContain("Leaderboard Preview");
+  });
+});
