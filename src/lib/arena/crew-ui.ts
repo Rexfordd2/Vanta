@@ -23,6 +23,7 @@ export const ARENA_CREW_JOIN_STATUSES = [
   "closed",
   "full",
   "in_other_crew",
+  "rate_limited",
 ] as const;
 export type ArenaCrewJoinStatus = (typeof ARENA_CREW_JOIN_STATUSES)[number];
 
@@ -33,8 +34,9 @@ export type ArenaCrewShareCard = {
   qr: { size: number; modules: boolean[][] };
 };
 
+/** memberKey is an opaque display key (seed slot or season hash), never an athlete id. */
 export type ArenaCrewContribution = {
-  athleteId: string;
+  memberKey: string;
   label: string;
   points: number;
   counted: number;
@@ -83,7 +85,7 @@ export function crewEligibleMatchTypes(): readonly ArenaMatchType[] {
  * 2. Count the best four members, then cap any one of them at 40% of that sum.
  */
 export function aggregateArenaCrewScore(
-  members: readonly { athleteId: string; label: string; points: number }[]
+  members: readonly { memberKey: string; label: string; points: number }[]
 ): {
   ranked: boolean;
   score: number;
@@ -91,7 +93,7 @@ export function aggregateArenaCrewScore(
   contributions: ArenaCrewContribution[];
 } {
   const joined = members.map((row) => ({
-    athleteId: row.athleteId,
+    memberKey: row.memberKey,
     label: row.label,
     points: Number.isFinite(row.points) ? Math.max(0, row.points) : 0,
   }));
@@ -102,7 +104,7 @@ export function aggregateArenaCrewScore(
       score: 0,
       scorers: scoring.length,
       contributions: joined.map((row) => ({
-        athleteId: row.athleteId,
+        memberKey: row.memberKey,
         label: row.label,
         points: row.points,
         counted: 0,
@@ -115,14 +117,14 @@ export function aggregateArenaCrewScore(
     (left, right) => right.points - left.points || left.label.localeCompare(right.label)
   );
   const counted = rankedMembers.slice(0, ARENA_CREW_COUNTED_MEMBERS);
-  const countedIds = new Set(counted.map((row) => row.athleteId));
+  const countedIds = new Set(counted.map((row) => row.memberKey));
   const uncapped = counted.reduce((sum, row) => sum + row.points, 0);
   const cap = uncapped * ARENA_CREW_CONTRIBUTION_CAP;
 
   const contributions: ArenaCrewContribution[] = rankedMembers.map((row) => {
-    if (!countedIds.has(row.athleteId) || row.points <= 0) {
+    if (!countedIds.has(row.memberKey) || row.points <= 0) {
       return {
-        athleteId: row.athleteId,
+        memberKey: row.memberKey,
         label: row.label,
         points: row.points,
         counted: 0,
@@ -131,7 +133,7 @@ export function aggregateArenaCrewScore(
     }
     const countedPoints = Math.min(row.points, cap);
     return {
-      athleteId: row.athleteId,
+      memberKey: row.memberKey,
       label: row.label,
       points: row.points,
       counted: countedPoints,

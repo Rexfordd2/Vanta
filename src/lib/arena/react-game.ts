@@ -70,3 +70,36 @@ export function summarizeReactAttempt(rounds: readonly ReactRoundOutcome[]): {
 export function isCompleteReactSession(rounds: readonly ReactRoundOutcome[]): boolean {
   return rounds.length >= REACT_ROUND_COUNT;
 }
+
+/** Taps faster than this are anticipation, scored as false starts (sprint-start rule). */
+export const REACT_HUMAN_FLOOR_MS = 100;
+
+/**
+ * Server-side check of phone-reported React rounds. The phone is evidence, not
+ * authority: delays must come from the game's own range, sub-human taps become
+ * false starts, and the session cannot finish faster than its own rounds.
+ */
+export function adjudicateReactRounds(
+  rounds: readonly ReactRoundOutcome[],
+  timing: { startedAtMs: number; submittedAtMs: number }
+): { ok: true; rounds: ReactRoundOutcome[] } | { ok: false; reason: "round_count" | "delay_range" | "too_fast" } {
+  if (rounds.length !== REACT_ROUND_COUNT) return { ok: false, reason: "round_count" };
+  let minimumSessionMs = 0;
+  const adjudicated: ReactRoundOutcome[] = [];
+  for (const round of rounds) {
+    if (round.delayMs < REACT_DELAY_MIN_MS || round.delayMs > REACT_DELAY_MAX_MS) {
+      return { ok: false, reason: "delay_range" };
+    }
+    if (round.status === "valid" && round.reactionMs < REACT_HUMAN_FLOOR_MS) {
+      adjudicated.push({ status: "false_start", delayMs: round.delayMs });
+      minimumSessionMs += round.delayMs;
+      continue;
+    }
+    adjudicated.push(round);
+    minimumSessionMs += round.delayMs + (round.status === "valid" ? round.reactionMs : 0);
+  }
+  if (timing.submittedAtMs - timing.startedAtMs < minimumSessionMs) {
+    return { ok: false, reason: "too_fast" };
+  }
+  return { ok: true, rounds: adjudicated };
+}

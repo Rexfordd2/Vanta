@@ -38,9 +38,9 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { MOVEMENT_IDS } from "@/types/movements";
 import { MovementScoringResultSchema } from "@/types/analysis";
-import type { MovementScoringResult } from "@/types/analysis";
 import { orchestrateAnalysis } from "@/modules/analysis-adapters/analysis-orchestrator";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
 import { writeRepAnalysis } from "@/lib/supabase/repositories/sessions";
 import { buildPoseSupplementaryRawPayload } from "@/lib/analysis/pose-analysis-supplement";
 import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
@@ -321,10 +321,8 @@ export async function POST(req: NextRequest) {
         repId: body.repCaptureId,
         movementId: body.movementId,
         cameraAngle: body.cameraAngle,
-        metricObservations: body.metricObservations,
+        metricObservations: hasPoseFrames ? undefined : body.metricObservations,
         detectedFaultIds: undefined,
-        previousResults: body.previousResults as MovementScoringResult[] | undefined,
-        confidenceOverride: body.confidenceOverride,
         rawPayload: hasPoseFrames ? { poseFrames: body.poseFrames! } : undefined,
       },
       { isDemoMode: false }
@@ -402,6 +400,11 @@ export async function POST(req: NextRequest) {
     supplementaryRawPayload,
     videoGrade,
   });
+  payload.analysis.score_provenance = hasPoseFrames
+    ? "server_pose"
+    : body.metricObservations
+      ? "client_metrics"
+      : "server_no_evidence";
 
   if (await findCoachReviewBlockingWrite(supabase, body.repCaptureId)) {
     const bundle = await getRepAnalysisBundle(supabase, body.repCaptureId);
@@ -423,11 +426,12 @@ export async function POST(req: NextRequest) {
 
   let repAnalysisId: string;
   try {
-    const written = await writeRepAnalysis(supabase, payload);
+    const writer = getServerScoreWriter(supabase);
+    const written = await writeRepAnalysis(writer, payload);
     repAnalysisId = written.analysis.id;
 
     const captureStatus = deriveRepCaptureAnalysisStatus(contracted);
-    await supabase
+    await writer
       .from("rep_captures")
       .update({
         analysis_status: captureStatus,

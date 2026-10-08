@@ -15,7 +15,9 @@ import type {
   TrainingGameModeId,
   TrainingGameResultViewModel,
 } from "@/types/training-games";
-import type { Json } from "@/lib/supabase/database.types";
+import type { ChallengeAttemptScoreStatus, Json } from "@/lib/supabase/database.types";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
+import { resolveCaptureBindingAuthority } from "@/lib/game/attempt-provenance";
 
 type ChallengeAttemptRow = {
   id: string;
@@ -34,6 +36,8 @@ type ChallengeAttemptRow = {
   raw_output: Json;
   created_at: string;
   updated_at: string;
+  rep_capture_id?: string | null;
+  score_status?: ChallengeAttemptScoreStatus;
 };
 
 type PersistedTrainingGameRaw = {
@@ -104,7 +108,7 @@ export async function createTrainingGameAttemptAction(input: {
   const startedAt = new Date().toISOString();
   const persistedSlug = buildPersistedChallengeSlug(mode.id, challenge.id);
 
-  const { data, error } = await supabase
+  const { data, error } = await getServerScoreWriter(supabase)
     .from("challenge_attempts")
     .insert({
       athlete_id: user.id,
@@ -150,6 +154,9 @@ export async function attachTrainingGameAttemptToRepAction(input: {
     .eq("athlete_id", user.id)
     .maybeSingle<ChallengeAttemptRow>();
   if (!attempt) return { ok: false, error: "Attempt not found." };
+  if (attempt.score_status === "finalized" || attempt.score_status === "failed") {
+    return { ok: false, error: "This attempt is already scored. Start a new attempt." };
+  }
 
   const { data: rep } = await supabase
     .from("rep_captures")
@@ -167,7 +174,7 @@ export async function attachTrainingGameAttemptToRepAction(input: {
     status: "processing",
   };
 
-  const { error } = await supabase
+  const { error } = await getServerScoreWriter(supabase)
     .from("challenge_attempts")
     .update({
       raw_output: next as Json,
@@ -313,8 +320,9 @@ export async function finalizeTrainingGameAttemptAction(
     return { ok: true, status: "pending", attempt: { ...attempt, status: "processing" } };
   }
 
-  const nowIso = new Date().toISOString();
+  const closed = row.score_status === "finalized" || row.score_status === "failed";
   const raw = parseRaw(row.raw_output);
+  const nowIso = closed ? raw.completedAt ?? row.updated_at : new Date().toISOString();
   const scoreStatus: TrainingGameAttemptStatus =
     score.status === "failed" ? "failed" : "complete";
   const mergedRaw: PersistedTrainingGameRaw = {
@@ -325,21 +333,6 @@ export async function finalizeTrainingGameAttemptAction(
     totalScore: score.metrics.totalScore,
   };
 
-  const { error: updateError } = await supabase
-    .from("challenge_attempts")
-    .update({
-      movement_score: score.metrics.totalScore,
-      rhythm_score: score.metrics.rhythmScore ?? null,
-      tempo_accuracy: score.metrics.tempoScore ?? null,
-      velocity_avg_mps: score.metrics.averageVelocity ?? null,
-      confidence: score.status === "complete" ? 1 : 0,
-      raw_output: mergedRaw as Json,
-      updated_at: nowIso,
-    })
-    .eq("id", attemptId)
-    .eq("athlete_id", user.id);
-  if (updateError) return { ok: false, error: "Failed to finalize attempt." };
-
   const refreshedAttempt: TrainingGameAttempt = {
     ...attempt,
     score,
@@ -349,7 +342,22 @@ export async function finalizeTrainingGameAttemptAction(
     updatedAt: nowIso,
   };
 
+  const writer = getServerScoreWriter(supabase);
   if (scoreStatus === "failed") {
+    if (!closed) {
+      const { error: failError } = await writer
+        .from("challenge_attempts")
+        .update({
+          confidence: 0,
+          raw_output: mergedRaw as Json,
+          score_authority: "server_analysis",
+          score_status: "failed",
+          updated_at: nowIso,
+        })
+        .eq("id", attemptId)
+        .eq("athlete_id", user.id);
+      if (failError) return { ok: false, error: "Failed to finalize attempt." };
+    }
     return {
       ok: true,
       status: "failed",
@@ -372,20 +380,32 @@ export async function finalizeTrainingGameAttemptAction(
     score,
     personalBest,
   });
+  if (closed) return { ok: true, status: "complete", result };
+
   const categoryScores = deriveChallengeCategoryScores(result);
-  const { error: categoryPersistError } = await supabase
+  const authority = row.rep_capture_id
+    ? await resolveCaptureBindingAuthority(supabase, {
+        attemptId,
+        athleteId: user.id,
+        attemptCreatedAt: row.created_at,
+        repCaptureId: row.rep_capture_id,
+      })
+    : "practice";
+  const { error: updateError } = await writer
     .from("challenge_attempts")
     .update({
-      raw_output: {
-        ...mergedRaw,
-        categoryScores,
-      } as Json,
-      updated_at: new Date().toISOString(),
+      movement_score: score.metrics.totalScore,
+      rhythm_score: score.metrics.rhythmScore ?? null,
+      tempo_accuracy: score.metrics.tempoScore ?? null,
+      velocity_avg_mps: score.metrics.averageVelocity ?? null,
+      confidence: 1,
+      raw_output: { ...mergedRaw, categoryScores } as Json,
+      score_authority: authority,
+      score_status: "finalized",
+      updated_at: nowIso,
     })
     .eq("id", attemptId)
     .eq("athlete_id", user.id);
-  if (categoryPersistError) {
-    return { ok: false, error: "Failed to persist category scores." };
-  }
+  if (updateError) return { ok: false, error: "Failed to finalize attempt." };
   return { ok: true, status: "complete", result };
 }

@@ -1,4 +1,4 @@
-import type { Json } from "@/lib/supabase/database.types";
+import type { ArenaRoomTurnOutcomeReason, Json } from "@/lib/supabase/database.types";
 import type {
   ArenaRoomMemberRecord,
   ArenaRoomRecord,
@@ -163,6 +163,25 @@ export async function hostCompleteArenaRoom(
   });
   if (error) {
     throw new Error(`Unable to complete arena room: ${error.message}`);
+  }
+  return typeof data === "string" ? data : "invalid";
+}
+
+/**
+ * Close the current turn with no score. The database decides who may do this:
+ * the athlete up (no_score_taken), the host (host_skipped), or anyone in the
+ * room once the turn clock runs out (turn_timeout). It never writes a score.
+ */
+export async function resolveArenaRoomTurn(
+  client: SupabaseTypedClient,
+  input: { roomId: string; reason: ArenaRoomTurnOutcomeReason }
+): Promise<string> {
+  const { data, error } = await client.rpc("arena_room_resolve_turn", {
+    p_room_id: input.roomId,
+    p_reason: input.reason,
+  });
+  if (error) {
+    throw new Error(`Unable to resolve arena room turn: ${error.message}`);
   }
   return typeof data === "string" ? data : "invalid";
 }

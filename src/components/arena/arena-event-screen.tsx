@@ -340,7 +340,7 @@ export function ArenaEventScreen({ eventId }: { eventId: string }) {
                 <ol className="space-y-2">
                   {view.members.map((member) => (
                     <li
-                      key={`${member.seedOrder}-${member.athleteId}`}
+                      key={`seat-${member.seedOrder}`}
                       className="flex items-center justify-between gap-3"
                     >
                       <p className="min-w-0 text-sm text-fg">

@@ -1,6 +1,8 @@
 "use server";
 
 import { FLAGS } from "@/config/feature-flags";
+import { allowArenaCodePreview, ARENA_CODE_RATE_LIMITED_ERROR } from "@/lib/arena/code-lookup-guard";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   ARENA_CHALLENGE_EXPIRES_MS,
   arenaChallengePath,
@@ -46,7 +48,12 @@ import {
 import { buildArenaQrMatrix, type ArenaQrMatrix } from "@/lib/arena/qr";
 import { buildCanonicalAbsoluteUrl } from "@/lib/server/canonical-app-origin";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
-import type { Json } from "@/lib/supabase/database.types";
+import type {
+  ChallengeAttemptScoreAuthority,
+  ChallengeAttemptScoreStatus,
+  Json,
+} from "@/lib/supabase/database.types";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
 import {
   addSelfToArenaMatch,
   createArenaMatch,
@@ -76,7 +83,17 @@ type ChallengeAttemptRow = {
   exercise_type: string;
   target_bpm: number;
   challenge_slug: string;
+  score_authority?: ChallengeAttemptScoreAuthority;
+  score_status?: ChallengeAttemptScoreStatus;
+  arena_match_id?: string | null;
+  source_attempt_id?: string | null;
 };
+
+const SERVER_SCORED_AUTHORITIES: readonly ChallengeAttemptScoreAuthority[] = [
+  "server_analysis",
+  "server_local_device",
+  "server_copy",
+];
 
 async function getOptionalUser() {
   const supabase = await createSupabaseServerComponentClient();
@@ -186,7 +203,10 @@ export async function previewArenaChallengeAction(
   if (!trimmed) return { ok: false, error: "Missing challenge code." };
   const { supabase, user } = await getOptionalUser();
   try {
-    const preview = await previewArenaInvite(supabase, hashArenaJoinSecret(trimmed));
+    if (!(await allowArenaCodePreview("challenge"))) {
+      return { ok: false, error: ARENA_CODE_RATE_LIMITED_ERROR };
+    }
+    const preview = await previewArenaInvite(getSupabaseAdminClient(), hashArenaJoinSecret(trimmed));
     if (!preview) return { ok: false, error: "This challenge is not available." };
     const rules = sanitizeArenaRulesSnapshot(preview.rulesSnapshot);
     const card = buildArenaShareCard({
@@ -258,9 +278,14 @@ export async function redeemArenaChallengeAction(
   if (!trimmed) return { ok: false, error: "Missing challenge code." };
   try {
     const { supabase } = await getAuthenticatedUser();
-    const preview = await previewArenaInvite(supabase, hashArenaJoinSecret(trimmed));
     const statusRaw = await redeemArenaInvite(supabase, hashArenaJoinSecret(trimmed));
+    if (statusRaw === "rate_limited") {
+      return { ok: false, error: ARENA_CODE_RATE_LIMITED_ERROR };
+    }
     const status = isArenaRedeemStatus(statusRaw) ? statusRaw : "invalid";
+    const preview = arenaRedeemAllowsPlay(status)
+      ? await previewArenaInvite(getSupabaseAdminClient(), hashArenaJoinSecret(trimmed))
+      : null;
     if (status === "self") {
       return {
         ok: false,
@@ -331,6 +356,13 @@ async function issueChallengeFromAttempt(input: {
     measurementClass,
   });
   if (!allowed.ok) return allowed;
+  if (
+    row.score_status !== "finalized" ||
+    !row.score_authority ||
+    !SERVER_SCORED_AUTHORITIES.includes(row.score_authority)
+  ) {
+    return { ok: false, error: "Only server-scored attempts can start a challenge. Play a new attempt." };
+  }
 
   const { data: alreadyUsed } = await input.supabase
     .from("arena_match_results")
@@ -338,8 +370,8 @@ async function issueChallengeFromAttempt(input: {
     .eq("challenge_attempt_id", row.id)
     .maybeSingle();
   let attemptId = row.id;
-  if (alreadyUsed) {
-    const seeded = await input.supabase
+  if (alreadyUsed || row.arena_match_id || row.score_authority === "server_copy") {
+    const seeded = await getServerScoreWriter(input.supabase)
       .from("challenge_attempts")
       .insert({
         athlete_id: input.userId,
@@ -353,6 +385,10 @@ async function issueChallengeFromAttempt(input: {
         movement_score: row.movement_score,
         velocity_avg_mps: row.velocity_avg_mps,
         raw_output: row.raw_output,
+        score_authority: "server_copy",
+        score_status: "finalized",
+        source_attempt_id:
+          row.score_authority === "server_copy" ? row.source_attempt_id ?? null : row.id,
       })
       .select("id")
       .single();

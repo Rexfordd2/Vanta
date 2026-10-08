@@ -15,13 +15,16 @@ import {
 } from "@/lib/arena/season";
 import { aggregateArenaCrewScore, arenaCrewFairnessCopy } from "@/lib/arena/crew";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   ensureActiveArenaSeason,
   getArenaSeason,
   grantArenaAchievement,
+  listArenaCrewMembers,
   listArenaCrewsForAthlete,
   listArenaSeasonCompetitionRows,
 } from "@/lib/arena/match-service";
+import { arenaCrewSeatKey, arenaSeasonCompetitorKey } from "@/lib/arena/season-keys";
 
 async function getAuthenticatedUser() {
   const supabase = await createSupabaseServerComponentClient();
@@ -65,17 +68,18 @@ export async function getArenaSeasonViewAction(): Promise<
       endsAt: season.ends_at,
       eligibleGames: season.eligible_games,
     });
-    const individuals = rankArenaSeasonIndividuals(tallies, user.id);
+    const youKey = rows.find((row) => row.isYou)?.competitorKey ?? "";
+    const individuals = rankArenaSeasonIndividuals(tallies, youKey || undefined);
     const crews = await listArenaCrewsForAthlete(supabase, { athleteId: user.id });
     const yourCrewId = crews.find((row) => row.status === "active")?.id ?? null;
-    const crewMembers = [...tallies.entries()].flatMap(([athleteId, tally]) => {
-      const sample = rows.find((row) => row.athleteId === athleteId && row.crewId);
+    const crewMembers = [...tallies.entries()].flatMap(([competitorKey, tally]) => {
+      const sample = rows.find((row) => row.competitorKey === competitorKey && row.crewId);
       if (!sample?.crewId || !sample.crewName) return [];
       return [
         {
           crewId: sample.crewId,
           crewName: sample.crewName,
-          athleteId,
+          competitorKey,
           label: tally.label,
           points: tally.points,
         },
@@ -87,7 +91,7 @@ export async function getArenaSeasonViewAction(): Promise<
     });
     const yourCrewRank = crewStandings.find((row) => row.isYours)?.rank ?? null;
     const achievements = evaluateArenaAchievements({
-      athleteId: user.id,
+      competitorKey: youKey,
       lifetimeRows: rows,
       seasonRows: rows,
       season: {
@@ -101,7 +105,8 @@ export async function getArenaSeasonViewAction(): Promise<
     for (const achievement of achievements) {
       if (!achievement.earned) continue;
       try {
-        await grantArenaAchievement(supabase, {
+        await grantArenaAchievement(getSupabaseAdminClient(), {
+          athleteId: user.id,
           type: achievement.type,
           title: ARENA_ACHIEVEMENT_COPY[achievement.type].title,
           seasonId: LIFETIME_TYPES.has(achievement.type) ? null : season.id,
@@ -149,13 +154,21 @@ export async function getArenaCrewSeasonContributionAction(crewId: string): Prom
       endsAt: season.ends_at,
       eligibleGames: season.eligible_games,
     });
-    const members = new Map<string, { athleteId: string; label: string; points: number }>();
+    const crewMembers = await listArenaCrewMembers(supabase, crewId);
+    const seatByCompetitor = new Map(
+      crewMembers.map((member) => [
+        arenaSeasonCompetitorKey(season.id, member.athlete_id),
+        arenaCrewSeatKey(member.seed_order),
+      ])
+    );
+    const members = new Map<string, { memberKey: string; label: string; points: number }>();
     for (const row of rows) {
       if (row.crewId !== crewId) continue;
-      const tally = tallies.get(row.athleteId);
-      if (!tally) continue;
-      members.set(row.athleteId, {
-        athleteId: row.athleteId,
+      const seat = seatByCompetitor.get(row.competitorKey);
+      const tally = tallies.get(row.competitorKey);
+      if (!seat || !tally) continue;
+      members.set(seat, {
+        memberKey: seat,
         label: tally.label,
         points: tally.points,
       });

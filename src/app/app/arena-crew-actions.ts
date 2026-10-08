@@ -1,6 +1,9 @@
 "use server";
 
 import { FLAGS } from "@/config/feature-flags";
+import { allowArenaCodePreview, ARENA_CODE_RATE_LIMITED_ERROR } from "@/lib/arena/code-lookup-guard";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
+import { arenaCrewSeatKey } from "@/lib/arena/season-keys";
 import { hashArenaJoinSecret } from "@/lib/arena/async-duel";
 import {
   aggregateArenaCrewScore,
@@ -60,6 +63,8 @@ function shareForCode(shortCode: string): ArenaCrewShareCard {
 
 function joinError(status: string): string {
   switch (status) {
+    case "rate_limited":
+      return ARENA_CODE_RATE_LIMITED_ERROR;
     case "unauthenticated":
       return "Sign in to join this crew.";
     case "closed":
@@ -85,7 +90,7 @@ export type ArenaCrewPreviewView = {
 };
 
 export type ArenaCrewMemberView = {
-  athleteId: string;
+  memberKey: string;
   label: string;
   seedOrder: number;
   isYou: boolean;
@@ -109,8 +114,10 @@ export async function previewArenaCrewAction(code: string): Promise<
 > {
   if (!FLAGS.gameMode) return { ok: false, error: "Arena is not available." };
   try {
-    const { supabase } = await getOptionalUser();
-    const preview = await previewArenaCrew(supabase, hashArenaJoinSecret(code));
+    if (!(await allowArenaCodePreview("crew"))) {
+      return { ok: false, error: ARENA_CODE_RATE_LIMITED_ERROR };
+    }
+    const preview = await previewArenaCrew(getSupabaseAdminClient(), hashArenaJoinSecret(code));
     if (!preview) return { ok: false, error: "That crew code did not work." };
     return {
       ok: true,
@@ -218,7 +225,7 @@ export async function getArenaCrewViewAction(
     const memberViews: ArenaCrewMemberView[] = [];
     for (const member of members) {
       memberViews.push({
-        athleteId: member.athlete_id,
+        memberKey: arenaCrewSeatKey(member.seed_order),
         label: await displayLabel(supabase, member.athlete_id),
         seedOrder: member.seed_order,
         isYou: member.athlete_id === user.id,
@@ -238,7 +245,7 @@ export async function getArenaCrewViewAction(
         fairnessDetail: fairness.detail,
         contribution: aggregateArenaCrewScore(
           memberViews.map((member) => ({
-            athleteId: member.athleteId,
+            memberKey: member.memberKey,
             label: member.label,
             points: 0,
           }))

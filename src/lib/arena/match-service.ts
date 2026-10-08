@@ -39,6 +39,7 @@ export {
   startArenaRoom,
   playAgainArenaRoom,
   hostCompleteArenaRoom,
+  resolveArenaRoomTurn,
   type ArenaRoomDisplayRow,
   type ArenaRoomPreview,
   type ArenaRoomSecrets,

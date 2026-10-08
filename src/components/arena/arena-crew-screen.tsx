@@ -138,10 +138,10 @@ export function ArenaCrewScreen({ crewId }: { crewId: string }) {
                 </p>
                 <ol className="space-y-2">
                   {view.members.map((member) => {
-                    const contribution = contributions?.find((row) => row.athleteId === member.athleteId);
+                    const contribution = contributions?.find((row) => row.memberKey === member.memberKey);
                     return (
                       <li
-                        key={member.athleteId}
+                        key={member.memberKey}
                         className="flex items-center justify-between gap-3"
                       >
                         <p className="text-sm text-fg">

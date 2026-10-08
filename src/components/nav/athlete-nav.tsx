@@ -147,7 +147,7 @@ export function AthleteHeader({
             aria-label={back.label ? `Back: ${back.label}` : "Back"}
             className={cn(
               "flex items-center gap-1.5 rounded-sm px-1 text-sm font-mono text-fg-muted",
-              "max-sm:min-h-[2.75rem] max-sm:px-2 sm:px-0 sm:py-1",
+              "min-h-11 min-w-11 px-2",
               "transition-colors duration-vanta ease-vanta hover:text-fg",
               focusRingClass
             )}

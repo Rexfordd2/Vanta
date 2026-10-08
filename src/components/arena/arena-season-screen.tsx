@@ -85,7 +85,7 @@ export function ArenaSeasonScreen() {
             <Card flush>
               <ol className="space-y-2 p-5">
                 {view.individuals.map((row) => (
-                  <li key={row.athleteId} className="flex items-center justify-between gap-3">
+                  <li key={row.competitorKey} className="flex items-center justify-between gap-3">
                     <p className="text-sm text-fg">
                       {row.rank}. {row.label}
                       {row.isYou ? " · you" : ""}

@@ -6,7 +6,8 @@ import {
   getTrainingGameChallenge,
   listChallengesForMode,
 } from "@/lib/game/training-game-config";
-import type { Json } from "@/lib/supabase/database.types";
+import type { ChallengeAttemptScoreStatus, Json } from "@/lib/supabase/database.types";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
 import {
   JUST_LIFT_GAME_SLUG,
   JUST_LIFT_SAFETY_COPY,
@@ -31,7 +32,11 @@ import {
   type JustLiftPath,
 } from "@/lib/arena/just-lift";
 import { buildValidArenaResult } from "@/lib/arena/result-validity";
-import { ARENA_PARTY_UNSCORED_COPY } from "@/lib/arena/party-ui";
+import {
+  ARENA_PARTY_UNSCORED_COPY,
+  arenaFailedAttemptView,
+  type ArenaFailedAttemptView,
+} from "@/lib/arena/party-ui";
 import { buildReplayBreakdown } from "@/lib/game/replay-breakdown";
 import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
 import { finalizeArenaMatchResult } from "@/lib/supabase/repositories/arena-matches";
@@ -60,6 +65,7 @@ type ChallengeAttemptRow = {
   raw_output: Json;
   created_at: string;
   updated_at: string;
+  score_status?: ChallengeAttemptScoreStatus;
 };
 
 type ArenaRaw = {
@@ -259,10 +265,11 @@ export async function startJustLiftArenaAttemptAction(input: {
     eventId: input.eventId ?? null,
   });
   const startedAt = new Date().toISOString();
-  const { data, error } = await supabase
+  const { data, error } = await getServerScoreWriter(supabase)
     .from("challenge_attempts")
     .insert({
       athlete_id: user.id,
+      arena_match_id: input.matchId ?? null,
       rep_analysis_id: null,
       challenge_slug: justLiftSlug(meta),
       challenge_name: justLiftAttemptName(meta, challenge.name),
@@ -491,15 +498,22 @@ async function completeJustLiftFromStoredRow(
     categoryScores,
     arena: { ...finalizedMeta, comparableKey: valid.comparableKey },
   };
-  await supabase
-    .from("challenge_attempts")
-    .update({
-      confidence: valid.score != null ? 1 : row.confidence,
-      raw_output: mergedRaw as Json,
-      updated_at: nowIso,
-    })
-    .eq("id", row.id)
-    .eq("athlete_id", row.athlete_id);
+  if (row.score_status !== "finalized") {
+    const { error: finalizeError } = await getServerScoreWriter(supabase)
+      .from("challenge_attempts")
+      .update({
+        confidence: valid.score != null ? 1 : row.confidence,
+        raw_output: mergedRaw as Json,
+        score_authority: "server_analysis",
+        score_status: "finalized",
+        updated_at: nowIso,
+      })
+      .eq("id", row.id)
+      .eq("athlete_id", row.athlete_id);
+    if (finalizeError) {
+      throw new Error("This capture can't be scored for this attempt. Start a new attempt.");
+    }
+  }
   if (finalizedMeta.matchId) {
     await attachJustLiftMatchResult({
       matchId: finalizedMeta.matchId,
@@ -562,7 +576,7 @@ export async function finalizeJustLiftArenaAttemptAction(
   attemptId: string
 ): Promise<
   | { ok: true; status: "pending"; attemptId: string; repCaptureId: string | null }
-  | { ok: true; status: "failed"; message: string; captureHref: string }
+  | ArenaFailedAttemptView
   | { ok: true; status: "complete"; result: JustLiftArenaResultView }
   | { ok: false; error: string }
 > {
@@ -589,21 +603,29 @@ export async function finalizeJustLiftArenaAttemptAction(
     targetBpm: meta.targetBpm,
   });
 
-  const repCaptureId = row.rep_capture_id ?? raw.repCaptureId ?? null;
-  if (!repCaptureId) {
-    if (row.rhythm_score != null && meta.objective === "rhythm") {
-      try {
-        return await completeJustLiftFromStoredRow(row, meta, captureHref);
-      } catch (error) {
-        return {
-          ok: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Could not validate Just Lift score.",
-        };
-      }
+  if (row.score_status === "finalized") {
+    try {
+      return await completeJustLiftFromStoredRow(row, meta, captureHref);
+    } catch (error) {
+      return {
+        ok: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Could not validate Just Lift score.",
+      };
     }
+  }
+  if (row.score_status === "failed") {
+    return arenaFailedAttemptView({
+      gameSlug: JUST_LIFT_GAME_SLUG,
+      roomId: meta.roomId,
+      message: meta.roomId ? ARENA_PARTY_UNSCORED_COPY : "No score for this attempt. Start a new attempt.",
+    });
+  }
+
+  const repCaptureId = row.rep_capture_id ?? null;
+  if (!repCaptureId) {
     return { ok: true, status: "pending", attemptId, repCaptureId: null };
   }
 
@@ -612,6 +634,7 @@ export async function finalizeJustLiftArenaAttemptAction(
     return { ok: true, status: "pending", attemptId, repCaptureId };
   }
 
+  const writer = getServerScoreWriter(supabase);
   if (score.status === "failed") {
     const failedRaw: ArenaRaw = {
       ...raw,
@@ -621,21 +644,22 @@ export async function finalizeJustLiftArenaAttemptAction(
       totalScore: null,
       arena: meta,
     };
-    await supabase
+    await writer
       .from("challenge_attempts")
       .update({
         confidence: 0,
         raw_output: failedRaw as Json,
+        score_authority: "server_analysis",
+        score_status: "failed",
         updated_at: new Date().toISOString(),
       })
       .eq("id", attemptId)
       .eq("athlete_id", user.id);
-    return {
-      ok: true,
-      status: "failed",
+    return arenaFailedAttemptView({
+      gameSlug: JUST_LIFT_GAME_SLUG,
+      roomId: meta.roomId,
       message: meta.roomId ? ARENA_PARTY_UNSCORED_COPY : score.feedback.summary,
-      captureHref,
-    };
+    });
   }
 
   const source: ChallengeAttemptSource =
@@ -701,7 +725,7 @@ export async function finalizeJustLiftArenaAttemptAction(
   const persistSource: ChallengeAttemptSource =
     valid.measurementClass === "unavailable" ? "unavailable" : source;
 
-  const { error: updateError } = await supabase
+  const { error: updateError } = await writer
     .from("challenge_attempts")
     .update({
       movement_score: metrics.movementScore,
@@ -711,17 +735,23 @@ export async function finalizeJustLiftArenaAttemptAction(
       confidence: valid.score != null ? 1 : 0,
       source: persistSource,
       raw_output: mergedRaw as Json,
+      score_authority: "server_analysis",
+      score_status: valid.score == null ? "failed" : "finalized",
       updated_at: nowIso,
     })
     .eq("id", attemptId)
     .eq("athlete_id", user.id);
-  if (updateError) return { ok: false, error: "Failed to save Just Lift score." };
+  if (updateError) {
+    return { ok: false, error: "This capture can't be scored for this attempt. Start a new attempt." };
+  }
 
   try {
-    await attachJustLiftMatchResult({
-      matchId: finalizedMeta.matchId,
-      attemptId,
-    });
+    if (valid.score != null) {
+      await attachJustLiftMatchResult({
+        matchId: finalizedMeta.matchId,
+        attemptId,
+      });
+    }
   } catch {
     return { ok: false, error: "Could not post this score to the challenge." };
   }

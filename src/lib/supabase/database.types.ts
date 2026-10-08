@@ -93,6 +93,20 @@ export type ArenaMeasurementClass =
 export type ArenaInviteStatus = "pending" | "redeemed" | "expired" | "revoked";
 export type ArenaRoomFormat = "score_attack" | "head_to_head";
 export type ArenaRoomStatus = "lobby" | "live" | "complete" | "cancelled";
+export type ArenaRoomTurnOutcomeReason = "no_score_taken" | "host_skipped" | "turn_timeout";
+export type ChallengeAttemptScoreAuthority =
+  | "legacy"
+  | "pending"
+  | "server_analysis"
+  | "server_local_device"
+  | "server_copy"
+  | "practice";
+export type ChallengeAttemptScoreStatus = "legacy" | "pending" | "finalized" | "failed";
+export type RepAnalysisScoreProvenance =
+  | "legacy"
+  | "server_pose"
+  | "server_no_evidence"
+  | "client_metrics";
 export type ArenaEventFormat = "open_leaderboard" | "qualifier_final";
 export type ArenaEventStatus = "lobby" | "live" | "final" | "complete" | "cancelled";
 export type ArenaEventMemberStatus = "joined" | "flagged" | "disqualified" | "withdrawn";
@@ -542,6 +556,7 @@ export interface Database {
           score_breakdown: Json;
           raw_output: Json;
           analyzed_at: string | null;
+          score_provenance: RepAnalysisScoreProvenance;
         };
         Insert: {
           id?: string;
@@ -562,6 +577,7 @@ export interface Database {
           score_breakdown?: Json;
           raw_output?: Json;
           analyzed_at?: string | null;
+          score_provenance?: RepAnalysisScoreProvenance;
           created_at?: string;
           updated_at?: string;
         };
@@ -808,6 +824,11 @@ export interface Database {
           confidence: number;
           raw_output: Json;
           rep_capture_id: string | null;
+          score_authority: ChallengeAttemptScoreAuthority;
+          score_status: ChallengeAttemptScoreStatus;
+          arena_match_id: string | null;
+          source_attempt_id: string | null;
+          scored_at: string | null;
         };
         Insert: {
           id?: string;
@@ -826,6 +847,11 @@ export interface Database {
           confidence?: number;
           raw_output?: Json;
           rep_capture_id?: string | null;
+          score_authority?: ChallengeAttemptScoreAuthority;
+          score_status?: ChallengeAttemptScoreStatus;
+          arena_match_id?: string | null;
+          source_attempt_id?: string | null;
+          scored_at?: string | null;
           created_at?: string;
           updated_at?: string;
         };
@@ -1164,6 +1190,7 @@ export interface Database {
           confidence: number | null;
           leaderboard_eligible: boolean;
           completed_at: string;
+          score_authority: ChallengeAttemptScoreAuthority | null;
         };
         Insert: {
           id?: string;
@@ -1178,6 +1205,7 @@ export interface Database {
           comparable_key: string;
           attempt_source?: string | null;
           confidence?: number | null;
+          score_authority?: ChallengeAttemptScoreAuthority | null;
           completed_at?: string;
           created_at?: string;
           updated_at?: string;
@@ -1234,6 +1262,7 @@ export interface Database {
           started_at: string | null;
           completed_at: string | null;
           expires_at: string;
+          turn_started_at: string | null;
         };
         Insert: {
           id?: string;
@@ -1262,6 +1291,9 @@ export interface Database {
           room_id: string;
           athlete_id: string;
           seed_order: number;
+          turn_outcome: "no_score" | null;
+          turn_outcome_reason: ArenaRoomTurnOutcomeReason | null;
+          turn_outcome_at: string | null;
         };
         Insert: {
           id?: string;
@@ -1794,14 +1826,15 @@ export interface Database {
       arena_season_competition_rows: {
         Args: { p_season_id: string };
         Returns: {
-          athlete_id: string;
+          competitor_key: string;
+          is_you: boolean;
           label: string;
           crew_id: string | null;
           crew_name: string | null;
-          match_id: string;
+          match_key: string;
           match_type: ArenaMatchType;
           game_slug: string;
-          event_id: string | null;
+          event_key: string | null;
           score: number | null;
           comparable_key: string;
           measurement_class: ArenaMeasurementClass;
@@ -1810,12 +1843,17 @@ export interface Database {
           disqualified: boolean;
         }[];
       };
-      arena_grant_achievement: {
+      arena_grant_achievement_for: {
         Args: {
+          p_athlete_id: string;
           p_achievement_type: string;
           p_title: string;
           p_season_id: string | null;
         };
+        Returns: string;
+      };
+      arena_room_resolve_turn: {
+        Args: { p_room_id: string; p_reason: ArenaRoomTurnOutcomeReason };
         Returns: string;
       };
       is_arena_crew_host: {

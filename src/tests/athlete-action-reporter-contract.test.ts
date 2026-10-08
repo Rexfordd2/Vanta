@@ -12,7 +12,7 @@ const actionsSource = readFileSync(
 
 describe("athlete analysis reporting contract", () => {
   it("reports only after the shared analysis helper persists its result", () => {
-    const persistedAt = helperSource.indexOf("writeRepAnalysis(supabase, payload)");
+    const persistedAt = helperSource.indexOf("writeRepAnalysis(writer, payload)");
     const reportedAt = helperSource.indexOf(
       "reportVantaAssessmentToAthleteHouze({",
       persistedAt

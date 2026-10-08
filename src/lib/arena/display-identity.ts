@@ -45,6 +45,51 @@ export function arenaProjectionHasPrivateFields(
   return blocked.some((key) => key in payload && payload[key] != null);
 }
 
+const ATHLETE_ID_KEYS = new Set([
+  "athleteId",
+  "athlete_id",
+  "userId",
+  "user_id",
+  "createdBy",
+  "created_by",
+  "hostAthleteId",
+  "host_athlete_id",
+  "currentTurnAthleteId",
+  "current_turn_athlete_id",
+  "redeemedBy",
+  "redeemed_by",
+  "opponentId",
+  "winnerId",
+]);
+
+const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+/**
+ * Shared standings, seasons, crews, events, and join previews must not carry
+ * athlete ids at any depth. `allowUuidValues` lists keys that legitimately hold
+ * non-athlete ids (room, crew, match routing).
+ */
+export function arenaProjectionLeaksAthleteIds(
+  payload: unknown,
+  options: { allowUuidValues?: readonly string[] } = {}
+): boolean {
+  const allowed = new Set(options.allowUuidValues ?? []);
+  const visit = (value: unknown, key: string | null): boolean => {
+    if (key && ATHLETE_ID_KEYS.has(key) && value != null) return true;
+    if (typeof value === "string") {
+      return key != null && !allowed.has(key) && UUID_PATTERN.test(value);
+    }
+    if (Array.isArray(value)) return value.some((item) => visit(item, key));
+    if (value && typeof value === "object") {
+      return Object.entries(value as Record<string, unknown>).some(([childKey, child]) =>
+        visit(child, childKey)
+      );
+    }
+    return false;
+  };
+  return visit(payload, null);
+}
+
 /**
  * Optional avatar for the viewer's own Arena card only.
  * Minors and anyone who stayed generic never get an image URL.

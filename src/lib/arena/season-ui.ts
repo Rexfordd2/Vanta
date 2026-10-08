@@ -41,15 +41,17 @@ export const ARENA_ACHIEVEMENT_COPY: Record<
   },
 };
 
+/** Keys are opaque per-season hashes from the database, never athlete or match ids. */
 export type ArenaSeasonCompetitionRow = {
-  athleteId: string;
+  competitorKey: string;
+  isYou: boolean;
   label: string;
   crewId: string | null;
   crewName: string | null;
-  matchId: string;
+  matchKey: string;
   matchType: ArenaMatchType;
   gameSlug: string;
-  eventId: string | null;
+  eventKey: string | null;
   score: number | null;
   comparableKey: string;
   measurementClass: ArenaMeasurementClass;
@@ -59,7 +61,7 @@ export type ArenaSeasonCompetitionRow = {
 };
 
 export type ArenaSeasonAthleteStanding = {
-  athleteId: string;
+  competitorKey: string;
   label: string;
   crewName: string | null;
   points: number;
@@ -180,7 +182,7 @@ function rankMatch(rows: readonly ArenaSeasonCompetitionRow[]): Map<string, numb
     });
   const ranks = new Map<string, number>();
   eligible.forEach((row, index) => {
-    ranks.set(row.athleteId, index + 1);
+    ranks.set(row.competitorKey, index + 1);
   });
   return ranks;
 }
@@ -192,9 +194,9 @@ export function scoreArenaSeasonAthletes(
   const eligible = rows.filter((row) => isSeasonEligibleResult(row, season));
   const byMatch = new Map<string, ArenaSeasonCompetitionRow[]>();
   for (const row of eligible) {
-    const list = byMatch.get(row.matchId) ?? [];
+    const list = byMatch.get(row.matchKey) ?? [];
     list.push(row);
-    byMatch.set(row.matchId, list);
+    byMatch.set(row.matchKey, list);
   }
 
   const tallies = new Map<
@@ -202,7 +204,7 @@ export function scoreArenaSeasonAthletes(
     { points: number; wins: number; finishes: number; label: string; crewName: string | null }
   >();
   const bump = (row: ArenaSeasonCompetitionRow, add: { points: number; win: boolean; finish: boolean }) => {
-    const current = tallies.get(row.athleteId) ?? {
+    const current = tallies.get(row.competitorKey) ?? {
       points: 0,
       wins: 0,
       finishes: 0,
@@ -214,7 +216,7 @@ export function scoreArenaSeasonAthletes(
     if (add.finish) current.finishes += 1;
     current.label = row.label;
     current.crewName = row.crewName;
-    tallies.set(row.athleteId, current);
+    tallies.set(row.competitorKey, current);
   };
 
   for (const matchRows of byMatch.values()) {
@@ -224,7 +226,7 @@ export function scoreArenaSeasonAthletes(
         row,
         pointsForCompetitionMatch({
           eligibleCount: ranks.size,
-          rank: ranks.get(row.athleteId) ?? null,
+          rank: ranks.get(row.competitorKey) ?? null,
         })
       );
     }
@@ -237,15 +239,15 @@ export function rankArenaSeasonIndividuals(
   youId?: string
 ): ArenaSeasonAthleteStanding[] {
   const rows = [...tallies.entries()]
-    .map(([athleteId, tally]) => ({
-      athleteId,
+    .map(([competitorKey, tally]) => ({
+      competitorKey,
       label: tally.label,
       crewName: tally.crewName,
       points: tally.points,
       wins: tally.wins,
       finishes: tally.finishes,
       rank: null as number | null,
-      isYou: athleteId === youId,
+      isYou: competitorKey === youId,
     }))
     .filter((row) => row.points > 0)
     .sort(
@@ -262,13 +264,13 @@ export function rankArenaSeasonIndividuals(
 }
 
 export function rankArenaSeasonCrews(input: {
-  members: readonly { crewId: string; crewName: string; athleteId: string; label: string; points: number }[];
+  members: readonly { crewId: string; crewName: string; competitorKey: string; label: string; points: number }[];
   yourCrewId?: string | null;
 }): ArenaSeasonCrewStanding[] {
-  const byCrew = new Map<string, { name: string; members: { athleteId: string; label: string; points: number }[] }>();
+  const byCrew = new Map<string, { name: string; members: { memberKey: string; label: string; points: number }[] }>();
   for (const row of input.members) {
     const crew = byCrew.get(row.crewId) ?? { name: row.crewName, members: [] };
-    crew.members.push({ athleteId: row.athleteId, label: row.label, points: row.points });
+    crew.members.push({ memberKey: row.competitorKey, label: row.label, points: row.points });
     byCrew.set(row.crewId, crew);
   }
   const standings: ArenaSeasonCrewStanding[] = [];
@@ -294,7 +296,7 @@ export function rankArenaSeasonCrews(input: {
 }
 
 function firstSeasonPersonalBest(input: {
-  athleteId: string;
+  competitorKey: string;
   rows: readonly ArenaSeasonCompetitionRow[];
   season: { startsAt: string; endsAt: string };
 }): boolean {
@@ -302,7 +304,7 @@ function firstSeasonPersonalBest(input: {
   const end = Date.parse(input.season.endsAt);
   const byKey = new Map<string, ArenaSeasonCompetitionRow[]>();
   for (const row of input.rows) {
-    if (row.athleteId !== input.athleteId) continue;
+    if (row.competitorKey !== input.competitorKey) continue;
     if (!isLeaderboardEligible({ score: row.score, measurementClass: row.measurementClass })) {
       continue;
     }
@@ -335,7 +337,7 @@ export function mostImprovedAthleteId(
     .sort((left, right) => Date.parse(left.completedAt) - Date.parse(right.completedAt));
   const byAthleteKey = new Map<string, number[]>();
   for (const row of eligible) {
-    const key = `${row.athleteId}|${row.comparableKey}`;
+    const key = `${row.competitorKey}|${row.comparableKey}`;
     const list = byAthleteKey.get(key) ?? [];
     list.push(row.score as number);
     byAthleteKey.set(key, list);
@@ -357,48 +359,48 @@ export function mostImprovedAthleteId(
 
 export function athleteWonEvent(
   rows: readonly ArenaSeasonCompetitionRow[],
-  athleteId: string,
+  competitorKey: string,
   season: { startsAt: string; endsAt: string; eligibleGames: readonly string[] }
 ): boolean {
   const eligible = rows.filter((row) => isSeasonEligibleResult(row, season) && row.matchType === "event");
   const byMatch = new Map<string, ArenaSeasonCompetitionRow[]>();
   for (const row of eligible) {
-    const list = byMatch.get(row.matchId) ?? [];
+    const list = byMatch.get(row.matchKey) ?? [];
     list.push(row);
-    byMatch.set(row.matchId, list);
+    byMatch.set(row.matchKey, list);
   }
   for (const matchRows of byMatch.values()) {
     const ranks = rankMatch(matchRows);
-    if (ranks.size >= 2 && ranks.get(athleteId) === 1) return true;
+    if (ranks.size >= 2 && ranks.get(competitorKey) === 1) return true;
   }
   return false;
 }
 
 export function evaluateArenaAchievements(input: {
-  athleteId: string;
+  competitorKey: string;
   lifetimeRows: readonly ArenaSeasonCompetitionRow[];
   seasonRows: readonly ArenaSeasonCompetitionRow[];
   season: { startsAt: string; endsAt: string; eligibleGames: readonly string[]; status: ArenaSeasonStatus };
   crewRank: number | null;
 }): ArenaSeasonAchievement[] {
-  const athleteWins = countArenaWinsForAthlete(input.lifetimeRows, input.athleteId);
+  const athleteWins = countArenaWinsForAthlete(input.lifetimeRows, input.competitorKey);
   const seasonEligible = input.seasonRows.filter((row) =>
     isSeasonEligibleResult(row, input.season)
   );
-  const athleteSeason = seasonEligible.filter((row) => row.athleteId === input.athleteId);
+  const athleteSeason = seasonEligible.filter((row) => row.competitorKey === input.competitorKey);
   const improvedId = mostImprovedAthleteId(input.seasonRows, input.season);
   const earned: Record<ArenaAchievementType, boolean> = {
     first_win: athleteWins >= 1,
     five_wins: athleteWins >= 5,
     new_pr: firstSeasonPersonalBest({
-      athleteId: input.athleteId,
+      competitorKey: input.competitorKey,
       rows: input.lifetimeRows,
       season: input.season,
     }),
     three_week_streak: hasConsecutiveWeekStreak(athleteSeason.map((row) => row.completedAt)),
-    event_champion: athleteWonEvent(input.seasonRows, input.athleteId, input.season),
+    event_champion: athleteWonEvent(input.seasonRows, input.competitorKey, input.season),
     crew_champion: input.season.status === "complete" && input.crewRank === 1,
-    most_improved: improvedId === input.athleteId,
+    most_improved: improvedId === input.competitorKey,
   };
   return ARENA_ACHIEVEMENT_TYPES.map((type) => ({
     type,
@@ -410,7 +412,7 @@ export function evaluateArenaAchievements(input: {
 
 export function countArenaWinsForAthlete(
   rows: readonly ArenaSeasonCompetitionRow[],
-  athleteId: string
+  competitorKey: string
 ): number {
   const byMatch = new Map<string, ArenaSeasonCompetitionRow[]>();
   for (const row of rows) {
@@ -419,14 +421,14 @@ export function countArenaWinsForAthlete(
       continue;
     }
     if (row.disqualified) continue;
-    const list = byMatch.get(row.matchId) ?? [];
+    const list = byMatch.get(row.matchKey) ?? [];
     list.push(row);
-    byMatch.set(row.matchId, list);
+    byMatch.set(row.matchKey, list);
   }
   let wins = 0;
   for (const matchRows of byMatch.values()) {
     const ranks = rankMatch(matchRows);
-    if (ranks.size >= 2 && ranks.get(athleteId) === 1) wins += 1;
+    if (ranks.size >= 2 && ranks.get(competitorKey) === 1) wins += 1;
   }
   return wins;
 }

@@ -15,6 +15,7 @@ import {
   updateMission,
 } from "@/lib/supabase/repositories/missions";
 import type { SupabaseTypedClient } from "@/lib/supabase/types";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { markRepCaptureGradingFailed } from "@/lib/rep-processing/grading-failure";
 import { computeVideoGradeForRepCapture } from "@/lib/rep-analysis/video-grade-for-result";
@@ -195,6 +196,21 @@ export async function runAnalysisForCaptureId(
       supplementaryRawPayload,
       videoGrade,
     });
+    payload.analysis.score_provenance =
+      hasPoseFrames && !insufficient ? "server_pose" : "server_no_evidence";
+
+    const writer = getServerScoreWriter(supabase);
+    if (writer !== supabase) {
+      const { data: owned } = await supabase
+        .from("rep_captures")
+        .select("id")
+        .eq("id", captureId)
+        .eq("athlete_id", userId)
+        .maybeSingle();
+      if (!owned) {
+        throw new Error("Rep capture does not belong to this athlete.");
+      }
+    }
 
     // Re-check coach review immediately before upsert (concurrent race).
     const blockedBeforeWrite = await findCoachReviewBlockingWrite(
@@ -211,7 +227,7 @@ export async function runAnalysisForCaptureId(
       };
     }
 
-    const written = await writeRepAnalysis(supabase, payload);
+    const written = await writeRepAnalysis(writer, payload);
 
     try {
       const delivery = await reportVantaAssessmentToAthleteHouze({
@@ -273,14 +289,15 @@ export async function runAnalysisForCaptureId(
     };
 
     const captureStatus = deriveRepCaptureAnalysisStatus(contracted);
-    await supabase
+    await writer
       .from("rep_captures")
       .update({
         analysis_status: captureStatus,
         primary_score: payload.analysis.primary_score,
         rep_band: payload.analysis.rep_band,
       })
-      .eq("id", captureId);
+      .eq("id", captureId)
+      .eq("athlete_id", userId);
 
     const activeMissions = await listAthleteMissions(supabase, userId);
     const activeMovementMission = activeMissions.find(

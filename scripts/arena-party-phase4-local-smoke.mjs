@@ -175,7 +175,8 @@ async function main() {
 
   const ids = { rex: rex.id, alex: alex.id, jordan: jordan.id, malik: malik.id };
   for (const [name, client] of Object.entries(players)) {
-    const inserted = await client
+    // Attempts are written by the server after it adjudicates the phone's rounds.
+    const inserted = await admin
       .from("challenge_attempts")
       .insert({
         athlete_id: ids[name],
@@ -187,8 +188,18 @@ async function main() {
         source: "heuristic",
         confidence: 1,
         raw_output: {
-          arena: { gameSlug: "react", rankingScore: SCORES[name], scoringVersion: "arena-scoring-v1" },
+          arena: {
+            gameSlug: "react",
+            rankingScore: SCORES[name],
+            scoringVersion: "arena-scoring-v1",
+            react: {
+              rounds: Array.from({ length: 5 }, () => ({ status: "valid", delayMs: 2000, reactionMs: 260 })),
+            },
+          },
         },
+        score_authority: "server_local_device",
+        score_status: "finalized",
+        arena_match_id: matchId,
       })
       .select("id")
       .single();

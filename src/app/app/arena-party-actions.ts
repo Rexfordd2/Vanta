@@ -1,6 +1,8 @@
 "use server";
 
 import { FLAGS } from "@/config/feature-flags";
+import { allowArenaCodePreview, ARENA_CODE_RATE_LIMITED_ERROR } from "@/lib/arena/code-lookup-guard";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   formatArenaRules,
   hashArenaJoinSecret,
@@ -14,6 +16,8 @@ import {
   arenaPartyShareCard,
   arenaRoomFormatCopy,
   arenaRoomGameLabel,
+  arenaRoomTurnRecovery,
+  ARENA_ROOM_TURN_TIMEOUT_MS,
   buildArenaRoomDisplayProjection,
   canStartArenaRoom,
   isArenaRoomFormat,
@@ -22,6 +26,7 @@ import {
   rankArenaLeaderboard,
   type ArenaPartyShareCard,
   type ArenaLeaderboardEntry,
+  type ArenaMemberTurnCopy,
   type ArenaRoomDisplayView,
   type ArenaRoomFormat,
   type ArenaRoomStatus,
@@ -49,6 +54,7 @@ import {
   rotateArenaRoomCode,
   startArenaRoom,
   hostCompleteArenaRoom,
+  resolveArenaRoomTurn,
 } from "@/lib/arena/match-service";
 
 async function getOptionalUser() {
@@ -77,6 +83,8 @@ async function displayLabel(
 
 function joinError(status: string): string {
   switch (status) {
+    case "rate_limited":
+      return ARENA_CODE_RATE_LIMITED_ERROR;
     case "unauthenticated":
       return "Sign in to join this room.";
     case "closed":
@@ -110,7 +118,7 @@ export type ArenaRoomMemberView = {
   isYou: boolean;
   isUp: boolean;
   isHost: boolean;
-  turnCopy: "UP NOW" | "ON DECK" | "WAITING" | "DNF" | "IN";
+  turnCopy: ArenaMemberTurnCopy;
   score: number | null;
   rank: number | null;
 };
@@ -133,6 +141,10 @@ export type ArenaRoomView = {
   yourRank: number | null;
   currentLabel: string | null;
   nextLabel: string | null;
+  /** When the open turn auto-closes as No score. */
+  turnDeadlineAt: string | null;
+  canTakeNoScore: boolean;
+  canHostSkip: boolean;
   members: ArenaRoomMemberView[];
   leaderboard: ArenaLeaderboardEntry[];
   recordNotification: { label: string; score: number; headline: string } | null;
@@ -168,8 +180,10 @@ export async function previewArenaPartyAction(code: string): Promise<
 > {
   if (!FLAGS.gameMode) return { ok: false, error: "Arena is not available." };
   try {
-    const { supabase } = await getOptionalUser();
-    const preview = await previewArenaRoom(supabase, hashArenaJoinSecret(code));
+    if (!(await allowArenaCodePreview("party"))) {
+      return { ok: false, error: ARENA_CODE_RATE_LIMITED_ERROR };
+    }
+    const preview = await previewArenaRoom(getSupabaseAdminClient(), hashArenaJoinSecret(code));
     if (!preview) return { ok: false, error: "That room code did not work." };
     const copy = arenaRoomFormatCopy(preview.format);
     const rules = sanitizeArenaRulesSnapshot(preview.rulesSnapshot);
@@ -343,10 +357,57 @@ export async function hostCompleteArenaPartyAction(
   }
 }
 
+export type ArenaRoomTurnChoice = "take_no_score" | "host_skip";
+
+function resolveTurnError(status: string): string {
+  switch (status) {
+    case "already_scored":
+      return "That score is already in.";
+    case "not_live":
+    case "no_turn":
+      return "This turn is already closed.";
+    case "too_early":
+      return "The turn clock is still running.";
+    case "forbidden":
+      return "Only the athlete up or the host can close this turn.";
+    default:
+      return "Could not close the turn.";
+  }
+}
+
+/**
+ * Close a stalled turn as No score. Never fabricates a result; the room moves on
+ * and the athlete simply has no score for this round.
+ */
+export async function resolveArenaRoomTurnAction(
+  roomId: string,
+  choice: ArenaRoomTurnChoice
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!FLAGS.gameMode) return { ok: false, error: "Arena is not available." };
+  try {
+    const { supabase } = await getAuthenticatedUser();
+    const status = await resolveArenaRoomTurn(supabase, {
+      roomId,
+      reason: choice === "host_skip" ? "host_skipped" : "no_score_taken",
+    });
+    if (status !== "ok") return { ok: false, error: resolveTurnError(status) };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Could not close the turn." };
+  }
+}
+
 export async function getArenaRoomViewAction(
   roomId: string
 ): Promise<{ ok: true; view: ArenaRoomView } | { ok: false; error: string }> {
   if (!FLAGS.gameMode) return { ok: false, error: "Arena is not available." };
+  return loadArenaRoomView(roomId, true);
+}
+
+async function loadArenaRoomView(
+  roomId: string,
+  allowTimeoutResolve: boolean
+): Promise<{ ok: true; view: ArenaRoomView } | { ok: false; error: string }> {
   try {
     const { supabase, user } = await getAuthenticatedUser();
     const room = await getArenaRoom(supabase, roomId);
@@ -359,6 +420,26 @@ export async function getArenaRoomViewAction(
       ? await listArenaMatchResults(supabase, room.match_id)
       : [];
     const resultByAthlete = new Map(results.map((row) => [row.athlete_id, row]));
+    const closedIds = new Set(
+      members.filter((member) => member.turn_outcome != null).map((member) => member.athlete_id)
+    );
+    const currentTurnId = room.current_turn_athlete_id;
+    const turnPending =
+      room.status === "live" &&
+      currentTurnId != null &&
+      !resultByAthlete.has(currentTurnId) &&
+      !closedIds.has(currentTurnId);
+    if (
+      allowTimeoutResolve &&
+      turnPending &&
+      room.turn_started_at &&
+      Date.now() - Date.parse(room.turn_started_at) >= ARENA_ROOM_TURN_TIMEOUT_MS
+    ) {
+      const status = await resolveArenaRoomTurn(supabase, { roomId, reason: "turn_timeout" });
+      if (status === "ok" || status === "already_scored") {
+        return loadArenaRoomView(roomId, false);
+      }
+    }
     const labels = new Map<string, string>();
     for (const member of members) {
       labels.set(member.athlete_id, await displayLabel(supabase, member.athlete_id));
@@ -378,7 +459,7 @@ export async function getArenaRoomViewAction(
     const you = members.find((member) => member.athlete_id === user.id);
     const youResult = resultByAthlete.get(user.id);
     const currentId = room.current_turn_athlete_id;
-    const scoredIds = new Set(results.map((row) => row.athlete_id));
+    const scoredIds = new Set([...results.map((row) => row.athlete_id), ...closedIds]);
     const nextId = nextArenaRoomTurn({
       members: members.map((member) => ({
         athleteId: member.athlete_id,
@@ -395,9 +476,20 @@ export async function getArenaRoomViewAction(
       room.status === "live" &&
       currentId === user.id &&
       youResult == null &&
+      !closedIds.has(user.id) &&
       Boolean(room.match_id);
     const match = room.match_id ? await getArenaMatch(supabase, room.match_id) : null;
     const matchOpen = match?.status === "open" || match?.status === "active";
+    const isComplete = room.status === "complete" || match?.status === "complete";
+    const recovery = arenaRoomTurnRecovery({
+      roomStatus: isComplete ? "complete" : room.status,
+      hasCurrentTurn: currentId != null && Boolean(room.match_id),
+      currentTurnClosed: !turnPending,
+      isYouUp,
+      isHost: room.created_by === user.id,
+      turnStartedAt: room.turn_started_at,
+      nowMs: Date.now(),
+    });
     const recordNotification = roomRecordNotificationFromResults({
       results: results.map((row) => ({
         athleteId: row.athlete_id,
@@ -423,8 +515,9 @@ export async function getArenaRoomViewAction(
         turnCopy: arenaMemberTurnCopy({
           isUp: room.current_turn_athlete_id === member.athlete_id && room.status === "live",
           hasScore,
-          isComplete: room.status === "complete" || match?.status === "complete",
+          isComplete,
           isNext: member.athlete_id === nextId,
+          hasNoScoreOutcome: member.turn_outcome != null,
         }),
         score: resultByAthlete.get(member.athlete_id)?.score ?? null,
         rank: board?.rank ?? null,
@@ -451,8 +544,11 @@ export async function getArenaRoomViewAction(
         yourSeedOrder: you?.seed_order ?? null,
         yourScore: youResult?.score ?? null,
         yourRank: ranked.find((row) => row.isYou)?.rank ?? null,
-        currentLabel: currentId ? (labels.get(currentId) ?? "Athlete") : null,
-        nextLabel: next ? (labels.get(next.athlete_id) ?? "Athlete") : null,
+        currentLabel: currentId && !isComplete ? (labels.get(currentId) ?? "Athlete") : null,
+        nextLabel: next && !isComplete ? (labels.get(next.athlete_id) ?? "Athlete") : null,
+        turnDeadlineAt: recovery.deadlineAt,
+        canTakeNoScore: recovery.canTakeNoScore,
+        canHostSkip: recovery.canHostSkip,
         members: memberViews,
         leaderboard: ranked,
         recordNotification,
@@ -466,7 +562,7 @@ export async function getArenaRoomViewAction(
         canPlay: isYouUp && matchOpen,
         canPlayAgain: room.created_by === user.id && room.status === "complete",
         canHostComplete: room.created_by === user.id && room.status === "live",
-        isComplete: room.status === "complete" || match?.status === "complete",
+        isComplete,
         play:
           isYouUp && matchOpen && rules && room.match_id
             ? {
@@ -547,7 +643,7 @@ export async function listRecentArenaPartyAction(): Promise<ArenaRecentPartyItem
         members.map((member) => {
           const result = results.find((row) => row.athlete_id === member.athlete_id);
           return {
-            label: member.athlete_id,
+            label: "Athlete",
             score: result?.score ?? null,
             completedAt: result?.completed_at ?? null,
             isYou: member.athlete_id === user.id,

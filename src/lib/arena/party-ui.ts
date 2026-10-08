@@ -20,6 +20,7 @@ export const ARENA_ROOM_JOIN_STATUSES = [
   "closed",
   "started",
   "full",
+  "rate_limited",
 ] as const;
 export type ArenaRoomJoinStatus = (typeof ARENA_ROOM_JOIN_STATUSES)[number];
 
@@ -27,6 +28,8 @@ export const ARENA_ROOM_MIN_PLAYERS = 2;
 export const ARENA_ROOM_MAX_PLAYERS = 12;
 export const ARENA_PARTY_PATH_PREFIX = "/party";
 export const ARENA_ROOM_POLL_MS = 4_000;
+/** Must match the interval in public.arena_room_resolve_turn. */
+export const ARENA_ROOM_TURN_TIMEOUT_MS = 300_000;
 export const ARENA_PARTY_GAME_SLUG = "react";
 
 export type ArenaPartyShareCard = {
@@ -138,6 +141,41 @@ export function arenaJoinAllowsEnter(status: ArenaRoomJoinStatus): boolean {
   return status === "ok" || status === "already_joined";
 }
 
+export type ArenaRoomTurnRecovery = {
+  /** ISO time the current turn auto-closes with No Score, or null when no turn is open. */
+  deadlineAt: string | null;
+  timedOut: boolean;
+  canTakeNoScore: boolean;
+  canHostSkip: boolean;
+};
+
+/**
+ * Who may close a stalled turn. Mirrors arena_room_resolve_turn; the database
+ * re-checks every rule, this only decides which buttons to show.
+ */
+export function arenaRoomTurnRecovery(input: {
+  roomStatus: ArenaRoomStatus;
+  hasCurrentTurn: boolean;
+  currentTurnClosed: boolean;
+  isYouUp: boolean;
+  isHost: boolean;
+  turnStartedAt: string | null;
+  nowMs: number;
+}): ArenaRoomTurnRecovery {
+  const open = input.roomStatus === "live" && input.hasCurrentTurn && !input.currentTurnClosed;
+  if (!open) {
+    return { deadlineAt: null, timedOut: false, canTakeNoScore: false, canHostSkip: false };
+  }
+  const startedMs = input.turnStartedAt ? Date.parse(input.turnStartedAt) : Number.NaN;
+  const deadlineMs = Number.isFinite(startedMs) ? startedMs + ARENA_ROOM_TURN_TIMEOUT_MS : null;
+  return {
+    deadlineAt: deadlineMs == null ? null : new Date(deadlineMs).toISOString(),
+    timedOut: deadlineMs != null && input.nowMs >= deadlineMs,
+    canTakeNoScore: input.isYouUp,
+    canHostSkip: input.isHost && !input.isYouUp,
+  };
+}
+
 export function nextArenaRoomTurn(input: {
   members: readonly ArenaRoomMemberSeed[];
   scoredAthleteIds: ReadonlySet<string>;
@@ -213,13 +251,17 @@ export function isPrivateArenaDisplayPayload(
   return arenaProjectionHasPrivateFields(payload);
 }
 
+export type ArenaMemberTurnCopy = "UP NOW" | "ON DECK" | "WAITING" | "DNF" | "NO SCORE" | "IN";
+
 export function arenaMemberTurnCopy(input: {
   isUp: boolean;
   hasScore: boolean;
   isComplete: boolean;
   isNext: boolean;
-}): "UP NOW" | "ON DECK" | "WAITING" | "DNF" | "IN" {
+  hasNoScoreOutcome?: boolean;
+}): ArenaMemberTurnCopy {
   if (input.hasScore) return "IN";
+  if (input.hasNoScoreOutcome) return "NO SCORE";
   if (input.isComplete) return "DNF";
   if (input.isUp) return "UP NOW";
   if (input.isNext) return "ON DECK";
@@ -261,3 +303,35 @@ export function arenaRecentPartyLine(input: {
 }
 
 export const ARENA_PARTY_UNSCORED_COPY = "Attempt couldn't be scored.";
+
+/**
+ * A failed attempt is closed for good. Retry always starts a new attempt:
+ * party athletes go back to the room (Play now issues a fresh attempt), solo
+ * athletes go back to the game page. Party athletes may also take No score.
+ */
+export type ArenaFailedAttemptView = {
+  ok: true;
+  status: "failed";
+  message: string;
+  retryHref: string;
+  roomId: string | null;
+  canTakeNoScore: boolean;
+};
+
+export function arenaFailedAttemptView(input: {
+  gameSlug: string;
+  roomId: string | null | undefined;
+  message: string;
+}): ArenaFailedAttemptView {
+  const roomId = input.roomId ?? null;
+  return {
+    ok: true,
+    status: "failed",
+    message: input.message,
+    retryHref: roomId
+      ? `/app/arena/room/${roomId}`
+      : `/app/arena/games/${encodeURIComponent(input.gameSlug)}`,
+    roomId,
+    canTakeNoScore: roomId != null,
+  };
+}

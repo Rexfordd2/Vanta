@@ -15,6 +15,8 @@ import {
   type ArenaPackResultView,
 } from "@/app/app/arena-pack-actions";
 import { ArenaChallengeSharePanel } from "@/components/arena/arena-challenge-join-screen";
+import { ArenaFailedAttemptCard } from "@/components/arena/arena-failed-attempt-card";
+import type { ArenaFailedAttemptView } from "@/lib/arena/party-ui";
 import { track } from "@/lib/analytics";
 
 function prCopy(status: ArenaPackResultView["prStatus"]): string {
@@ -55,10 +57,8 @@ export function ArenaPackResultScreen({
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState<{
-    message: string;
-    captureHref?: string;
-  } | null>(null);
+  const [pending, setPending] = useState<{ message: string } | null>(null);
+  const [failed, setFailed] = useState<ArenaFailedAttemptView | null>(null);
   const [result, setResult] = useState<ArenaPackResultView | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [starting, startTransition] = useTransition();
@@ -89,10 +89,7 @@ export function ArenaPackResultScreen({
         return;
       }
       if (finalized.status === "failed") {
-        setPending({
-          message: finalized.message,
-          captureHref: finalized.captureHref,
-        });
+        setFailed(finalized);
         setLoading(false);
         return;
       }
@@ -136,19 +133,10 @@ export function ArenaPackResultScreen({
           <Card flush>
             <div className="space-y-3 p-5">
               <p className="text-sm text-fg-muted">{pending.message}</p>
-              {pending.captureHref ? (
-                <Button
-                  type="button"
-                  variant="primary"
-                  className="w-full"
-                  onClick={() => router.push(pending.captureHref as Route)}
-                >
-                  Record again
-                </Button>
-              ) : null}
             </div>
           </Card>
         ) : null}
+        {failed ? <ArenaFailedAttemptCard failed={failed} /> : null}
         {result ? (
           <>
             <Card flush accent="red">

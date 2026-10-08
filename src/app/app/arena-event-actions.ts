@@ -1,6 +1,8 @@
 "use server";
 
 import { FLAGS } from "@/config/feature-flags";
+import { allowArenaCodePreview, ARENA_CODE_RATE_LIMITED_ERROR } from "@/lib/arena/code-lookup-guard";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   formatArenaRules,
   hashArenaJoinSecret,
@@ -89,6 +91,8 @@ async function eventMemberLabel(
 
 function joinError(status: string): string {
   switch (status) {
+    case "rate_limited":
+      return ARENA_CODE_RATE_LIMITED_ERROR;
     case "unauthenticated":
       return "Sign in to join this event.";
     case "closed":
@@ -144,7 +148,6 @@ export type ArenaEventListItem = {
 };
 
 export type ArenaEventMemberView = {
-  athleteId: string;
   label: string;
   seedOrder: number;
   isYou: boolean;
@@ -243,8 +246,10 @@ export async function previewArenaEventAction(code: string): Promise<
 > {
   if (!FLAGS.gameMode) return { ok: false, error: "Arena is not available." };
   try {
-    const { supabase } = await getOptionalUser();
-    const preview = await previewArenaEvent(supabase, hashArenaJoinSecret(code));
+    if (!(await allowArenaCodePreview("event"))) {
+      return { ok: false, error: ARENA_CODE_RATE_LIMITED_ERROR };
+    }
+    const preview = await previewArenaEvent(getSupabaseAdminClient(), hashArenaJoinSecret(code));
     if (!preview) return { ok: false, error: "That event code did not work." };
     const copy = arenaEventFormatCopy(preview.format);
     return {
@@ -573,7 +578,6 @@ export async function getArenaEventViewAction(
         (row) => row.isYou === (member.athlete_id === user.id) && row.seedOrder === member.seed_order
       );
       return {
-        athleteId: member.athlete_id,
         label: labels.get(member.athlete_id) ?? "Athlete",
         seedOrder: member.seed_order,
         isYou: member.athlete_id === user.id,

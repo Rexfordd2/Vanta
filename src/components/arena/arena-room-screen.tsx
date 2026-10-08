@@ -17,6 +17,7 @@ import {
   hostCompleteArenaPartyAction,
   leaveArenaPartyAction,
   playAgainArenaPartyAction,
+  resolveArenaRoomTurnAction,
   rotateArenaPartyCodeAction,
   startArenaPartyAction,
   type ArenaPartyShare,
@@ -33,6 +34,13 @@ function statusCopy(view: ArenaRoomView): string {
   if (view.status === "live") return "Live";
   if (view.status === "cancelled") return "Closed";
   return "Lobby";
+}
+
+function turnDeadlineCopy(deadlineAt: string | null): string | null {
+  if (!deadlineAt) return null;
+  const at = new Date(deadlineAt);
+  if (Number.isNaN(at.getTime())) return null;
+  return `Turn closes as No score at ${at.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`;
 }
 
 function memberTurn(view: ArenaRoomView, member: ArenaRoomView["members"][number]) {
@@ -297,6 +305,26 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
                   >
                     {pending ? "Starting…" : "Play now"}
                   </Button>
+                  {view.canTakeNoScore ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="w-full min-h-12"
+                      disabled={pending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          const closed = await resolveArenaRoomTurnAction(roomId, "take_no_score");
+                          if (!closed.ok) setNote(closed.error);
+                          await refresh();
+                        })
+                      }
+                    >
+                      Take No Score
+                    </Button>
+                  ) : null}
+                  {turnDeadlineCopy(view.turnDeadlineAt) ? (
+                    <p className="text-xs text-fg-subtle">{turnDeadlineCopy(view.turnDeadlineAt)}</p>
+                  ) : null}
                 </div>
               </Card>
             ) : null}
@@ -316,6 +344,26 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
                   ) : (
                     <p className="text-sm text-fg-muted">Waiting.</p>
                   )}
+                  {turnDeadlineCopy(view.turnDeadlineAt) ? (
+                    <p className="text-xs text-fg-subtle">{turnDeadlineCopy(view.turnDeadlineAt)}</p>
+                  ) : null}
+                  {view.canHostSkip ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full min-h-12"
+                      disabled={pending}
+                      onClick={() =>
+                        startTransition(async () => {
+                          const skipped = await resolveArenaRoomTurnAction(roomId, "host_skip");
+                          if (!skipped.ok) setNote(skipped.error);
+                          await refresh();
+                        })
+                      }
+                    >
+                      Skip turn · No score
+                    </Button>
+                  ) : null}
                 </div>
               </Card>
             ) : null}
@@ -363,7 +411,7 @@ export function ArenaRoomScreen({ roomId }: { roomId: string }) {
                           />
                         ) : (
                           <span className="font-mono text-xs text-fg-subtle">
-                            {turn === "DNF" ? "DNF" : "—"}
+                            {turn === "DNF" ? "DNF" : turn === "NO SCORE" ? "No score" : "—"}
                           </span>
                         )}
                       </li>

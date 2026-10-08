@@ -205,18 +205,19 @@ export async function listArenaSeasonCompetitionRows(
   return (data ?? []).flatMap((row) => {
     if (!row || typeof row !== "object") return [];
     const item = row as Record<string, unknown>;
-    if (typeof item.athlete_id !== "string" || typeof item.match_id !== "string") return [];
+    if (typeof item.competitor_key !== "string" || typeof item.match_key !== "string") return [];
     if (typeof item.match_type !== "string") return [];
     return [
       {
-        athleteId: item.athlete_id,
+        competitorKey: item.competitor_key,
+        isYou: item.is_you === true,
         label: typeof item.label === "string" ? item.label : "Athlete",
         crewId: typeof item.crew_id === "string" ? item.crew_id : null,
         crewName: typeof item.crew_name === "string" ? item.crew_name : null,
-        matchId: item.match_id,
+        matchKey: item.match_key,
         matchType: item.match_type as ArenaMatchType,
         gameSlug: typeof item.game_slug === "string" ? item.game_slug : "just-lift",
-        eventId: typeof item.event_id === "string" ? item.event_id : null,
+        eventKey: typeof item.event_key === "string" ? item.event_key : null,
         score: typeof item.score === "number" ? item.score : null,
         comparableKey: typeof item.comparable_key === "string" ? item.comparable_key : "",
         measurementClass: (typeof item.measurement_class === "string"
@@ -230,11 +231,13 @@ export async function listArenaSeasonCompetitionRows(
   });
 }
 
+/** Service-role client only. The server evaluates achievements before granting. */
 export async function grantArenaAchievement(
   client: SupabaseTypedClient,
-  input: { type: string; title: string; seasonId: string | null }
+  input: { athleteId: string; type: string; title: string; seasonId: string | null }
 ): Promise<string | null> {
-  const { data, error } = await client.rpc("arena_grant_achievement", {
+  const { data, error } = await client.rpc("arena_grant_achievement_for", {
+    p_athlete_id: input.athleteId,
     p_achievement_type: input.type,
     p_title: input.title,
     p_season_id: input.seasonId,

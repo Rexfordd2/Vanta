@@ -46,6 +46,7 @@ export const ARENA_EVENT_JOIN_STATUSES = [
   "closed",
   "started",
   "full",
+  "rate_limited",
 ] as const;
 export type ArenaEventJoinStatus = (typeof ARENA_EVENT_JOIN_STATUSES)[number];
 

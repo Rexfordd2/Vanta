@@ -14,6 +14,7 @@ import { isArenaCameraGameSlug } from "@/lib/arena/game-definition";
 import { captureMovementTokenForExerciseType } from "@/lib/game/challenge-movement-map";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { getServerScoreWriter } from "@/lib/supabase/server-writer";
 import { getScoringModel } from "@/modules/scoring-models";
 import { calculateSessionScore, calculateTrendScore } from "@/modules/session-trends";
 import {
@@ -3121,9 +3122,22 @@ export async function submitChallengeAttemptAction(
   }
 
   try {
-    const created = await createChallengeAttempt(supabase, {
-      athlete_id: normalized.athleteId,
-      rep_analysis_id: normalized.repAnalysisId,
+    let repAnalysisId: string | null = null;
+    if (normalized.repAnalysisId) {
+      const { data: ownedAnalysis } = await supabase
+        .from("rep_analyses")
+        .select("id")
+        .eq("id", normalized.repAnalysisId)
+        .eq("athlete_id", user.id)
+        .maybeSingle();
+      repAnalysisId = ownedAnalysis?.id ?? null;
+    }
+    // Client-reported scores are practice history only; Arena never accepts them.
+    const created = await createChallengeAttempt(getServerScoreWriter(supabase), {
+      athlete_id: user.id,
+      score_authority: "practice",
+      score_status: "finalized",
+      rep_analysis_id: repAnalysisId,
       challenge_slug: normalized.challengeSlug,
       challenge_name: normalized.challengeName,
       exercise_type: normalized.exerciseType,

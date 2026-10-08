@@ -16,6 +16,8 @@ import {
   type JustLiftArenaResultView,
 } from "@/app/app/arena-just-lift-actions";
 import { ArenaChallengeSharePanel } from "@/components/arena/arena-challenge-join-screen";
+import { ArenaFailedAttemptCard } from "@/components/arena/arena-failed-attempt-card";
+import type { ArenaFailedAttemptView } from "@/lib/arena/party-ui";
 import { track } from "@/lib/analytics";
 
 function prCopy(status: JustLiftArenaResultView["prStatus"]): string {
@@ -52,9 +54,9 @@ export function JustLiftResultScreen({ attemptId }: { attemptId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<{
     message: string;
-    captureHref?: string;
     repCaptureId?: string | null;
   } | null>(null);
+  const [failed, setFailed] = useState<ArenaFailedAttemptView | null>(null);
   const [result, setResult] = useState<JustLiftArenaResultView | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [starting, startTransition] = useTransition();
@@ -86,10 +88,7 @@ export function JustLiftResultScreen({ attemptId }: { attemptId: string }) {
         return;
       }
       if (finalized.status === "failed") {
-        setPending({
-          message: finalized.message,
-          captureHref: finalized.captureHref,
-        });
+        setFailed(finalized);
         setLoading(false);
         return;
       }
@@ -136,18 +135,6 @@ export function JustLiftResultScreen({ attemptId }: { attemptId: string }) {
                 Not scored
               </p>
               <p className="text-sm text-fg-muted">{pending.message}</p>
-              {pending.captureHref ? (
-                <Link
-                  href={pending.captureHref as Route}
-                  className={linkButtonClasses({
-                    variant: "primary",
-                    fullWidth: true,
-                    className: "justify-center",
-                  })}
-                >
-                  Re-record
-                </Link>
-              ) : null}
               {pending.repCaptureId ? (
                 <Link
                   href={`/app/processing/${pending.repCaptureId}` as Route}
@@ -163,6 +150,7 @@ export function JustLiftResultScreen({ attemptId }: { attemptId: string }) {
             </div>
           </Card>
         ) : null}
+        {failed ? <ArenaFailedAttemptCard failed={failed} /> : null}
         {result ? (
           <>
             <Card flush accent="red">
