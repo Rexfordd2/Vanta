@@ -252,7 +252,7 @@ describe("POST /api/invite", () => {
     expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 
-  it("allows coach when role is only in user_metadata", async () => {
+  it("denies forged coach user_metadata when trusted role is absent", async () => {
     mockAuthGetUser.mockResolvedValueOnce({
       data: {
         user: {
@@ -272,9 +272,9 @@ describe("POST /api/invite", () => {
     const response = await POST(request as never);
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.invited).toBe(true);
-    expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
+    expect(response.status).toBe(403);
+    expect(body.invited).toBe(false);
+    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
   });
 
   it("returns success when invite is sent", async () => {
