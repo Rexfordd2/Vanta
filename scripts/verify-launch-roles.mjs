@@ -72,6 +72,11 @@ async function main() {
     Boolean(process.env[envName]?.trim())
   );
 
+  if (process.env.LAUNCH_REQUIRE_VERIFIED_ROLES === "1" && jobs.length !== ROLE_CHECKS.length) {
+    fail("Required QA accounts absent", "All athlete, coach, and admin fixtures must be configured for release verification.");
+    process.exit(1);
+  }
+
   if (jobs.length === 0) {
     skip("No LAUNCH_VERIFY_ROLE_* IDs configured — role checks skipped.");
     console.log("       Set any of the following in your shell to enable automated role checks:");
