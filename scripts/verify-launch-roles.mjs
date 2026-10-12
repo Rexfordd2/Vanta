@@ -3,7 +3,7 @@
  * verify-launch-roles.mjs
  *
  * Optional closed-beta safeguard: confirm that known Supabase user accounts have
- * the correct user_metadata.role JWT claim before invites are sent.
+ * the correct trusted app_metadata.role claim before invites are sent.
  *
  * Configure by setting any of these in the operator shell:
  *   LAUNCH_VERIFY_ROLE_COACH_ID    UUID of a user who should have role="coach"
@@ -116,7 +116,7 @@ async function main() {
     if (error) {
       fail(
         `${label}: API error — ${error.message}`,
-        `Confirm the UUID is correct: ${userId}\n` +
+        `Confirm the independently reviewed account UUID is correct.\n` +
         "Find it: Supabase dashboard → Authentication → Users → copy UUID.\n" +
         `Also confirm NEXT_PUBLIC_SUPABASE_URL points at the correct project.`
       );
@@ -126,7 +126,7 @@ async function main() {
     const user = data?.user;
     if (!user) {
       fail(
-        `${label}: user not found (UUID: ${userId})`,
+        `${label}: Auth account not found`,
         `Check the UUID value in ${envName} — it may belong to a different project or\n` +
         "have been deleted. Find the correct UUID:\n" +
         "  Supabase dashboard → Authentication → Users → copy UUID"
@@ -134,20 +134,20 @@ async function main() {
       continue;
     }
 
-    const actualRole = user.user_metadata?.role;
+    const actualRole = user.app_metadata?.role;
     if (actualRole !== expectedRole) {
       fail(
-        `${label}: got user_metadata.role=${JSON.stringify(actualRole)}`,
+        `${label}: unverified trusted role=${JSON.stringify(actualRole)}`,
         `Fix in Supabase dashboard:\n` +
-        `  Authentication → Users → select this user → Raw user metadata\n` +
-        `  Change the "role" field to "${expectedRole}", then save.\n` +
+        `  Authentication → Users → verify the independently reviewed server-managed app metadata\n` +
+        `  Do not change any roles until the trusted invitation and owner records are verified.\n` +
         `After saving, the user must sign out and back in to refresh their JWT.\n` +
-        `Until they re-login the old role is still active in their session.`
+        `Untrusted user_metadata must never be promoted or used for authorization.`
       );
       continue;
     }
 
-    pass(`${label} confirmed (user: ${user.email ?? userId})`);
+    pass(`${label} verified from trusted Auth app_metadata.role`);
   }
 
   // ── Summary ────────────────────────────────────────────────────────────────
