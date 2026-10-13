@@ -15,14 +15,14 @@ Allowed values: `athlete` | `coach` | `admin`.
 
 1. **Sign-up** (self-serve) or **invite** from a coach (`POST /api/invite`).
 2. On invite, the trusted server assigns `app_metadata.role` to `athlete` and links the coach in metadata (see `src/app/api/invite/route.ts`).
-3. After sign-in, middleware allows `/app/*` only when `user_metadata.role === "athlete"`.
+3. After sign-in, middleware allows `/app/*` only when `app_metadata.role === "athlete"`.
 
 If an athlete lands on `/coach` or is bounced at `/app`, verify the account and server-managed `app_metadata.role` against a trusted invitation (and refresh the session after fixes).
 
 ## Coach
 
 1. **Sign-up** as coach (`src/app/(auth)/signup` with role coach) or provision via your ops process.
-2. Middleware allows `/coach/*` only when `user_metadata.role === "coach"`.
+2. Middleware allows `/coach/*` only when `app_metadata.role === "coach"`.
 
 Coaches use `POST /api/invite` (requires coach JWT) to invite athletes.
 

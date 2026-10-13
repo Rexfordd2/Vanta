@@ -26,7 +26,7 @@ import {
  *
  * PRODUCTION MODE  (NEXT_PUBLIC_DEMO_MODE=false, the default)
  *   Every protected route is validated against a real Supabase session.
- *   Role is read via getSessionRole (`app_metadata.role` then `user_metadata.role`),
+ *   Role is read via getSessionRole (`app_metadata.role` only),
  *   so no extra DB round-trip is needed inside the middleware hot path.
  *
  * Protected route rules:
