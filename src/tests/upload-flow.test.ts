@@ -232,7 +232,7 @@ function makeAuthClient(
   const client = {
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: userId, user_metadata: { role } } },
+        data: { user: { id: userId, app_metadata: { role }, user_metadata: { role } } },
         error: null,
       }),
     },
@@ -256,7 +256,7 @@ function makeAuthClientForVideoAnalyzeResult(
   return {
     auth: {
       getUser: vi.fn().mockResolvedValue({
-        data: { user: { id: userId, user_metadata: { role: "athlete" } } },
+        data: { user: { id: userId, app_metadata: { role: "athlete" }, user_metadata: { role: "athlete" } } },
         error: null,
       }),
     },
@@ -739,7 +739,7 @@ describe("stampRepVideoUploadAction", () => {
     mockedCreateClient.mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: ATHLETE_ID, user_metadata: { role: "athlete" } } },
+          data: { user: { id: ATHLETE_ID, app_metadata: { role: "athlete" }, user_metadata: { role: "athlete" } } },
           error: null,
         }),
       },
@@ -805,7 +805,7 @@ describe("stampRepVideoUploadAction", () => {
     mockedCreateClient.mockResolvedValue({
       auth: {
         getUser: vi.fn().mockResolvedValue({
-          data: { user: { id: ATHLETE_ID, user_metadata: { role: "athlete" } } },
+          data: { user: { id: ATHLETE_ID, app_metadata: { role: "athlete" }, user_metadata: { role: "athlete" } } },
           error: null,
         }),
       },
