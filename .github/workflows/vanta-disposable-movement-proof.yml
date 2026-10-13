@@ -1,0 +1,120 @@
+name: Vanta disposable movement proof
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/vanta-disposable-movement-proof.yml"
+      - "src/tests/disposable-movement-proof.test.ts"
+      - "src/tests/pose-proof-entry.ts"
+      - "src/lib/auth/session-role.ts"
+      - "src/lib/capture/**"
+      - "src/modules/rep-processing/**"
+      - "src/modules/analysis-adapters/**"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+
+permissions:
+  contents: read
+
+jobs:
+  movement-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependency lockfile
+        run: npm ci
+
+      - name: Set up official Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+
+      - name: Refuse hosted project fingerprints before starting
+        run: |
+          python3 - << 'PY'
+          import os
+          banned = (
+              "puwjpnmlfwaxtrjtxxsj",
+              "juyggnkcwfwdbhguzdgn",
+              "neon.tech",
+              "ep-rough-shadow",
+              "ep-spring-base",
+          )
+          for key, value in os.environ.items():
+              lowered = (value or "").lower()
+              for item in banned:
+                  if item in lowered:
+                      raise SystemExit(f"refusing environment variable {key}")
+          text = open("supabase/config.toml", encoding="utf-8").read()
+          if 'project_id = "vanta-disposable"' not in text:
+              raise SystemExit("config project_id is not the disposable local name")
+          if 'project_id = "puwjpnmlfwaxtrjtxxsj"' in text:
+              raise SystemExit("config assigns the hosted project ref")
+          print("environment identity accepted")
+          PY
+
+      - name: Install ffmpeg and Playwright Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npx playwright install --with-deps chromium
+
+      - name: Download the consented public test clip
+        run: |
+          mkdir -p /tmp/vanta-fixtures
+          curl -fsSL -o /tmp/vanta-fixtures/plos-running.ogv \
+            "https://upload.wikimedia.org/wikipedia/commons/d/dd/Humans-Running-in-Place-on-Water-at-Simulated-Reduced-Gravity-pone.0037300.s002.ogv"
+          ffmpeg -y -i /tmp/vanta-fixtures/plos-running.ogv -t 6 -an -c:v libx264 -pix_fmt yuv420p \
+            /tmp/vanta-fixtures/first-step-sample.mp4
+          test -s /tmp/vanta-fixtures/first-step-sample.mp4
+
+      - name: Start disposable Auth, PostgREST, Postgres, and Storage
+        env:
+          CI: "true"
+        run: |
+          supabase start -x realtime,imgproxy,studio,edge-runtime,logflare,vector,supavisor,postgres-meta,mailpit
+          supabase status -o json > "$RUNNER_TEMP/vanta-status.json"
+          chmod 600 "$RUNNER_TEMP/vanta-status.json"
+          python3 - << 'PY'
+          import json, os
+          from urllib.parse import urlparse
+          path = os.environ["RUNNER_TEMP"] + "/vanta-status.json"
+          raw = open(path, encoding="utf-8").read()
+          banned = (
+              "puwjpnmlfwaxtrjtxxsj",
+              "juyggnkcwfwdbhguzdgn",
+              "neon.tech",
+              "ep-rough-shadow",
+              "ep-spring-base",
+          )
+          lowered = raw.lower()
+          for item in banned:
+              if item in lowered:
+                  raise SystemExit(f"status names a banned target: {item}")
+          status = json.loads(raw)
+          api = urlparse(status["API_URL"])
+          db = urlparse(status["DB_URL"])
+          if api.hostname not in ("127.0.0.1", "localhost"):
+              raise SystemExit("API host is not loopback")
+          if db.hostname not in ("127.0.0.1", "localhost"):
+              raise SystemExit("database host is not loopback")
+          if api.scheme != "http":
+              raise SystemExit("API is not local http")
+          print(f"loopback api {api.hostname} db {db.hostname}{db.path}")
+          PY
+
+      - name: Prove upload, MediaPipe, review, retry, and isolation
+        env:
+          CI: "true"
+          VANTA_DISPOSABLE_MOVEMENT_PROOF: "true"
+          VANTA_STATUS_FILE: ${{ runner.temp }}/vanta-status.json
+          VANTA_TEST_VIDEO: /tmp/vanta-fixtures/first-step-sample.mp4
+        run: npx vitest run src/tests/disposable-movement-proof.test.ts --testTimeout=180000
