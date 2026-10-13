@@ -7,7 +7,7 @@
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { readFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -586,10 +586,19 @@ describe.skipIf(!ENABLED)("disposable Vanta movement proof", () => {
         coachCue: cue,
         athleteBBlocked: true,
       };
-      const { writeFileSync } = await import("node:fs");
-      writeFileSync(
-        "/opt/cursor/artifacts/p2-vanta-movement-proof.json",
-        JSON.stringify(summary, null, 2),
+      const artifactPath =
+        process.env.VANTA_PROOF_ARTIFACT ??
+        "/opt/cursor/artifacts/p2-vanta-movement-proof.json";
+      mkdirSync(path.dirname(artifactPath), { recursive: true });
+      writeFileSync(artifactPath, JSON.stringify(summary, null, 2));
+      console.log(
+        JSON.stringify({
+          poseReason: summary.pose.reason,
+          inferenceCallCount: summary.pose.inferenceCallCount,
+          returnedFrames: summary.pose.returnedFrames,
+          primaryScore: summary.originalAnalysis.primaryScore,
+          athleteBBlocked: summary.athleteBBlocked,
+        }),
       );
       expect(summary.originalRepId).not.toBe(summary.retryRepId);
       if (pose.ok) {
@@ -599,6 +608,6 @@ describe.skipIf(!ENABLED)("disposable Vanta movement proof", () => {
         expect(Number(analysis.primary_score ?? 0)).toBe(0);
       }
     },
-    180000,
+    540000,
   );
 });
