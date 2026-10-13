@@ -33,10 +33,10 @@ follow in a fast-follow patch.
 | # | Check | Status | Notes |
 |---|-------|--------|-------|
 | 2.1 | `NEXT_PUBLIC_DEMO_MODE=false` in production | 🔴 | Enables auth gates |
-| 2.2 | Middleware `@supabase/ssr` auth implemented and tested | ✅ | JWT validated via `getUser()`, role from `user_metadata` |
+| 2.2 | Middleware `@supabase/ssr` auth implemented and tested | ✅ | JWT validated via `getUser()`, role from `app_metadata` |
 | 2.3 | Invite flow tested end-to-end with a real email | 🟡 | `POST /api/invite` → Supabase admin invite → `/auth/callback` → `/invite` |
 | 2.4 | Founding coach accounts pre-created via seed script | 🟡 | `npm run seed:demo` against prod |
-| 2.5 | `/internal/*` admin-only in middleware (`user_metadata.role === "admin"`) | 🔴 | No env-based bypass; create admin users in Supabase and sign in before visiting `/internal/*` |
+| 2.5 | `/internal/*` admin-only in middleware (`app_metadata.role === "admin"`) | 🔴 | No env-based bypass; set trusted `app_metadata.role` and sign in again before visiting `/internal/*` |
 
 ---
 

@@ -21,7 +21,7 @@
  *   0  All configured checks passed, or nothing to verify
  *   1  One or more checks failed, or required env vars missing when IDs are set
  *
- * See docs/auth-roles-onboarding.md for how to set user_metadata.role.
+ * See docs/auth-roles-onboarding.md for how to set app_metadata.role.
  */
 
 import { createClient } from "@supabase/supabase-js";
