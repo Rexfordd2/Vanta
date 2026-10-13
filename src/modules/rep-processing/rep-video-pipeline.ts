@@ -9,6 +9,7 @@ import { buildRepPoseSidecarPath } from "@/lib/supabase/storage";
 import { replacePoseFramesForRep } from "@/lib/supabase/repositories/sessions";
 import { runAnalysisForCaptureId } from "@/lib/rep-analysis/run-analysis-for-capture";
 import { probeMp4Buffer } from "@/lib/video/mp4-metadata";
+import { videoProbeRangeHeader } from "@/lib/video/probe-range";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { after } from "next/server";
 
@@ -18,6 +19,9 @@ const LEASE_MS = 10 * 60 * 1000;
 const PIPELINE_DEDUP_MS = 8_000;
 
 const TERMINAL = new Set<string>(["completed", "published", "needs_review", "graded"]);
+
+/** A hung range used to wait for the storage proxy's 60s close. */
+const VIDEO_PROBE_FETCH_MS = 8_000;
 
 function logStep(repCaptureId: string, step: string, detail?: Record<string, unknown>) {
   console.info(`[rep-video-pipeline] ${step}`, { repCaptureId, ...detail });
@@ -79,6 +83,20 @@ async function patchRepUploadMetadata(
   }
 }
 
+function probeErrorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function fetchBounded(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), VIDEO_PROBE_FETCH_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchVideoHeadForProbe(
   client: SupabaseTypedClient,
   repCaptureId: string,
@@ -91,21 +109,39 @@ async function fetchVideoHeadForProbe(
     return null;
   }
 
+  let contentLength: number | null = null;
   try {
-    const res = await fetch(data.signedUrl, {
-      headers: { Range: "bytes=0-8388607" },
+    const head = await fetchBounded(data.signedUrl, { method: "HEAD" });
+    if (!head.ok) {
+      logStep(repCaptureId, "video_probe_head_failed", { status: head.status });
+      return null;
+    }
+    const parsed = Number(head.headers.get("content-length"));
+    if (Number.isFinite(parsed) && parsed > 0) contentLength = parsed;
+  } catch (err) {
+    logStep(repCaptureId, "video_probe_head_exception", {
+      message: probeErrorMessage(err),
     });
+    return null;
+  }
 
+  const range = contentLength == null ? null : videoProbeRangeHeader(contentLength);
+  if (!range) {
+    logStep(repCaptureId, "video_probe_length_unknown", {});
+    return null;
+  }
+
+  try {
+    const res = await fetchBounded(data.signedUrl, { headers: { Range: range } });
     if (!res.ok) {
       logStep(repCaptureId, "video_probe_fetch_failed", { status: res.status });
       return null;
     }
-
     const ab = await res.arrayBuffer();
     return new Uint8Array(ab);
   } catch (err) {
     logStep(repCaptureId, "video_probe_fetch_exception", {
-      message: err instanceof Error ? err.message : String(err),
+      message: probeErrorMessage(err),
     });
     return null;
   }

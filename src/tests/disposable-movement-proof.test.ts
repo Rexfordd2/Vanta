@@ -19,6 +19,14 @@ import { runRepVideoPipelineWithClient } from "@/modules/rep-processing/rep-vide
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 
 const ENABLED = process.env.VANTA_DISPOSABLE_MOVEMENT_PROOF === "true";
+
+function movementProofArtifactPath(): string {
+  const configured = process.env.VANTA_PROOF_ARTIFACT?.trim();
+  if (configured) return configured;
+  const runnerTemp = process.env.RUNNER_TEMP?.trim();
+  if (runnerTemp) return path.join(runnerTemp, "p2-vanta-movement-proof.json");
+  return path.join(process.cwd(), ".artifacts", "p2-vanta-movement-proof.json");
+}
 const BANNED = [
   "puwjpnmlfwaxtrjtxxsj",
   "juyggnkcwfwdbhguzdgn",
@@ -586,9 +594,7 @@ describe.skipIf(!ENABLED)("disposable Vanta movement proof", () => {
         coachCue: cue,
         athleteBBlocked: true,
       };
-      const artifactPath =
-        process.env.VANTA_PROOF_ARTIFACT ??
-        "/opt/cursor/artifacts/p2-vanta-movement-proof.json";
+      const artifactPath = movementProofArtifactPath();
       mkdirSync(path.dirname(artifactPath), { recursive: true });
       writeFileSync(artifactPath, JSON.stringify(summary, null, 2));
       console.log(
