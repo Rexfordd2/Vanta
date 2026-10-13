@@ -532,7 +532,10 @@ export async function extractClientPoseFromVideoFile(
       const canvas = document.createElement("canvas");
       canvas.width = videoWidth;
       canvas.height = videoHeight;
-      const ctx = canvas.getContext("2d", { willReadFrequently: false });
+      // The landmarker reads every sample back. A GPU-backed canvas stalls
+      // that read on software GL and can burn the whole extraction budget
+      // before the first inference returns.
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
       if (!ctx || canvas.width <= 0 || canvas.height <= 0) {
         return emptyResult("zero_dimensions", durationMs, {
           initializationMs,

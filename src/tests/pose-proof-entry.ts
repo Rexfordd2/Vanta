@@ -55,6 +55,11 @@ window.runPoseProof = async (file: File) => {
   const result = await extractClientPoseFromVideoFile(file, {
     movementId: "first-step-acceleration",
     cameraAngle: "side",
+    // The athlete budget stays 35s. A hosted runner's software GL can spend
+    // that entire budget inside one detect() call, so this proof allows a
+    // bounded 8-sample run to finish and still returns the real gate result.
+    timeoutMs: 420_000,
+    maxSamples: 8,
   });
   const initProbe = result.ok ? null : await probeInit();
   return {

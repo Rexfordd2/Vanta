@@ -117,4 +117,4 @@ jobs:
           VANTA_DISPOSABLE_MOVEMENT_PROOF: "true"
           VANTA_STATUS_FILE: ${{ runner.temp }}/vanta-status.json
           VANTA_TEST_VIDEO: /tmp/vanta-fixtures/first-step-sample.mp4
-        run: npx vitest run src/tests/disposable-movement-proof.test.ts --testTimeout=180000
+        run: npx vitest run src/tests/disposable-movement-proof.test.ts --testTimeout=540000

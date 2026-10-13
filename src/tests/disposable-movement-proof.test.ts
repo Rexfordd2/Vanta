@@ -334,7 +334,7 @@ describe.skipIf(!ENABLED)("disposable Vanta movement proof", () => {
 
       const browser = await chromium.launch({
         headless: true,
-        args: ["--disable-gpu"],
+        args: ["--disable-gpu", "--disable-dev-shm-usage"],
       });
       let pose: {
         ok: boolean;
@@ -360,7 +360,7 @@ describe.skipIf(!ENABLED)("disposable Vanta movement proof", () => {
             browserNotes.push(`http ${response.status()} ${response.url()}`);
           }
         });
-        page.setDefaultTimeout(120000);
+        page.setDefaultTimeout(480000);
         await page.goto(poseUrl);
         await page.waitForFunction(() => typeof window.runPoseProof === "function");
         await page.setInputFiles("#file", videoPath);
