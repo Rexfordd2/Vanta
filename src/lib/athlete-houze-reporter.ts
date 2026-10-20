@@ -185,7 +185,7 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
     eventId: `vanta-assessment-${input.sourceRecordId}`,
     eventType: "performance.assessment.completed",
     sourceSystem: "vanta",
-    sourceEnvironment: input.environment ?? "production",
+    sourceEnvironment: input.environment ?? "local",
     externalAthleteId: input.externalAthleteId,
     occurredAt: input.occurredAt,
     receivedAt: reportedAt,

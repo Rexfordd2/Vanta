@@ -52,6 +52,14 @@ describe("Athlete Houze Vanta reporter", () => {
     expect(JSON.stringify(first)).not.toContain("school");
   });
 
+  it("labels a report local when the caller omits the environment", () => {
+    const { environment: _environment, ...unlabeled } = assessment;
+    expect(buildVantaAssessmentReport(unlabeled).sourceEnvironment).toBe("local");
+    expect(buildVantaAssessmentReport(assessment).sourceEnvironment).toBe(
+      "production",
+    );
+  });
+
   it("does not deliver in canary mode for a different athlete", async () => {
     const prior = { ...process.env };
     process.env.ATHLETE_HOUZE_REPORT_URL =
