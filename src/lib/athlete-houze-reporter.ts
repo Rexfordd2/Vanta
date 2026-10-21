@@ -158,6 +158,66 @@ export async function sendAthleteHouzeReport(
   };
 }
 
+export type LinkResult =
+  | { ok: true; status: number; reattachedCount: number }
+  | { ok: false; status: number | null; error: string };
+
+/** The pairing route sits beside the report route on the same Athlete Houze host. */
+export function athleteHouzeLinkEndpoint(reportEndpoint: string): string {
+  const url = new URL(reportEndpoint);
+  url.pathname = "/api/integrations/vanta/complete-link";
+  url.search = "";
+  return url.toString();
+}
+
+/**
+ * Redeems an Athlete Houze pairing code for the signed-in Vanta user. The
+ * caller must pass `athleteConsent: true` only after that user confirmed
+ * sharing. One attempt: the code is single-use, so a retry cannot help.
+ */
+export async function completeAthleteHouzeLink(
+  input: {
+    connectCode: string;
+    vantaAthleteId: string;
+    athleteConsent: true;
+    backfillConsented?: boolean;
+  },
+  config: Pick<ReporterConfig, "endpoint" | "hmacSecret" | "fetchImpl">,
+): Promise<LinkResult> {
+  const rawBody = JSON.stringify({
+    connectCode: input.connectCode.trim().toUpperCase(),
+    externalAthleteId: input.vantaAthleteId,
+    athleteConsent: input.athleteConsent,
+    backfillConsented: input.backfillConsented ?? false,
+  });
+  const timestamp = Math.floor(Date.now() / 1000);
+  const signature = signAthleteHouzeBody(rawBody, timestamp, config.hmacSecret);
+  const fetchImpl = config.fetchImpl ?? fetch;
+  try {
+    const response = await fetchImpl(athleteHouzeLinkEndpoint(config.endpoint), {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        "content-type": "application/json",
+        "x-ah-timestamp": String(timestamp),
+        "x-ah-signature": `sha256=${signature}`,
+        "x-ah-source": "vanta",
+      },
+      body: rawBody,
+    });
+    const body = (await response.json().catch(() => null)) as {
+      code?: string;
+      reattachedCount?: number;
+    } | null;
+    if (response.ok) {
+      return { ok: true, status: response.status, reattachedCount: body?.reattachedCount ?? 0 };
+    }
+    return { ok: false, status: response.status, error: body?.code ?? `http_${response.status}` };
+  } catch (error) {
+    return { ok: false, status: null, error: error instanceof Error ? error.name : "network_error" };
+  }
+}
+
 export function sourceEnvironment(
   env: ReporterEnvironment = process.env,
 ): VantaAssessmentReport["environment"] {

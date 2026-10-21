@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildVantaAssessmentReport,
+  completeAthleteHouzeLink,
   loadAthleteHouzeReporterConfig,
   reportVantaAssessmentToAthleteHouze,
   sendAthleteHouzeReport,
@@ -118,5 +119,57 @@ describe("Athlete Houze Vanta reporter", () => {
       .update(JSON.stringify(report))
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+  });
+
+  it("redeems a pairing code once, signed, at the link route beside the report route", async () => {
+    const secret = "test-secret-do-not-use-in-production";
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        new Response('{"status":"linked","reattachedCount":0}', { status: 200 }),
+      );
+    const result = await completeAthleteHouzeLink(
+      {
+        connectCode: " ahva-abcd-efgh ",
+        vantaAthleteId: assessment.sourceAthleteId,
+        athleteConsent: true,
+      },
+      { endpoint: "https://example.test/api/app-reports?x=1", hmacSecret: secret, fetchImpl },
+    );
+
+    expect(result).toEqual({ ok: true, status: 200, reattachedCount: 0 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, request] = fetchImpl.mock.calls[0];
+    expect(url).toBe("https://example.test/api/integrations/vanta/complete-link");
+    expect(JSON.parse(request.body)).toEqual({
+      connectCode: "AHVA-ABCD-EFGH",
+      externalAthleteId: assessment.sourceAthleteId,
+      athleteConsent: true,
+      backfillConsented: false,
+    });
+    const expected = createHmac("sha256", secret)
+      .update(`${request.headers["x-ah-timestamp"]}.`)
+      .update(request.body)
+      .digest("hex");
+    expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+    expect(request.headers["x-ah-source"]).toBe("vanta");
+  });
+
+  it("reports a refused pairing without retrying", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        new Response('{"code":"CONNECT_CODE_EXPIRED"}', { status: 410 }),
+      );
+    const result = await completeAthleteHouzeLink(
+      {
+        connectCode: "AHVA-ABCD-EFGH",
+        vantaAthleteId: assessment.sourceAthleteId,
+        athleteConsent: true,
+      },
+      { endpoint: "https://example.test/api/app-reports", hmacSecret: "s", fetchImpl },
+    );
+    expect(result).toEqual({ ok: false, status: 410, error: "CONNECT_CODE_EXPIRED" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
