@@ -69,9 +69,13 @@ import {
   untrustedOriginResponse,
 } from "@/lib/server/request-origin";
 import {
-  reportVantaAssessmentToAthleteHouze,
+  reportPersistedVantaAssessment,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
+import {
+  readHouzeEnrollmentStatus,
+  type EnrollmentWriter,
+} from "@/lib/athlete-houze-enrollment";
 
 // ─── Request Validation ───────────────────────────────────────────────────────
 
@@ -476,7 +480,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await reportVantaAssessmentToAthleteHouze({
+    const enrollment = await readHouzeEnrollmentStatus(
+      supabase as unknown as EnrollmentWriter,
+      userId,
+    );
+    await reportPersistedVantaAssessment({
       sourceRecordId: repAnalysisId,
       repCaptureId: body.repCaptureId,
       sourceAthleteId: userId,
@@ -487,7 +495,7 @@ export async function POST(req: NextRequest) {
       analysisStatus: payload.analysis.status ?? "unknown",
       manualReviewRequired: validated.data.confidenceRating.requiresReview,
       environment: sourceEnvironment(),
-    });
+    }, { enrollment });
   } catch {
     // Fail open for the accepted Vanta transaction.
   }

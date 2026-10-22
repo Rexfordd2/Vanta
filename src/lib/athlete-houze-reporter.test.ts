@@ -6,6 +6,7 @@ import {
   loadAthleteHouzeLinkConfig,
   loadAthleteHouzeReporterConfig,
   reportConsentedVantaAssessment,
+  reportPersistedVantaAssessment,
   reportVantaAssessmentToAthleteHouze,
   sendAthleteHouzeReport,
 } from "./athlete-houze-reporter";
@@ -186,6 +187,34 @@ describe("Athlete Houze Vanta reporter", () => {
       expect(body.evidencePayload.attributes.synthetic_test_data).toBe(false);
       expect(body.externalAthleteId).toBe(assessment.sourceAthleteId);
       expect(request.headers["x-ah-source"]).toBe("vanta");
+    } finally {
+      process.env = prior;
+    }
+  });
+
+  it("does not send a real assessment until the athlete enrollment is linked", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 201 }));
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    delete process.env.ATHLETE_HOUZE_REPORTING_MODE;
+    const { externalAthleteId: _ignored, ...source } = assessment;
+    try {
+      const skipped = await reportPersistedVantaAssessment(
+        { ...source, environment: "production" },
+        { enrollment: "missing", fetchImpl },
+      );
+      expect(skipped).toEqual({ ok: false, skipped: true, reason: "not_linked" });
+      expect(fetchImpl).not.toHaveBeenCalled();
+
+      const sent = await reportPersistedVantaAssessment(
+        { ...source, environment: "production" },
+        { enrollment: "linked", fetchImpl },
+      );
+      expect(sent).toMatchObject({ ok: true, status: 201 });
+      const calls = fetchImpl.mock.calls as unknown as Array<[string, { body: string }]>;
+      const body = JSON.parse(calls[0]![1].body);
+      expect(body.evidencePayload.attributes.synthetic_test_data).toBe(false);
     } finally {
       process.env = prior;
     }

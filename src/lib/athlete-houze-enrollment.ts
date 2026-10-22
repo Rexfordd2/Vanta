@@ -2,6 +2,17 @@ export type HouzeEnrollmentStatus = "pending" | "linked" | "disconnected";
 
 export type EnrollmentWriter = {
   from: (table: "athlete_houze_enrollments") => {
+    select: (columns: "status") => {
+      eq: (
+        column: "vanta_user_id",
+        value: string,
+      ) => {
+        maybeSingle: () => Promise<{
+          data: { status: HouzeEnrollmentStatus } | null;
+          error: { message: string } | null;
+        }>;
+      };
+    };
     upsert: (
       row: {
         vanta_user_id: string;
@@ -14,6 +25,19 @@ export type EnrollmentWriter = {
     ) => Promise<{ error: { message: string } | null }>;
   };
 };
+
+export async function readHouzeEnrollmentStatus(
+  client: EnrollmentWriter,
+  vantaUserId: string,
+): Promise<"linked" | "missing"> {
+  const { data, error } = await client
+    .from("athlete_houze_enrollments")
+    .select("status")
+    .eq("vanta_user_id", vantaUserId)
+    .maybeSingle();
+  if (error || data?.status !== "linked") return "missing";
+  return "linked";
+}
 
 /** Stores the Houze acknowledgement. A write failure must not be shown as connected. */
 export async function recordLinkedEnrollment(
