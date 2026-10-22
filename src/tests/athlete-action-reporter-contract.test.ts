@@ -14,7 +14,7 @@ describe("athlete analysis reporting contract", () => {
   it("reports only after the shared analysis helper persists its result", () => {
     const persistedAt = helperSource.indexOf("writeRepAnalysis(writer, payload)");
     const reportedAt = helperSource.indexOf(
-      "reportPersistedVantaAssessment({",
+      "reportPersistedVantaAssessment(assessment",
       persistedAt
     );
     expect(persistedAt).toBeGreaterThanOrEqual(0);
@@ -22,6 +22,7 @@ describe("athlete analysis reporting contract", () => {
     expect(helperSource).toContain("sourceAthleteId: userId");
     expect(helperSource).toContain("sourceRecordId: written.analysis.id");
     expect(helperSource).toContain("readHouzeEnrollmentStatus");
+    expect(helperSource.indexOf("rememberConsentedVantaDelivery(", reportedAt)).toBeGreaterThan(reportedAt);
   });
 
   it("gates the operator canary to the configured source UUID", () => {

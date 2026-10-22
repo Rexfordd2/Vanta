@@ -369,21 +369,26 @@ export async function reportConsentedVantaAssessment(
  * Canary delivery stays first. A real athlete is reported only after that
  * athlete's enrollment is already linked. An unlinked account is not sent.
  */
+export type PersistedDeliveryResult =
+  | (DeliveryResult & { audience: "canary" | "consented" })
+  | { ok: false; skipped: true; reason: string; audience: "canary" | "consented" };
+
 export async function reportPersistedVantaAssessment(
   input: Omit<VantaAssessmentReport, "externalAthleteId" | "syntheticTestData">,
   opts: { enrollment: "linked" | "missing"; fetchImpl?: typeof fetch },
-): Promise<DeliveryResult | { ok: false; skipped: true; reason: string }> {
+): Promise<PersistedDeliveryResult> {
   const canary = await reportVantaAssessmentToAthleteHouze(input);
-  if (!("skipped" in canary)) return canary;
+  if (!("skipped" in canary)) return { ...canary, audience: "canary" as const };
   if (canary.reason !== "not_synthetic_canary" && canary.reason !== "reporter_disabled") {
-    return canary;
+    return { ...canary, audience: "canary" as const };
   }
   if (opts.enrollment !== "linked") {
-    return { ok: false, skipped: true, reason: "not_linked" };
+    return { ok: false, skipped: true, reason: "not_linked", audience: "consented" as const };
   }
-  return reportConsentedVantaAssessment(
+  const consented = await reportConsentedVantaAssessment(
     { ...input, athleteConsent: true },
     { fetchImpl: opts.fetchImpl },
   );
+  return { ...consented, audience: "consented" as const };
 }
 

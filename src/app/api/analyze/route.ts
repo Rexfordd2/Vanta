@@ -72,6 +72,7 @@ import {
   reportPersistedVantaAssessment,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
+import { rememberConsentedVantaDelivery } from "@/lib/athlete-houze-outbox-store";
 import {
   readHouzeEnrollmentStatus,
   type EnrollmentWriter,
@@ -484,7 +485,7 @@ export async function POST(req: NextRequest) {
       supabase as unknown as EnrollmentWriter,
       userId,
     );
-    await reportPersistedVantaAssessment({
+    const assessment = {
       sourceRecordId: repAnalysisId,
       repCaptureId: body.repCaptureId,
       sourceAthleteId: userId,
@@ -495,7 +496,13 @@ export async function POST(req: NextRequest) {
       analysisStatus: payload.analysis.status ?? "unknown",
       manualReviewRequired: validated.data.confidenceRating.requiresReview,
       environment: sourceEnvironment(),
-    }, { enrollment });
+    };
+    const delivery = await reportPersistedVantaAssessment(assessment, { enrollment });
+    try {
+      await rememberConsentedVantaDelivery({ enrollment, assessment, delivery });
+    } catch {
+      // A queue miss leaves the persisted analysis in place.
+    }
   } catch {
     // Fail open for the accepted Vanta transaction.
   }

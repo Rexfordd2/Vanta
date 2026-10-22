@@ -208,7 +208,7 @@ describe("Athlete Houze Vanta reporter", () => {
         { ...source, environment: "production" },
         { enrollment: "missing", fetchImpl },
       );
-      expect(skipped).toEqual({ ok: false, skipped: true, reason: "not_linked" });
+      expect(skipped).toEqual({ ok: false, skipped: true, reason: "not_linked", audience: "consented" });
       expect(fetchImpl).not.toHaveBeenCalled();
 
       const sent = await reportPersistedVantaAssessment(
