@@ -13,7 +13,11 @@ export const APP_ERROR_CODES = [
   "SPOTIFY_SEARCH_FAILED",
   "SPOTIFY_BPM_UNAVAILABLE",
   "UNAUTHORIZED",
+  "FORBIDDEN",
   "VALIDATION_ERROR",
+  "NOT_CONFIGURED",
+  "LINK_REFUSED",
+  "ENROLLMENT_UNSTORED",
   "RATE_LIMITED",
 ] as const;
 
@@ -48,7 +52,12 @@ export const FRIENDLY_MESSAGES: Record<AppErrorCode, string> = {
   SPOTIFY_BPM_UNAVAILABLE:
     "Track found, but tempo (BPM) couldn’t be detected automatically. You can enter BPM manually.",
   UNAUTHORIZED: "Sign in again to continue.",
+  FORBIDDEN: "This account cannot confirm that share.",
   VALIDATION_ERROR: "Some information looks incorrect. Check your input and try again.",
+  NOT_CONFIGURED: "Athlete Houze sharing is not configured on this deployment.",
+  LINK_REFUSED: "Athlete Houze did not accept this code.",
+  ENROLLMENT_UNSTORED:
+    "Athlete Houze accepted the link, but Vanta could not store it. Retry before treating sharing as connected.",
   RATE_LIMITED: "Too many requests. Try again in a moment.",
 };
 

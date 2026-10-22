@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildVantaAssessmentReport,
   completeAthleteHouzeLink,
+  loadAthleteHouzeLinkConfig,
   loadAthleteHouzeReporterConfig,
+  reportConsentedVantaAssessment,
   reportVantaAssessmentToAthleteHouze,
   sendAthleteHouzeReport,
 } from "./athlete-houze-reporter";
@@ -153,6 +155,40 @@ describe("Athlete Houze Vanta reporter", () => {
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
     expect(request.headers["x-ah-source"]).toBe("vanta");
+  });
+
+  it("builds a consented assessment without the synthetic canary flag", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 201 }));
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    delete process.env.ATHLETE_HOUZE_REPORTING_MODE;
+    try {
+      expect(loadAthleteHouzeLinkConfig()).toEqual({
+        endpoint: "https://example.test/api/app-reports",
+        hmacSecret: "test-secret",
+      });
+      const { externalAthleteId: _ignored, ...source } = assessment;
+      const result = await reportConsentedVantaAssessment(
+        {
+          ...source,
+          athleteConsent: true,
+          environment: "production",
+        },
+        { fetchImpl },
+      );
+      expect(result).toMatchObject({ ok: true, status: 201 });
+      const calls = fetchImpl.mock.calls as unknown as Array<
+        [string, { body: string; headers: Record<string, string> }]
+      >;
+      const request = calls[0]![1];
+      const body = JSON.parse(request.body);
+      expect(body.evidencePayload.attributes.synthetic_test_data).toBe(false);
+      expect(body.externalAthleteId).toBe(assessment.sourceAthleteId);
+      expect(request.headers["x-ah-source"]).toBe("vanta");
+    } finally {
+      process.env = prior;
+    }
   });
 
   it("reports a refused pairing without retrying", async () => {

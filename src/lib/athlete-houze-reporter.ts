@@ -34,6 +34,8 @@ export type VantaAssessmentReport = {
   analysisStatus: string;
   manualReviewRequired: boolean;
   environment?: "local" | "test" | "staging" | "preview" | "production";
+  /** Canary and unlabeled reports stay synthetic. A consented delivery sets this false. */
+  syntheticTestData?: boolean;
 };
 
 function sleep(ms: number): Promise<void> {
@@ -42,6 +44,16 @@ function sleep(ms: number): Promise<void> {
 
 function isPermanentStatus(status: number): boolean {
   return status === 400 || status === 401 || status === 403 || status === 413;
+}
+
+/** URL and HMAC are enough to redeem a pairing code. Canary mode is not required. */
+export function loadAthleteHouzeLinkConfig(
+  env: ReporterEnvironment = process.env,
+): { endpoint: string; hmacSecret: string } | null {
+  const endpoint = env.ATHLETE_HOUZE_REPORT_URL?.trim();
+  const hmacSecret = env.ATHLETE_HOUZE_REPORT_HMAC_SECRET?.trim();
+  if (!endpoint || !hmacSecret) return null;
+  return { endpoint, hmacSecret };
 }
 
 export function loadAthleteHouzeReporterConfig(
@@ -78,7 +90,13 @@ export function signAthleteHouzeBody(
 
 export async function sendAthleteHouzeReport(
   report: Record<string, unknown>,
-  config: ReporterConfig,
+  config: Pick<ReporterConfig, "endpoint" | "hmacSecret" | "fetchImpl"> & {
+    maxAttempts?: number;
+    sourceHeader?: string;
+    mode?: ReporterConfig["mode"];
+    canaryExternalAthleteId?: string;
+    canarySourceAthleteId?: string;
+  },
 ): Promise<DeliveryResult> {
   const rawBody = JSON.stringify(report);
   const fetchImpl = config.fetchImpl ?? fetch;
@@ -102,6 +120,7 @@ export async function sendAthleteHouzeReport(
           "content-type": "application/json",
           "x-ah-timestamp": String(timestamp),
           "x-ah-signature": `sha256=${signature}`,
+          ...(config.sourceHeader ? { "x-ah-source": config.sourceHeader } : {}),
         },
         body: rawBody,
       });
@@ -272,7 +291,12 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
         },
       ],
       domainHints: ["physical_capacity", "movement_quality"],
-      attributes: { synthetic_test_data: true },
+      attributes: {
+        synthetic_test_data: input.syntheticTestData !== false,
+        ...(input.syntheticTestData === false
+          ? { guidance_origin: "generated" }
+          : {}),
+      },
     },
     units: {
       overallScore: "score",
@@ -308,5 +332,31 @@ export async function reportVantaAssessmentToAthleteHouze(
       externalAthleteId: config.canaryExternalAthleteId,
     }),
     config,
+  );
+}
+
+/**
+ * Delivers one real assessment for the signed-in Vanta user after that user
+ * consented. This does not use the canary athlete and does not mark the
+ * evidence synthetic. The caller must already have a Houze link for this user.
+ */
+export async function reportConsentedVantaAssessment(
+  input: Omit<VantaAssessmentReport, "externalAthleteId" | "syntheticTestData"> & {
+    athleteConsent: true;
+  },
+  deps?: { fetchImpl?: typeof fetch },
+): Promise<DeliveryResult | { ok: false; skipped: true; reason: string }> {
+  const config = loadAthleteHouzeLinkConfig();
+  if (!config) {
+    return { ok: false, skipped: true, reason: "reporter_disabled" };
+  }
+  return sendAthleteHouzeReport(
+    buildVantaAssessmentReport({
+      ...input,
+      externalAthleteId: input.sourceAthleteId,
+      syntheticTestData: false,
+      environment: input.environment ?? sourceEnvironment(),
+    }),
+    { ...config, sourceHeader: "vanta", fetchImpl: deps?.fetchImpl },
   );
 }

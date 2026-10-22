@@ -34,6 +34,7 @@ import {
   type PrivacyActionResult,
 } from "@/app/app/privacy-actions";
 import { logoutAction } from "@/app/(auth)/actions";
+import { HouzeShareCard } from "@/components/athlete/houze-share-card";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -412,6 +413,7 @@ export function RealSettingsScreen() {
       <main className={athleteMainComfortable()}>
         <ProfileForm profile={profile} />
         <PasswordForm />
+        <HouzeShareCard />
         <PrivacyAndDataForms />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
