@@ -123,6 +123,8 @@ export async function sendAthleteHouzeReport(
           ...(config.sourceHeader ? { "x-ah-source": config.sourceHeader } : {}),
         },
         body: rawBody,
+        signal: AbortSignal.timeout(8_000),
+        redirect: "error",
       });
       const responseText = await response.text();
       let body: unknown = null;
@@ -223,6 +225,8 @@ export async function completeAthleteHouzeLink(
         "x-ah-source": "vanta",
       },
       body: rawBody,
+      signal: AbortSignal.timeout(8_000),
+      redirect: "error",
     });
     const body = (await response.json().catch(() => null)) as {
       code?: string;
@@ -382,3 +386,4 @@ export async function reportPersistedVantaAssessment(
     { fetchImpl: opts.fetchImpl },
   );
 }
+

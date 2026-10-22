@@ -8,6 +8,7 @@ import {
   recordLinkedEnrollment,
   type EnrollmentWriter,
 } from "@/lib/athlete-houze-enrollment";
+import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSessionRole } from "@/lib/auth/session-role";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { jsonApiError, jsonApiOk } from "@/lib/api/next-json-envelope";
@@ -70,6 +71,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Resolve trusted storage before consuming a single-use pairing code.
+  let enrollmentWriter: EnrollmentWriter;
+  try {
+    enrollmentWriter = getSupabaseAdminClient() as unknown as EnrollmentWriter;
+  } catch {
+    return jsonApiError("NOT_CONFIGURED", "Secure sharing storage is not configured.", 503);
+  }
+
   const linked = await completeAthleteHouzeLink(
     {
       connectCode: parsed.data.connectCode,
@@ -87,7 +96,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const enrollment = await recordLinkedEnrollment(supabase as unknown as EnrollmentWriter, {
+  const enrollment = await recordLinkedEnrollment(enrollmentWriter, {
     vantaUserId: data.user.id,
     identityId: null,
   });
@@ -105,3 +114,4 @@ export async function POST(request: NextRequest) {
     reattachedCount: linked.reattachedCount,
   });
 }
+

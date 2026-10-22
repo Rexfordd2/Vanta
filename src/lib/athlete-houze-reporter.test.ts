@@ -122,6 +122,8 @@ describe("Athlete Houze Vanta reporter", () => {
       .update(JSON.stringify(report))
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+    expect(request.signal).toBeInstanceOf(AbortSignal);
+    expect(request.redirect).toBe("error");
   });
 
   it("redeems a pairing code once, signed, at the link route beside the report route", async () => {
@@ -155,6 +157,8 @@ describe("Athlete Houze Vanta reporter", () => {
       .update(request.body)
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+    expect(request.signal).toBeInstanceOf(AbortSignal);
+    expect(request.redirect).toBe("error");
     expect(request.headers["x-ah-source"]).toBe("vanta");
   });
 
@@ -238,3 +242,4 @@ describe("Athlete Houze Vanta reporter", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
+
