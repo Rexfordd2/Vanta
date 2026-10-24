@@ -31,9 +31,14 @@ import {
   resolveAnalysisIdempotency,
 } from "@/lib/rep-analysis/analysis-idempotency";
 import {
-  reportVantaAssessmentToAthleteHouze,
+  reportPersistedVantaAssessment,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
+import { rememberConsentedVantaDelivery } from "@/lib/athlete-houze-outbox-store";
+import {
+  readHouzeEnrollmentStatus,
+  type EnrollmentWriter,
+} from "@/lib/athlete-houze-enrollment";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -230,7 +235,11 @@ export async function runAnalysisForCaptureId(
     const written = await writeRepAnalysis(writer, payload);
 
     try {
-      const delivery = await reportVantaAssessmentToAthleteHouze({
+      const enrollment = await readHouzeEnrollmentStatus(
+        supabase as unknown as EnrollmentWriter,
+        userId,
+      );
+      const assessment = {
         sourceRecordId: written.analysis.id,
         repCaptureId: captureId,
         sourceAthleteId: userId,
@@ -241,7 +250,13 @@ export async function runAnalysisForCaptureId(
         analysisStatus: payload.analysis.status ?? "unknown",
         manualReviewRequired: contracted.confidenceRating.requiresReview,
         environment: sourceEnvironment(),
-      });
+      };
+      const delivery = await reportPersistedVantaAssessment(assessment, { enrollment });
+      try {
+        await rememberConsentedVantaDelivery({ enrollment, assessment, delivery });
+      } catch {
+        // The saved analysis remains the source of truth when the queue write fails.
+      }
       if (opts.requireAthleteHouzeDelivery && !delivery.ok) {
         const reason = "skipped" in delivery
           ? delivery.reason

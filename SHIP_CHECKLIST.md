@@ -68,7 +68,7 @@
 | 5.1 | Athlete gate | Unauthed → login for `/app/*` | Incognito: open `/app` → redirect to `/login?next=…` (`src/middleware.ts`) | Ops |
 | 5.2 | Coach gate | Unauthed → login for `/coach/*` | Same for `/coach` | Ops |
 | 5.3 | Admin gate | Non-admin cannot open `/internal/*` | Coach/athlete session: `/internal/dashboard` redirects away | Ops |
-| 5.4 | Admin access | Admin reaches internal tools | User with Supabase JWT `user_metadata.role` = `admin` can load `/internal/dashboard` (same gate as middleware; `profiles.role` is not used) | Ops |
+| 5.4 | Admin access | Admin reaches internal tools | User with trusted Supabase JWT `app_metadata.role` = `admin` can load `/internal/dashboard` (same gate as middleware; `profiles.role` and `user_metadata.role` are not used) | Ops |
 | 5.5 | Invite / reset links | Supabase Auth URLs correct | `NEXT_PUBLIC_APP_URL`; test password reset + invite flow on staging | Env + Ops |
 | 5.6 | Email delivery | Users receive magic/invite mail | Supabase Auth SMTP/provider configured in Supabase dashboard | Ops |
 

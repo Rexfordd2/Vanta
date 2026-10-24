@@ -2,7 +2,11 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import {
   buildVantaAssessmentReport,
+  completeAthleteHouzeLink,
+  loadAthleteHouzeLinkConfig,
   loadAthleteHouzeReporterConfig,
+  reportConsentedVantaAssessment,
+  reportPersistedVantaAssessment,
   reportVantaAssessmentToAthleteHouze,
   sendAthleteHouzeReport,
 } from "./athlete-houze-reporter";
@@ -50,6 +54,14 @@ describe("Athlete Houze Vanta reporter", () => {
     expect(JSON.stringify(first)).not.toContain("email");
     expect(JSON.stringify(first)).not.toContain("phone");
     expect(JSON.stringify(first)).not.toContain("school");
+  });
+
+  it("labels a report local when the caller omits the environment", () => {
+    const { environment: _environment, ...unlabeled } = assessment;
+    expect(buildVantaAssessmentReport(unlabeled).sourceEnvironment).toBe("local");
+    expect(buildVantaAssessmentReport(assessment).sourceEnvironment).toBe(
+      "production",
+    );
   });
 
   it("does not deliver in canary mode for a different athlete", async () => {
@@ -110,5 +122,124 @@ describe("Athlete Houze Vanta reporter", () => {
       .update(JSON.stringify(report))
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+    expect(request.signal).toBeInstanceOf(AbortSignal);
+    expect(request.redirect).toBe("error");
+  });
+
+  it("redeems a pairing code once, signed, at the link route beside the report route", async () => {
+    const secret = "test-secret-do-not-use-in-production";
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        new Response('{"status":"linked","reattachedCount":0}', { status: 200 }),
+      );
+    const result = await completeAthleteHouzeLink(
+      {
+        connectCode: " ahva-abcd-efgh ",
+        vantaAthleteId: assessment.sourceAthleteId,
+        athleteConsent: true,
+      },
+      { endpoint: "https://example.test/api/app-reports?x=1", hmacSecret: secret, fetchImpl },
+    );
+
+    expect(result).toEqual({ ok: true, status: 200, reattachedCount: 0 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const [url, request] = fetchImpl.mock.calls[0];
+    expect(url).toBe("https://example.test/api/integrations/vanta/complete-link");
+    expect(JSON.parse(request.body)).toEqual({
+      connectCode: "AHVA-ABCD-EFGH",
+      externalAthleteId: assessment.sourceAthleteId,
+      athleteConsent: true,
+      backfillConsented: false,
+    });
+    const expected = createHmac("sha256", secret)
+      .update(`${request.headers["x-ah-timestamp"]}.`)
+      .update(request.body)
+      .digest("hex");
+    expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+    expect(request.signal).toBeInstanceOf(AbortSignal);
+    expect(request.redirect).toBe("error");
+    expect(request.headers["x-ah-source"]).toBe("vanta");
+  });
+
+  it("builds a consented assessment without the synthetic canary flag", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 201 }));
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    delete process.env.ATHLETE_HOUZE_REPORTING_MODE;
+    try {
+      expect(loadAthleteHouzeLinkConfig()).toEqual({
+        endpoint: "https://example.test/api/app-reports",
+        hmacSecret: "test-secret",
+      });
+      const { externalAthleteId: _ignored, ...source } = assessment;
+      const result = await reportConsentedVantaAssessment(
+        {
+          ...source,
+          athleteConsent: true,
+          environment: "production",
+        },
+        { fetchImpl },
+      );
+      expect(result).toMatchObject({ ok: true, status: 201 });
+      const calls = fetchImpl.mock.calls as unknown as Array<
+        [string, { body: string; headers: Record<string, string> }]
+      >;
+      const request = calls[0]![1];
+      const body = JSON.parse(request.body);
+      expect(body.evidencePayload.attributes.synthetic_test_data).toBe(false);
+      expect(body.externalAthleteId).toBe(assessment.sourceAthleteId);
+      expect(request.headers["x-ah-source"]).toBe("vanta");
+    } finally {
+      process.env = prior;
+    }
+  });
+
+  it("does not send a real assessment until the athlete enrollment is linked", async () => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status: 201 }));
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    delete process.env.ATHLETE_HOUZE_REPORTING_MODE;
+    const { externalAthleteId: _ignored, ...source } = assessment;
+    try {
+      const skipped = await reportPersistedVantaAssessment(
+        { ...source, environment: "production" },
+        { enrollment: "missing", fetchImpl },
+      );
+      expect(skipped).toEqual({ ok: false, skipped: true, reason: "not_linked", audience: "consented" });
+      expect(fetchImpl).not.toHaveBeenCalled();
+
+      const sent = await reportPersistedVantaAssessment(
+        { ...source, environment: "production" },
+        { enrollment: "linked", fetchImpl },
+      );
+      expect(sent).toMatchObject({ ok: true, status: 201 });
+      const calls = fetchImpl.mock.calls as unknown as Array<[string, { body: string }]>;
+      const body = JSON.parse(calls[0]![1].body);
+      expect(body.evidencePayload.attributes.synthetic_test_data).toBe(false);
+    } finally {
+      process.env = prior;
+    }
+  });
+
+  it("reports a refused pairing without retrying", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(
+        new Response('{"code":"CONNECT_CODE_EXPIRED"}', { status: 410 }),
+      );
+    const result = await completeAthleteHouzeLink(
+      {
+        connectCode: "AHVA-ABCD-EFGH",
+        vantaAthleteId: assessment.sourceAthleteId,
+        athleteConsent: true,
+      },
+      { endpoint: "https://example.test/api/app-reports", hmacSecret: "s", fetchImpl },
+    );
+    expect(result).toEqual({ ok: false, status: 410, error: "CONNECT_CODE_EXPIRED" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
+

@@ -4,7 +4,7 @@ This document is the **in-repo source of truth** for how coach, athlete, and adm
 
 ## Single rule for “who am I?” in the app
 
-**Route gates use only the Supabase session JWT:** `user_metadata.role`.
+**Route gates use only the Supabase Auth trusted role:** `app_metadata.role`.
 
 Allowed values: `athlete` | `coach` | `admin`.
 
@@ -14,15 +14,15 @@ Allowed values: `athlete` | `coach` | `admin`.
 ## Athlete
 
 1. **Sign-up** (self-serve) or **invite** from a coach (`POST /api/invite`).
-2. On invite, the server sets `user_metadata.role` to `athlete` and links the coach in metadata (see `src/app/api/invite/route.ts`).
-3. After sign-in, middleware allows `/app/*` only when `user_metadata.role === "athlete"`.
+2. On invite, the trusted server assigns `app_metadata.role` to `athlete` and links the coach in metadata (see `src/app/api/invite/route.ts`).
+3. After sign-in, middleware allows `/app/*` only when trusted `app_metadata.role === "athlete"`.
 
-If an athlete lands on `/coach` or is bounced at `/app`, check in Supabase **Authentication → Users** that `user_metadata.role` is `"athlete"` (and refresh the session after fixes).
+If an athlete lands on `/coach` or is bounced at `/app`, verify the account and server-managed `app_metadata.role` against a trusted invitation (and refresh the session after fixes).
 
 ## Coach
 
 1. **Sign-up** as coach (`src/app/(auth)/signup` with role coach) or provision via your ops process.
-2. Middleware allows `/coach/*` only when `user_metadata.role === "coach"`.
+2. Middleware allows `/coach/*` only when trusted `app_metadata.role === "coach"`.
 
 Coaches use `POST /api/invite` (requires coach JWT) to invite athletes.
 
@@ -31,12 +31,12 @@ Coaches use `POST /api/invite` (requires coach JWT) to invite athletes.
 **Internal routes** (`/internal/*`, e.g. KPI dashboard and HTML readiness) require:
 
 ```text
-user_metadata.role === "admin"
+app_metadata.role === "admin"
 ```
 
-Set this in **Supabase Dashboard → Authentication → Users** (User → Raw JSON / metadata) or via **Supabase Admin API** (`auth.admin.updateUserById` with `user_metadata: { role: "admin" }` merged with existing keys).
+Set this only through the **Supabase Admin API** (`auth.admin.updateUserById` with reviewed, server-owned `app_metadata`) after a specific founder or operator approval for that account. Do not edit raw user metadata.
 
-**Do not** rely on `profiles.role = admin` alone — it will **not** open `/internal/*` until the JWT carries `user_metadata.role: "admin"`. After changing metadata, have the user **sign out and sign in** (or refresh tokens) so the new claim appears on the session.
+**Do not** rely on `profiles.role = admin` alone — it will **not** open `/internal/*` until the JWT carries `app_metadata.role: "admin"`. After changing metadata, have the user **sign out and sign in** (or refresh tokens) so the new claim appears on the session.
 
 Programmatic JSON readiness (`GET /api/internal/readiness`) uses `INTERNAL_READINESS_SECRET` when set; that is separate from user role (see `.env.local.example`).
 
@@ -52,7 +52,7 @@ Set **Supabase Auth user UUIDs** in your **operator shell** (not `NEXT_PUBLIC_*`
 - `LAUNCH_VERIFY_ROLE_ATHLETE_ID`
 - `LAUNCH_VERIFY_ROLE_ADMIN_ID`
 
-Then run `npm run preflight:closed-beta` (or `npm run verify:launch-roles`). Each configured user must have `user_metadata.role` exactly `coach`, `athlete`, or `admin` respectively. Omit the vars to **SKIP** — you must still verify sign-in and route gates in the browser.
+Then run `npm run preflight:closed-beta` (or `npm run verify:launch-roles`). Each configured user must have `app_metadata.role` exactly `coach`, `athlete`, or `admin` respectively. Omit the vars to **SKIP** — you must still verify sign-in and route gates in the browser.
 
 ## Related files
 
@@ -64,3 +64,8 @@ Then run `npm run preflight:closed-beta` (or `npm run verify:launch-roles`). Eac
 | Internal DB analytics gate | `src/app/internal/dashboard/actions.ts` |
 | Env reference | `.env.local.example` |
 | Role probe script | `scripts/verify-launch-roles.mjs` |
+
+
+## Security and reconciliation restriction
+
+User-controlled `user_metadata.role` is never an authorization source. Legacy accounts lacking independently verified trusted roles (Vanta issue #18) require **individual** private review of invitation, account ownership, team assignment and guardian authorization where applicable. Never bulk-copy user metadata into app metadata, and do not apply production mutations without explicit approval. The verified-role preflight must fail closed when its required test fixtures are absent. Test account role verification alone does not close issue #18.
