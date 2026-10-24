@@ -36,7 +36,7 @@ follow in a fast-follow patch.
 | 2.2 | Middleware `@supabase/ssr` auth implemented and tested | ✅ | JWT validated via `getUser()`, role from `user_metadata` |
 | 2.3 | Invite flow tested end-to-end with a real email | 🟡 | `POST /api/invite` → Supabase admin invite → `/auth/callback` → `/invite` |
 | 2.4 | Founding coach accounts pre-created via seed script | 🟡 | `npm run seed:demo` against prod |
-| 2.5 | `/internal/*` admin-only in middleware (`user_metadata.role === "admin"`) | 🔴 | No env-based bypass; create admin users in Supabase and sign in before visiting `/internal/*` |
+| 2.5 | `/internal/*` admin-only in middleware (`app_metadata.role === "admin"`) | 🔴 | No env-based bypass; grant admin only through a reviewed Auth Admin API stamp, then sign in before visiting `/internal/*` |
 
 ---
 

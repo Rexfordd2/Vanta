@@ -52,9 +52,9 @@ Passwords are ephemeral (generated per run) and **not** recorded here.
 
 | Role | JWT source of truth | Home |
 |------|---------------------|------|
-| athlete | `app_metadata.role` (fallback `user_metadata.role`) | `/app` |
-| coach | same | `/coach` |
-| admin | same (`sessionHasAdminRole`) | `/internal/dashboard` |
+| athlete | trusted `app_metadata.role` only | `/app` |
+| coach | trusted `app_metadata.role` only | `/coach` |
+| admin | trusted `app_metadata.role` only (`sessionHasAdminRole`) | `/internal/dashboard` |
 
 Self-signup allows **athlete** and **coach** only. Admin is granted via Admin API / Dashboard.
 

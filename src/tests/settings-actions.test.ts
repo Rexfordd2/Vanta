@@ -99,13 +99,15 @@ vi.mock("@/lib/supabase/repositories/profiles", () => ({
 const mockUser = {
   id: "user-uuid-001",
   email: "athlete@example.com",
-  user_metadata: { role: "athlete" },
+  app_metadata: { role: "athlete" },
+  user_metadata: { full_name: "Derrick Williams" },
 };
 
 const mockCoachUser = {
   id: "coach-uuid-001",
   email: "coach@example.com",
-  user_metadata: { role: "coach" },
+  app_metadata: { role: "coach" },
+  user_metadata: { full_name: "Marcus Lane" },
 };
 
 const mockProfileRow = {

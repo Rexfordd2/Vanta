@@ -168,7 +168,7 @@ src/
 - **Forgot password** → `/forgot-password` → reset email → `/auth/callback?next=/login/reset-password` → `/login/reset-password` → `updatePasswordAction`
 - **Invite** → coach sends invite → athlete clicks link → `/auth/callback?type=invite&next=/invite` → `/invite` → `acceptInviteAction`
 
-**Roles and onboarding (JWT `user_metadata.role`, admin setup, internal tools):** see [`docs/auth-roles-onboarding.md`](docs/auth-roles-onboarding.md).
+**Roles and onboarding (trusted `app_metadata.role`, admin setup, internal tools):** see [`docs/auth-roles-onboarding.md`](docs/auth-roles-onboarding.md).
 
 ---
 

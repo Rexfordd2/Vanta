@@ -1430,13 +1430,20 @@ async function ensureAuthUser(email, password, metadata) {
   const existing = users.find(
     (candidate) => candidate.email?.toLowerCase() === email.toLowerCase()
   );
+  const role = metadata.role;
+  if (role !== "athlete" && role !== "coach") {
+    throw new Error("Demo seed only stamps a reviewed athlete or coach role");
+  }
+  const userMetadata = { ...metadata, demo: true };
+  delete userMetadata.role;
 
   if (existing) {
     await supabase.auth.admin.updateUserById(existing.id, {
       email,
       password,
       email_confirm: true,
-      user_metadata: metadata,
+      app_metadata: { ...(existing.app_metadata ?? {}), role },
+      user_metadata: userMetadata,
     });
 
     return existing;
@@ -1446,7 +1453,8 @@ async function ensureAuthUser(email, password, metadata) {
     email,
     password,
     email_confirm: true,
-    user_metadata: metadata,
+    app_metadata: { role },
+    user_metadata: userMetadata,
   });
 
   if (error) {

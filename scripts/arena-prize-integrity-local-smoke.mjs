@@ -54,13 +54,18 @@ async function ensureAthlete(admin, email) {
   let user =
     existing.data?.users?.find((u) => (u.email ?? "").toLowerCase() === email.toLowerCase()) ?? null;
   if (user) {
-    await admin.auth.admin.updateUserById(user.id, { password: PASSWORD, email_confirm: true });
+    await admin.auth.admin.updateUserById(user.id, {
+      password: PASSWORD,
+      email_confirm: true,
+      app_metadata: { ...(user.app_metadata ?? {}), role: "athlete" },
+    });
   } else {
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password: PASSWORD,
       email_confirm: true,
-      user_metadata: { role: "athlete", display_name: email.split("@")[0] },
+      app_metadata: { role: "athlete" },
+      user_metadata: { display_name: email.split("@")[0] },
     });
     if (error || !data?.user) throw error ?? new Error(`createUser ${email}`);
     user = data.user;
