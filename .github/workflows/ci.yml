@@ -37,6 +37,9 @@ jobs:
       - name: Unit tests
         run: npm run test
 
+      - name: Houze integration ownership and retry
+        run: npm run test:houze-rls
+
       - name: ESLint
         run: npm run lint
 

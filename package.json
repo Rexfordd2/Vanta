@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest run",
+    "test:houze-rls": "node scripts/verify-houze-rls.mjs",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "test:e2e:production": "playwright test e2e/production-smoke.spec.ts",
@@ -62,6 +63,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.5.11",
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",
