@@ -62,7 +62,7 @@ NEXT_PUBLIC_DEMO_MODE="false"
 |----------|--------------|-------|
 | `INTERNAL_READINESS_SECRET` | `openssl rand -hex 32` | 🟡 recommended |
 
-> When set, `GET /api/internal/readiness` requires `Authorization: Bearer <value>`. When unset, the JSON endpoint is open to any caller — acceptable on trusted networks, not recommended before public exposure. **Must never use a `NEXT_PUBLIC_` prefix.**
+> `GET /api/internal/readiness` and `GET /api/internal/spotify-probe` require `Authorization: Bearer <value>`. When the secret is unset, empty, or whitespace, both routes return 401 and do not run diagnostics. **Must never use a `NEXT_PUBLIC_` prefix.**
 
 ### Build
 
