@@ -323,9 +323,9 @@ Three new artifacts close this gap:
    Also exports `isReadinessAuthorised()` for token gate logic.
 
 2. **`GET /api/internal/readiness`** (`src/app/api/internal/readiness/route.ts`) —
-   JSON endpoint. When `INTERNAL_READINESS_SECRET` is set, requires
-   `Authorization: Bearer <INTERNAL_READINESS_SECRET>`; when unset, accepts any caller.
-   Returns `{ overall, checks[], checkedAt }`. Never exposes raw secret values.
+   JSON endpoint. Requires `Authorization: Bearer <INTERNAL_READINESS_SECRET>`.
+   A missing or blank secret rejects the caller and returns no readiness payload.
+   Authorized responses report presence flags only and do not echo secret values.
 
 3. **`/internal/readiness`** (`src/app/internal/readiness/page.tsx`) —
    Server Component UI. Secured by the same Next.js middleware as other

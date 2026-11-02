@@ -168,9 +168,10 @@ export default async function ReadinessPage() {
           This page requires an admin JWT (
           <code className="font-mono">{`app_metadata.role === "admin"`}</code>; see middleware).
           Programmatic checks:{" "}
-          <code className="font-mono">GET /api/internal/readiness</code> with{" "}
-          <code className="font-mono">Authorization: Bearer …</code> when{" "}
-          <code className="font-mono">INTERNAL_READINESS_SECRET</code> is set.
+          <code className="font-mono">GET /api/internal/readiness</code> requires{" "}
+          <code className="font-mono">Authorization: Bearer …</code>. The route
+          stays closed when <code className="font-mono">INTERNAL_READINESS_SECRET</code>{" "}
+          is absent.
         </p>
       </div>
     </div>
