@@ -13,6 +13,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertNonproductionEnvironment } from "../../src/lib/identity/nonproduction-environment-guard.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const pgBin = "C:\\Program Files\\PostgreSQL\\18\\bin";
@@ -281,6 +282,13 @@ function claimsFor(sub) {
 }
 
 async function main() {
+  assertNonproductionEnvironment(process.env, {
+    athleteRecords: Object.values(IDS).map((id) => ({
+      id,
+      environment: "synthetic",
+      source: "clerk-identity-proof",
+    })),
+  });
   await startDatabase();
   const pairingCode = await seed();
 
