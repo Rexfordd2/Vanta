@@ -239,7 +239,7 @@ async function checkStorageBuckets(): Promise<ReadinessCheck> {
         "rep-videos and rep-thumbnails exist and are reachable via service role. " +
         "Run node scripts/verify-storage.mjs for a full probe-upload verification.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "storage_buckets",
       label: "Storage buckets (rep-videos, rep-thumbnails)",
@@ -301,7 +301,7 @@ async function checkCoreSchema(): Promise<ReadinessCheck> {
         "profiles and rep_captures tables are reachable via service role — " +
         "core schema migration is applied.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "core_schema",
       label: "Core DB schema (profiles, rep_captures)",
@@ -343,7 +343,7 @@ async function checkAnalyticsTable(): Promise<ReadinessCheck> {
       status: "ok",
       message: "analytics_events table exists and is reachable via service role.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "analytics_table",
       label: "analytics_events table reachable",
