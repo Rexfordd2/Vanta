@@ -52,9 +52,11 @@ Passwords are ephemeral (generated per run) and **not** recorded here.
 
 | Role | JWT source of truth | Home |
 |------|---------------------|------|
-| athlete | `app_metadata.role` (fallback `user_metadata.role`) | `/app` |
+| athlete | `app_metadata.role` only. `user_metadata.role` is ignored. | `/app` |
 | coach | same | `/coach` |
 | admin | same (`sessionHasAdminRole`) | `/internal/dashboard` |
+
+Missing, unknown, or user-editable claims do not grant a role. `profiles.role` is not a route or RLS authorization source. `current_user_role()` uses JWT `app_metadata.role`. Client updates cannot change `profiles.role` or attach `team_coaches` membership; that lock is migration `20261102194500_lock_profile_role_and_team_membership.sql` and is not a production deploy by itself.
 
 Self-signup allows **athlete** and **coach** only. Admin is granted via Admin API / Dashboard.
 
