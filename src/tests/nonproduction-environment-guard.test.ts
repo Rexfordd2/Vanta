@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  SIMULATED_CLERK_ISSUER_HOST,
   VANTA_PRODUCTION_SUPABASE_PROJECT_REF,
   assertNonproductionEnvironment,
+  collectClerkPreviewViolations,
   collectNonproductionEnvironmentViolations,
 } from "@/lib/identity/nonproduction-environment-guard.mjs";
 
@@ -57,6 +59,32 @@ describe("nonproduction environment guard", () => {
       "live_billing_credential",
     ]);
     expect(JSON.stringify(violations)).not.toContain("sk_live_clerk");
+  });
+
+  it("rejects sibling live projects and a simulated Clerk issuer for the preview", () => {
+    const violations = collectClerkPreviewViolations({
+      VANTA_PREVIEW_SUPABASE_PROJECT_REF: "lmcngclletjzukksyszp",
+      NEXT_PUBLIC_SUPABASE_URL: "https://lmcngclletjzukksyszp.supabase.co",
+      CLERK_SECRET_KEY: "sk_test_placeholder",
+      CLERK_ISSUER_DOMAIN: SIMULATED_CLERK_ISSUER_HOST,
+      SUPABASE_JWT_SECRET: "present",
+    });
+    const codes = violations.map((violation) => violation.code);
+    expect(codes).toContain("live_project_selected");
+    expect(codes).toContain("clerk_issuer_not_development");
+    expect(codes).toContain("copied_jwt_secret");
+  });
+
+  it("accepts an explicit Clerk development preview target", () => {
+    expect(
+      collectClerkPreviewViolations({
+        VANTA_PREVIEW_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+        NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+        CLERK_SECRET_KEY: "sk_test_development_placeholder",
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_development_placeholder",
+        CLERK_ISSUER_DOMAIN: "vanta-clerk-preview.clerk.accounts.dev",
+      })
+    ).toEqual([]);
   });
 
   it("rejects production athlete records without inspecting editable role metadata", () => {

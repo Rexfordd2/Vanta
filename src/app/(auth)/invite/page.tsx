@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
 import { linkButtonClasses } from "@/components/ui/button";
@@ -36,7 +37,7 @@ export default async function InvitePage({ searchParams }: Props) {
     const supabase = await createSupabaseServerComponentClient();
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await readSupabaseUser(supabase);
     hasSession = !!user;
     userId = user?.id ?? null;
     userEmail = user?.email ?? null;

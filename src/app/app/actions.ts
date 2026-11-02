@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Athlete App — Server Actions
  *
@@ -138,7 +140,7 @@ async function getAuthenticatedUser() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (error || !user) {
     throw new Error("Not authenticated");

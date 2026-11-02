@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import type { UserRole } from "@/lib/supabase/database.types";
+import { demoAuthBypassAllowed } from "@/lib/auth/demo-mode";
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
 import {
   buildCanonicalRedirectUrl,
@@ -61,7 +63,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // ─── Demo mode: fully isolated bypass ───────────────────────────────────
-  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+  const isDemoMode = demoAuthBypassAllowed(process.env);
 
   if (isDemoMode) {
     return NextResponse.next();
@@ -85,7 +87,7 @@ export async function middleware(request: NextRequest) {
   const supabase = createSupabaseMiddlewareClient(request, response);
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   const role = getSessionRole(user);
 

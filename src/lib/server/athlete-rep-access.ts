@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { notFound, redirect } from "next/navigation";
 import type { Route } from "next";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -25,7 +26,7 @@ export async function requireAthleteRepAccessOr404(
   const supabase = await createSupabaseServerComponentClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (!user) {
     redirect(buildLoginRedirect(nextPath) as Route);

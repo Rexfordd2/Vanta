@@ -7,10 +7,9 @@ import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 import { logInviteDebug } from "@/lib/auth/invite-debug";
-import { getSessionRole } from "@/lib/auth/session-role";
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import {
   buildCanonicalAbsoluteUrl,
-  resolveAuthEmailOrigin,
   shouldUseCanonicalAbsoluteRedirects,
 } from "@/lib/server/canonical-app-origin";
 import {
@@ -39,48 +38,8 @@ function isUuid(value: string): boolean {
 // ─── Login ───────────────────────────────────────────────────────────────────
 
 export async function loginAction(formData: FormData): Promise<void> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
   const next = String(formData.get("next") ?? "").trim();
-
-  if (!email || !password) {
-    loginErrorRedirect("fields-required", next);
-  }
-
-  const { checkRateLimit, RATE_LIMITS } = await import("@/lib/server/rate-limit");
-  const authLimit = checkRateLimit(`login:${email}`, RATE_LIMITS.auth);
-  if (!authLimit.allowed) {
-    loginErrorRedirect("rate-limited", next);
-  }
-
-  const supabase = await createSupabaseServerComponentClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-
-  if (error) {
-    loginErrorRedirect("invalid-credentials", next);
-  }
-  // Use the auth response directly to avoid role reads depending on a follow-up
-  // cookie round-trip in the same server action.
-  const role = getSessionRole(data.user ?? null);
-  const userId = data.user?.id;
-
-  if (userId && (role === "athlete" || role === "coach")) {
-    const enrolledInJwt = data.user?.app_metadata?.enrollment_complete === true;
-    if (!enrolledInJwt) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("id")
-        .eq("id", userId)
-        .maybeSingle();
-      if (!profile?.id) {
-        authRedirect(withSafeReturnQuery("/invite", next) as Route);
-      }
-    }
-  }
-
-  const destination = (parseSafeReturnPath(next) ?? roleHome(role)) as Route;
-
-  authRedirect(destination);
+  loginErrorRedirect("password-login-retired", next);
 }
 
 // ─── Sign Up (invite-only — public self-service closed) ──────────────────────
@@ -165,7 +124,7 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   const {
     data: { user },
     error: sessionError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   logInviteDebug("accept_invite_action_get_user", {
     hasSessionError: Boolean(sessionError),
     hasUser: Boolean(user),
@@ -250,7 +209,6 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
   const { error: updateError } = await supabase.auth.updateUser({
     password,
     data: {
-      role: inviteRole,
       full_name: fullName,
     },
   });
@@ -349,48 +307,9 @@ export async function acceptInviteAction(formData: FormData): Promise<void> {
 
 // ─── Password Reset Request ───────────────────────────────────────────────────
 
-export async function requestPasswordResetAction(
-  formData: FormData
-): Promise<void> {
-  const email = String(formData.get("email") ?? "").trim().toLowerCase();
-
-  if (!email) {
-    redirect("/forgot-password?error=email-required");
-  }
-
-  const {
-    checkDurableRateLimit,
-    DURABLE_AUTH_LIMITS,
-  } = await import("@/lib/server/durable-rate-limit");
-  const resetLimit = await checkDurableRateLimit(
-    `reset:${email}`,
-    DURABLE_AUTH_LIMITS.passwordReset
-  );
-  if (!resetLimit.allowed) {
-    // Anti-enumeration: same generic landing even when rate-limited.
-    redirect("/login?message=check-email");
-  }
-
-  const appOrigin = resolveAuthEmailOrigin();
-  if (!appOrigin) {
-    console.error(
-      "[auth] No trusted auth email origin. Password reset redirect cannot be built safely."
-    );
-    redirect("/forgot-password?error=app-url-invalid");
-  }
-
-  const supabase = await createSupabaseServerComponentClient();
-
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${appOrigin}/auth/callback?next=/login/reset-password`,
-  });
-
-  if (error) {
-    // Log but do not reveal whether the email exists. Never log the address.
-    console.error("[auth] resetPasswordForEmail error:", error.message);
-  }
-
-  redirect("/login?message=check-email");
+export async function requestPasswordResetAction(formData: FormData): Promise<void> {
+  void formData;
+  redirect("/login?error=password-login-retired");
 }
 
 // ─── Password Update (reset-password page after callback) ────────────────────
@@ -400,42 +319,9 @@ export async function requestPasswordResetAction(
  * reset email link. By this point auth/callback has already exchanged the OTP
  * and established a session — we just update the password and redirect home.
  */
-export async function updatePasswordAction(
-  formData: FormData
-): Promise<void> {
-  const password = String(formData.get("password") ?? "");
-  const confirm = String(formData.get("confirmPassword") ?? "");
-
-  if (!password || !confirm) {
-    redirect("/login/reset-password?error=fields-required");
-  }
-  if (password.length < 8) {
-    redirect("/login/reset-password?error=password-too-short");
-  }
-  if (password !== confirm) {
-    redirect("/login/reset-password?error=passwords-mismatch");
-  }
-
-  const supabase = await createSupabaseServerComponentClient();
-
-  const {
-    data: { user },
-    error: sessionError,
-  } = await supabase.auth.getUser();
-
-  if (sessionError || !user) {
-    redirect("/login/reset-password?error=session-expired");
-  }
-
-  const { error: updateError } = await supabase.auth.updateUser({ password });
-
-  if (updateError) {
-    console.error("[auth] updateUser password error:", updateError.message);
-    redirect("/login/reset-password?error=update-failed");
-  }
-
-  const role = getSessionRole(user);
-  redirect(roleHome(role));
+export async function updatePasswordAction(formData: FormData): Promise<void> {
+  void formData;
+  redirect("/login?error=password-login-retired");
 }
 
 // ─── Internal helper ─────────────────────────────────────────────────────────

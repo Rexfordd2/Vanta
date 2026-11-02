@@ -80,66 +80,13 @@ describe("updatePasswordAction (reset completion)", () => {
     mockUpdateUser.mockResolvedValue({ error: null });
   });
 
-  it("permits one password update when a recovery session user exists", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/app");
-    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-    expect(mockUpdateUser).toHaveBeenCalledWith({
-      password: "new-password-123",
-    });
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("email");
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("app_metadata");
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("user_metadata");
-  });
-
-  it("maps password policy failure safely", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(
-      updatePasswordAction(makePasswordForm({ password: "short", confirmPassword: "short" })),
-      "/login/reset-password?error=password-too-short"
-    );
-    expect(mockUpdateUser).not.toHaveBeenCalled();
-  });
-
-  it("maps provider update failure safely", async () => {
-    mockUpdateUser.mockResolvedValueOnce({
-      error: { message: "Weak password" },
-    });
+  it("refuses to set a Supabase Auth password", async () => {
     const { updatePasswordAction } = await import("@/app/(auth)/actions");
     await expectRedirect(
       updatePasswordAction(makePasswordForm()),
-      "/login/reset-password?error=update-failed"
-    );
-  });
-
-  it("denies password update without a valid session (anonymous / forged state)", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(
-      updatePasswordAction(makePasswordForm()),
-      "/login/reset-password?error=session-expired"
+      "/login?error=password-login-retired"
     );
     expect(mockUpdateUser).not.toHaveBeenCalled();
-  });
-
-  it("redirects coach home after successful password update", async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "coach-1",
-          app_metadata: { role: "coach" },
-          user_metadata: {},
-        },
-      },
-      error: null,
-    });
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/coach");
-  });
-
-  it("does not send email during password completion", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/app");
     expect(mockResetPasswordForEmail).not.toHaveBeenCalled();
   });
 });
@@ -206,7 +153,8 @@ describe("password-reset completion source contracts", () => {
       actions.indexOf("export async function updatePasswordAction"),
       actions.indexOf("function roleHome")
     );
-    expect(updateBlock).toContain("updateUser({ password })");
+    expect(updateBlock).toContain("password-login-retired");
+    expect(updateBlock).not.toContain("updateUser");
     expect(updateBlock).not.toMatch(/from\(["']profiles["']\)/);
     expect(updateBlock).not.toMatch(/team_athletes|invitations/);
     expect(updateBlock).not.toMatch(/resetPasswordForEmail/);
@@ -224,16 +172,13 @@ describe("password-reset completion source contracts", () => {
     expect(source).not.toMatch(/path:\s*["']\/\/["']/);
   });
 
-  it("forgot-password redirect targets callback next=/login/reset-password (no external host)", () => {
+  it("password reset does not call Supabase or build an email redirect", () => {
     const actions = readFileSync(
       path.join(root, "src/app/(auth)/actions.ts"),
       "utf8"
     );
-    expect(actions).toContain(
-      "redirectTo: `${appOrigin}/auth/callback?next=/login/reset-password`"
-    );
-    expect(actions).not.toMatch(
-      /resetPasswordForEmail\([\s\S]*redirectTo:\s*["']https?:\/\/(?!\$\{)/
-    );
+    expect(actions).toContain('redirect("/login?error=password-login-retired")');
+    expect(actions).not.toContain("resetPasswordForEmail");
+    expect(actions).not.toContain("redirectTo:");
   });
 });

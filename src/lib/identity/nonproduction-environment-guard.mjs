@@ -5,6 +5,16 @@
 
 export const VANTA_PRODUCTION_SUPABASE_PROJECT_REF = "puwjpnmlfwaxtrjtxxsj";
 
+/** Live projects in this org. A Clerk preview must not select any of them. */
+export const DENIED_SUPABASE_PROJECT_REFS = [
+  "puwjpnmlfwaxtrjtxxsj",
+  "lmcngclletjzukksyszp",
+  "duuvyyvfqbzozuhzlbek",
+  "juyggnkcwfwdbhguzdgn",
+];
+
+export const SIMULATED_CLERK_ISSUER_HOST = "proof.clerk.accounts.dev";
+
 const LIVE_CREDENTIAL = /^(?:sk|pk|rk)_live(?:_|$)/;
 
 /**
@@ -31,8 +41,11 @@ export function collectNonproductionEnvironmentViolations(env = {}, options = {}
     const value = raw.trim();
     if (!value) continue;
 
-    if (value.includes(VANTA_PRODUCTION_SUPABASE_PROJECT_REF) || jwtPayloadContainsProject(value)) {
+    const matchedRef = deniedRefIn(value);
+    if (matchedRef === VANTA_PRODUCTION_SUPABASE_PROJECT_REF) {
       add(databaseKey(key) ? "production_database" : "production_supabase_project", key);
+    } else if (matchedRef) {
+      add("live_project_selected", key);
     }
 
     if (LIVE_CREDENTIAL.test(value)) {
@@ -74,19 +87,120 @@ export function assertNonproductionEnvironment(env = {}, options = {}) {
   throw error;
 }
 
+/**
+ * Stricter gate for the hosted Clerk Development preview.
+ * A missing Clerk Development instance or preview project is a blocker, not a pass.
+ *
+ * @param {Record<string, string | undefined | null>} env
+ * @returns {Array<{ code: string; key: string }>}
+ */
+export function collectClerkPreviewViolations(env = {}) {
+  const violations = collectNonproductionEnvironmentViolations(env);
+  const seen = new Set(violations.map((item) => `${item.code}:${item.key}`));
+  const add = (code, key) => {
+    const id = `${code}:${key}`;
+    if (seen.has(id)) return;
+    seen.add(id);
+    violations.push({ code, key });
+  };
+
+  const ref = String(env.VANTA_PREVIEW_SUPABASE_PROJECT_REF ?? "").trim();
+  if (!ref) add("preview_project_missing", "VANTA_PREVIEW_SUPABASE_PROJECT_REF");
+  else if (DENIED_SUPABASE_PROJECT_REFS.includes(ref)) {
+    add("live_project_selected", "VANTA_PREVIEW_SUPABASE_PROJECT_REF");
+  } else if (!/^[a-z]{20}$/.test(ref)) {
+    add("preview_project_invalid", "VANTA_PREVIEW_SUPABASE_PROJECT_REF");
+  }
+
+  const supabaseUrl = String(env.NEXT_PUBLIC_SUPABASE_URL ?? env.SUPABASE_URL ?? "").trim();
+  if (ref && supabaseUrl && !supabaseUrl.includes(`://${ref}.supabase.co`)) {
+    add("preview_url_mismatch", "NEXT_PUBLIC_SUPABASE_URL");
+  }
+
+  const clerkSecret = String(env.CLERK_SECRET_KEY ?? "").trim();
+  if (!clerkSecret.startsWith("sk_test_")) {
+    add("clerk_development_instance_missing", "CLERK_SECRET_KEY");
+  }
+
+  const clerkPublishable = String(env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "").trim();
+  if (clerkPublishable && !clerkPublishable.startsWith("pk_test_")) {
+    add("production_clerk_key", "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY");
+  }
+
+  const issuerHost = clerkIssuerHost(env.CLERK_ISSUER_DOMAIN);
+  if (!issuerHost) add("clerk_issuer_missing", "CLERK_ISSUER_DOMAIN");
+  else if (!isClerkDevelopmentHost(issuerHost)) {
+    add("clerk_issuer_not_development", "CLERK_ISSUER_DOMAIN");
+  }
+
+  if (String(env.SUPABASE_JWT_SECRET ?? "").trim()) {
+    add("copied_jwt_secret", "SUPABASE_JWT_SECRET");
+  }
+
+  return violations;
+}
+
+/**
+ * @param {Record<string, string | undefined | null>} env
+ */
+export function assertClerkPreviewTarget(env = {}) {
+  const violations = collectClerkPreviewViolations(env);
+  if (violations.length === 0) return;
+  const error = new Error(
+    `Clerk preview guard rejected ${violations.length} target signal(s).`
+  );
+  error.code = "CLERK_PREVIEW_GUARD";
+  error.violations = violations;
+  throw error;
+}
+
+/**
+ * @param {string | undefined | null} value
+ */
+export function clerkIssuerHost(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  try {
+    const withScheme = raw.includes("://") ? raw : `https://${raw}`;
+    return new URL(withScheme).host.toLowerCase();
+  } catch {
+    return raw.toLowerCase();
+  }
+}
+
+/**
+ * @param {string} host
+ */
+export function isClerkDevelopmentHost(host) {
+  const labels = host.split(".");
+  return (
+    labels.length >= 4 &&
+    host.endsWith(".clerk.accounts.dev") &&
+    host !== SIMULATED_CLERK_ISSUER_HOST
+  );
+}
+
 function databaseKey(key) {
   return /DATABASE|POSTGRES|DIRECT_URL|DB_URL/i.test(key);
 }
 
-function jwtPayloadContainsProject(value) {
+function deniedRefIn(value) {
+  const payload = jwtPayloadText(value);
+  return (
+    DENIED_SUPABASE_PROJECT_REFS.find(
+      (ref) => value.includes(ref) || payload.includes(ref)
+    ) ?? ""
+  );
+}
+
+function jwtPayloadText(value) {
   const parts = value.split(".");
-  if (parts.length < 2 || parts.length > 3) return false;
+  if (parts.length < 2 || parts.length > 3) return "";
   try {
     const body = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-    const payload = Buffer.from(body, "base64").toString("utf8");
-    return payload.includes(VANTA_PRODUCTION_SUPABASE_PROJECT_REF);
+    return Buffer.from(body, "base64").toString("utf8");
   } catch {
-    return false;
+    return "";
   }
 }
 
@@ -104,5 +218,6 @@ function isProductionAthleteRecord(record) {
     return true;
   }
   if (record.production === true) return true;
-  return JSON.stringify(record).includes(VANTA_PRODUCTION_SUPABASE_PROJECT_REF);
+  const serialized = JSON.stringify(record);
+  return DENIED_SUPABASE_PROJECT_REFS.some((ref) => serialized.includes(ref));
 }

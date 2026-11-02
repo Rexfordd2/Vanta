@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
 import { getTrainingGameScoreForAthleteAction } from "@/app/app/actions";
 import {
@@ -65,7 +67,7 @@ async function getAuthenticatedUser() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   if (error || !user) {
     throw new Error("Not authenticated");
   }

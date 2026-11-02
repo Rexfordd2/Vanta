@@ -1,0 +1,96 @@
+{
+  "status": "BLOCKED",
+  "checkedAt": "2026-11-02T21:57:43.944Z",
+  "commit": "99f893b70618a2f75cd4dc5059c25f67a5e94694",
+  "previewProjectRef": null,
+  "clerkEnvironment": "development-instance-missing",
+  "clerkIssuerHost": null,
+  "simulatedTokensUsed": false,
+  "localPrototypeAccepted": false,
+  "blockers": [
+    {
+      "code": "preview_project_missing",
+      "key": "VANTA_PREVIEW_SUPABASE_PROJECT_REF"
+    },
+    {
+      "code": "clerk_development_instance_missing",
+      "key": "CLERK_SECRET_KEY"
+    },
+    {
+      "code": "clerk_issuer_missing",
+      "key": "CLERK_ISSUER_DOMAIN"
+    },
+    {
+      "code": "preview_database_url_missing",
+      "key": "PREVIEW_DB_URL"
+    }
+  ],
+  "checks": [
+    {
+      "id": "genuine_clerk_token_accepted",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "missing_token_denied",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "invalid_signature_denied",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "wrong_issuer_denied",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "expired_token_denied",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "authenticated_role_is_not_app_privilege",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "unlinked_clerk_identity_denied",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "unrelated_team_isolated",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "administrator_cannot_read_athletes",
+      "endpoint": "postgrest",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "storage_api_athlete_read",
+      "endpoint": "storage",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    },
+    {
+      "id": "service_role_absent_from_client",
+      "endpoint": "client-source",
+      "result": "BLOCKED",
+      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+    }
+  ]
+}

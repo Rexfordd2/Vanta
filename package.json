@@ -45,6 +45,7 @@
     "audit:trust": "vitest run src/tests/trust-hardening.test.ts src/tests/route-authorization.test.ts src/tests/upload-abuse.test.ts src/tests/analytics-ingest-rate-limit.test.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.9.23",
     "@mediapipe/tasks-vision": "^0.10.21",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.0",

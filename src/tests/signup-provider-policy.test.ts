@@ -140,65 +140,17 @@ describe("existing-user auth paths (mocked, no email sent)", () => {
     mockSignOut.mockResolvedValue({ error: null });
   });
 
-  it("login succeeds for valid credentials and denies invalid ones", async () => {
+  it("refuses Supabase password login and keeps a safe return path", async () => {
     const { loginAction } = await import("@/app/(auth)/actions");
-
-    mockSignInWithPassword.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "user-1",
-          app_metadata: { role: "athlete", enrollment_complete: true },
-          user_metadata: {},
-        },
-      },
-      error: null,
-    });
-    const ok = new FormData();
-    ok.set("email", "existing.athlete@example.invalid");
-    ok.set("password", "CorrectHorseBattery");
-    await expectRedirect(loginAction(ok), "/app");
-
-    mockSignInWithPassword.mockResolvedValueOnce({
-      data: { user: null },
-      error: { message: "Invalid login credentials" },
-    });
-    const bad = new FormData();
-    bad.set("email", "existing.athlete@example.invalid");
-    bad.set("password", "wrong-password");
-    await expectRedirect(loginAction(bad), "/login?error=invalid-credentials");
-  });
-
-  it("returns to a safe challenge path after login and keeps it on failure", async () => {
-    const { loginAction } = await import("@/app/(auth)/actions");
-
-    mockSignInWithPassword.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "user-1",
-          app_metadata: { role: "athlete", enrollment_complete: true },
-          user_metadata: {},
-        },
-      },
-      error: null,
-    });
     const ok = new FormData();
     ok.set("email", "existing.athlete@example.invalid");
     ok.set("password", "CorrectHorseBattery");
     ok.set("next", "/challenge/opaque-token");
-    await expectRedirect(loginAction(ok), "/challenge/opaque-token");
-
-    mockSignInWithPassword.mockResolvedValueOnce({
-      data: { user: null },
-      error: { message: "Invalid login credentials" },
-    });
-    const bad = new FormData();
-    bad.set("email", "existing.athlete@example.invalid");
-    bad.set("password", "wrong-password");
-    bad.set("next", "/challenge/opaque-token");
     await expectRedirect(
-      loginAction(bad),
-      "/login?error=invalid-credentials&next=%2Fchallenge%2Fopaque-token"
+      loginAction(ok),
+      "/login?error=password-login-retired&next=%2Fchallenge%2Fopaque-token"
     );
+    expect(mockSignInWithPassword).not.toHaveBeenCalled();
   });
 
   it("logout clears the session", async () => {
@@ -207,27 +159,18 @@ describe("existing-user auth paths (mocked, no email sent)", () => {
     expect(mockSignOut).toHaveBeenCalledOnce();
   });
 
-  it("forgot-password remains available and anti-enumerating", async () => {
+  it("does not send a Supabase password reset email", async () => {
     const { requestPasswordResetAction } = await import("@/app/(auth)/actions");
     const form = new FormData();
     form.set("email", "maybe.exists@example.invalid");
-    await expectRedirect(requestPasswordResetAction(form), "/login?message=check-email");
-    expect(mockResetPasswordForEmail).toHaveBeenCalledOnce();
-    expect(mockResetPasswordForEmail.mock.calls[0]?.[0]).toBe(
-      "maybe.exists@example.invalid"
-    );
-
-    // Provider error must not change the generic landing (anti-enumeration).
-    mockResetPasswordForEmail.mockResolvedValueOnce({
-      data: {},
-      error: { message: "User not found" },
-    });
+    await expectRedirect(requestPasswordResetAction(form), "/login?error=password-login-retired");
     const missing = new FormData();
     missing.set("email", "definitely.missing@example.invalid");
     await expectRedirect(
       requestPasswordResetAction(missing),
-      "/login?message=check-email"
+      "/login?error=password-login-retired"
     );
+    expect(mockResetPasswordForEmail).not.toHaveBeenCalled();
   });
 
   it("does not send email from these unit tests (reset mocked only)", () => {

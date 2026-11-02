@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Internal dashboard — server-side analytics from `analytics_events`.
  * Requires: signed-in admin via trusted JWT `app_metadata.role === "admin"` (same rule as
@@ -45,7 +47,7 @@ export async function getInternalDatabaseAnalyticsAction(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (authError || !user) {
     return {

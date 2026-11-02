@@ -1,0 +1,9 @@
+# Local and preview Clerk third-party auth.
+# This is Athlete Houze's shared Development instance.
+# It is not Houze production and it is not a second Vanta production identity.
+
+project_id = "vanta"
+
+[auth.third_party.clerk]
+enabled = true
+domain = "outgoing-mite-62.clerk.accounts.dev"

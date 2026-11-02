@@ -29,3 +29,16 @@ Against the gitignored local file that points at project `puwjpnmlfwaxtrjtxxsj`,
 The current shell, with no production variables exported, was accepted. The isolated proof then ran on `127.0.0.1` and passed 17 checks.
 
 The same project ref is also present in the gitignored preview and production env files. Do not load those files for the Clerk preview. Demo mode in those files is `false`, so the middleware demo bypass is not enabled by them.
+
+## Live project selection
+
+The hosted proof uses `collectClerkPreviewViolations()`. It rejects these project refs wherever they appear:
+
+| Ref | Project |
+| --- | --- |
+| `puwjpnmlfwaxtrjtxxsj` | Vanta production, the linked CLI project |
+| `lmcngclletjzukksyszp` | Velox.1 |
+| `duuvyyvfqbzozuhzlbek` | Athlete Ledger |
+| `juyggnkcwfwdbhguzdgn` | Gamespeed.v1 |
+
+`scripts/identity/apply-clerk-preview.mjs` refuses `supabase db push --linked`. A preview database URL has to contain `VANTA_PREVIEW_SUPABASE_PROJECT_REF` and none of the refs above. The Clerk issuer host must be a `*.clerk.accounts.dev` development host. `proof.clerk.accounts.dev` and a copied `SUPABASE_JWT_SECRET` are rejected.
