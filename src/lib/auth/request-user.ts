@@ -32,11 +32,14 @@ export async function readSupabaseUser(supabase: SupabaseAuthReader): Promise<Au
 async function clerkSessionUser(): Promise<AuthResult> {
   const { auth } = await import("@clerk/nextjs/server");
   const session = await auth();
-  if (!session.userId) {
-    return { data: { user: null }, error: { message: "clerk session required" } };
-  }
+  const claims = (session.sessionClaims ?? null) as Record<string, unknown> | null;
+  return readClerkTokenUser(session.userId ? await session.getToken() : null, claims);
+}
 
-  const token = await session.getToken();
+export async function readClerkTokenUser(
+  token: string | null,
+  claims: Record<string, unknown> | null,
+): Promise<AuthResult> {
   if (!token) {
     return { data: { user: null }, error: { message: "clerk session required" } };
   }
@@ -54,15 +57,19 @@ async function clerkSessionUser(): Promise<AuthResult> {
     return { data: { user: null }, error: { message: "clerk session was not accepted" } };
   }
 
-  const body = (await response.json()) as { profile_id?: string | null; app_role?: string | null } | null;
-  const profileId = body?.profile_id ?? null;
-  const appRole = body?.app_role ?? null;
+  const body = (await response.json()) as
+    | { profile_id?: string | null; app_role?: string | null }
+    | Array<{ profile_id?: string | null; app_role?: string | null }>
+    | null;
+  // PostgREST returns a table-valued function as a one-element array.
+  const row = Array.isArray(body) ? body[0] : body;
+  const profileId = row?.profile_id ?? null;
+  const appRole = row?.app_role ?? null;
   if (!profileId || (appRole !== "athlete" && appRole !== "coach" && appRole !== "admin")) {
     return { data: { user: null }, error: { message: "clerk identity is not linked" } };
   }
 
-  const claims = session.sessionClaims ?? {};
-  const email = typeof claims.email === "string" ? claims.email : null;
+  const email = typeof claims?.email === "string" ? claims.email : null;
   return {
     data: {
       user: {

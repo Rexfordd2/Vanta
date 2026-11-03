@@ -1,0 +1,16 @@
+{
+  "preparedAt": "2026-11-03T18:22:42.497Z",
+  "issuerHost": "outgoing-mite-62.clerk.accounts.dev",
+  "role": "authenticated",
+  "profileStatus": 201,
+  "uploadStatus": 200,
+  "ownerReadStatus": 200,
+  "ownerByteLength": 12,
+  "videoPath": "11111111-1111-4111-8111-111111111111/cccccccc-cccc-4ccc-8ccc-cccccccccccc/dddddddd-dddd-4ddd-8ddd-dddddddddddd/clip.mp4",
+  "repId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  "athleteA": "11111111-1111-4111-8111-111111111111",
+  "athleteB": "22222222-2222-4222-8222-222222222222",
+  "coachA": "33333333-3333-4333-8333-333333333333",
+  "coachB": "44444444-4444-4444-8444-444444444444",
+  "admin": "55555555-5555-4555-8555-555555555555"
+}

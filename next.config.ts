@@ -18,14 +18,16 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       // unsafe-eval retained for Next.js / existing app; wasm-unsafe-eval for MediaPipe WASM compile.
-      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval'",
+      // Clerk Development loads clerk-js and the bot-challenge frame from its own hosts.
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://*.clerk.accounts.dev https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "media-src 'self' blob: https:",
-      "font-src 'self' data:",
+      "font-src 'self' data: https://*.clerk.accounts.dev",
       "connect-src 'self' https: wss:",
       // Same-origin MediaPipe WASM glue may spawn blob workers; keep narrow (no CDN).
       "worker-src 'self' blob:",
+      "frame-src 'self' https://*.clerk.accounts.dev https://challenges.cloudflare.com",
       "frame-ancestors 'none'",
       "base-uri 'self'",
       "form-action 'self'",

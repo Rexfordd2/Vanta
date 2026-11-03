@@ -1,0 +1,24 @@
+{
+  "evidenceClass": "CROSS-APP CONTRACT",
+  "receiverContacted": false,
+  "productionCalled": false,
+  "receiver": "Athlete Houze authenticateAppReportRequest, validateAppReport, resolveAthleteIdentity",
+  "signature": "HMAC-SHA256 over timestamp.body, header x-ah-signature sha256=",
+  "replay": "Timestamps outside 300 seconds fail AUTH_REPLAY. A second valid signature inside the window is accepted; ingest dedupes on sourceApp plus idempotencyKey.",
+  "pairing": "A claimed Houze athlete id does not auto-link. A revoked or disconnected mapping stays unresolved. A claimed id that disagrees with the linked athlete is a conflict.",
+  "consent": "Vanta sends consentScope support_team. The receiver maps that to consent.sharingScope. The wire schema has no separate revoked-consent value.",
+  "results": {
+    "valid": true,
+    "forged": true,
+    "expired": true,
+    "replayInsideWindow": true,
+    "wrongScope": true,
+    "schema": true,
+    "schemaErrors": [],
+    "revoked": true,
+    "mismatch": true
+  },
+  "runnerStatus": 0,
+  "houzeIdentityTestsExit": 0,
+  "passed": true
+}

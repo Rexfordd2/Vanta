@@ -25,7 +25,7 @@ import {
   type CoachProfileData,
   type SettingsActionResult,
 } from "@/app/coach/settings/actions";
-import { logoutAction } from "@/app/(auth)/actions";
+import { SignOutControl } from "@/components/auth/sign-out-control";
 import { BRAND } from "@/config/brand";
 
 // ─── Shared ───────────────────────────────────────────────────────────────────
@@ -274,11 +274,7 @@ export function CoachSettingsScreen() {
         <ProfileForm profile={profile} />
         <PasswordForm />
         <div className="flex flex-col items-center gap-3 pb-4">
-          <form action={logoutAction} className="w-full">
-            <Button type="submit" variant="ghost" fullWidth>
-              Sign out
-            </Button>
-          </form>
+          <SignOutControl />
           <p className="text-vanta-smoke text-xs text-center">
             To delete your account, contact support.
           </p>

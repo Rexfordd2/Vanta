@@ -72,8 +72,24 @@ export async function signupAction(formData: FormData): Promise<void> {
 // ─── Logout ──────────────────────────────────────────────────────────────────
 
 export async function logoutAction(): Promise<void> {
-  const supabase = await createSupabaseServerComponentClient();
-  await supabase.auth.signOut();
+  const clerkConfigured =
+    process.env.VITEST !== "true" &&
+    Boolean(process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  if (clerkConfigured) {
+    try {
+      const { auth, clerkClient } = await import("@clerk/nextjs/server");
+      const session = await auth();
+      if (session.sessionId) {
+        const client = await clerkClient();
+        await client.sessions.revokeSession(session.sessionId);
+      }
+    } catch {
+      // The redirect still drops the visitor on a public page.
+    }
+  } else {
+    const supabase = await createSupabaseServerComponentClient();
+    await supabase.auth.signOut();
+  }
   redirect("/");
 }
 

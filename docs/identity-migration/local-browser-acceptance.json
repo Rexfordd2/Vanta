@@ -1,0 +1,63 @@
+{
+  "evidenceClass": "LOCAL BROWSER",
+  "demoBypass": false,
+  "simulatedTokens": false,
+  "repId": "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  "journeys": [
+    {
+      "name": "athlete login, refresh, logout, reauthentication",
+      "status": "PASS",
+      "detail": "http://localhost:3310/app"
+    },
+    {
+      "name": "athlete profile form",
+      "status": "PASS",
+      "detail": "Profile updated."
+    },
+    {
+      "name": "coach dashboard and admin boundary",
+      "status": "PASS",
+      "detail": "internal navigation ended at http://localhost:3310/coach (200)"
+    },
+    {
+      "name": "administrator boundary",
+      "status": "PASS",
+      "detail": "http://localhost:3310/internal/dashboard"
+    },
+    {
+      "name": "unlinked account rejection",
+      "status": "PASS",
+      "detail": "http://localhost:3310/login?next=%2Fapp"
+    },
+    {
+      "name": "direct other-athlete result",
+      "status": "PASS",
+      "detail": "HTTP 404"
+    },
+    {
+      "name": "keyboard focus",
+      "status": "PASS",
+      "detail": "Sign out button accepted focus"
+    },
+    {
+      "name": "profile API failure",
+      "status": "PASS",
+      "detail": "settings rendered a failure state"
+    },
+    {
+      "name": "mobile layout",
+      "status": "PASS",
+      "detail": "horizontal overflow 0px"
+    },
+    {
+      "name": "browser back and forward",
+      "status": "PASS",
+      "detail": "http://localhost:3310/app"
+    },
+    {
+      "name": "expired or missing browser session",
+      "status": "PASS",
+      "detail": "Clerk cookies and web storage cleared; protected page returned to login"
+    }
+  ]
+}

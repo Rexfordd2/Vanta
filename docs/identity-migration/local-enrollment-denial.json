@@ -1,0 +1,7 @@
+{
+  "evidenceClass": "LOCAL AUTHENTICATION",
+  "enrollmentRpc": "consume_enrollment_invitation",
+  "browserRoleStatus": 403,
+  "denied": true,
+  "liveCharge": false
+}

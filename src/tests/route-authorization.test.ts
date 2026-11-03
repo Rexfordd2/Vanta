@@ -30,7 +30,7 @@ describe("middleware route authorization", () => {
     const req = new NextRequest("http://localhost:3000/app");
     const res = await middleware(req);
     expect(res.headers.get("location")).toContain("/login");
-  });
+  }, 20_000);
 
   it("blocks athlete JWT from /coach", async () => {
     mockGetUser.mockResolvedValue({

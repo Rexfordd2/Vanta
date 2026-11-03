@@ -309,6 +309,33 @@ describe("POST /api/webhooks/stripe — checkout.session.completed", () => {
     expect(mockEnsureDefaultCoachTeam).not.toHaveBeenCalled();
   });
 
+  it("replays the same checkout event through one profile upsert target", async () => {
+    const stripeEvent = {
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          customer: STRIPE_CUSTOMER_ID,
+          subscription: STRIPE_SUBSCRIPTION_ID,
+          metadata: { planKey: PLAN_KEY },
+          customer_email: "coach@example.com",
+          customer_details: null,
+          client_reference_id: PROFILE_UUID,
+        },
+      },
+    };
+    mockConstructEvent.mockReturnValue(stripeEvent);
+
+    const first = await webhookPOST(makeWebhookRequest(JSON.stringify(stripeEvent)));
+    const second = await webhookPOST(makeWebhookRequest(JSON.stringify(stripeEvent)));
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(mockUpsert).toHaveBeenCalledTimes(2);
+    expect(mockUpsert.mock.calls[0]?.[1]).toEqual({ onConflict: "profile_id" });
+    expect(mockUpsert.mock.calls[1]?.[1]).toEqual({ onConflict: "profile_id" });
+    expect(mockEnsureDefaultCoachTeam).not.toHaveBeenCalled();
+  });
+
   it("does not bootstrap a coach team from profiles.role or user_metadata.role", async () => {
     const stripeEvent = {
       type: "checkout.session.completed",

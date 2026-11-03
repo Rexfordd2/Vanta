@@ -105,6 +105,8 @@ describe("CSP permits same-origin MediaPipe without jsDelivr", () => {
     expect(csp!).toContain("script-src");
     expect(csp!).toMatch(/wasm-unsafe-eval/);
     expect(csp!).toMatch(/worker-src 'self' blob:/);
+    expect(csp!).toMatch(/https:\/\/\*\.clerk\.accounts\.dev/);
+    expect(csp!).toMatch(/frame-src 'self' https:\/\/\*\.clerk\.accounts\.dev/);
     expect(csp!).not.toMatch(/jsdelivr/i);
     expect(csp!).not.toMatch(/cdn\.jsdelivr\.net/i);
   });

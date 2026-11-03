@@ -4,7 +4,7 @@ import type { NextFetchEvent, NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import type { UserRole } from "@/lib/supabase/database.types";
 import { demoAuthBypassAllowed } from "@/lib/auth/demo-mode";
-import { readSupabaseUser } from "@/lib/auth/request-user";
+import { readClerkTokenUser, readSupabaseUser } from "@/lib/auth/request-user";
 import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
 import {
   buildCanonicalRedirectUrl,
@@ -45,7 +45,13 @@ import {
  * Role-mismatched users (e.g. coach visiting /app) are redirected to their
  * own home rather than login so they are not locked in a redirect loop.
  */
-export async function routeGuard(request: NextRequest) {
+type ClerkMiddlewareSession = {
+  userId: string | null;
+  getToken: () => Promise<string | null>;
+  sessionClaims?: Record<string, unknown> | null;
+};
+
+export async function routeGuard(request: NextRequest, clerkSession?: ClerkMiddlewareSession) {
   const { pathname } = request.nextUrl;
 
   const requestHost = resolveRequestHost(request);
@@ -86,11 +92,20 @@ export async function routeGuard(request: NextRequest) {
   // It also silently refreshes an expiring access token and writes the new
   // token back via setAll().
   const supabase = createSupabaseMiddlewareClient(request, response);
-  const {
-    data: { user },
-  } = await readSupabaseUser(supabase);
+  const clerkResult = clerkSession
+    ? await readClerkTokenUser(
+        clerkSession.userId ? await clerkSession.getToken() : null,
+        clerkSession.sessionClaims ?? null,
+      )
+    : null;
+  const user = clerkResult
+    ? clerkResult.data.user
+    : (await readSupabaseUser(supabase)).data.user;
 
   const role = getSessionRole(user);
+  const clerkLinked = Boolean(clerkSession && user);
+  const enrollmentComplete = async () =>
+    clerkLinked || isEnrollmentComplete(supabase, user!.id, user!);
 
   // ─── Auth routes: redirect already-logged-in users to their home ─────────
   // Recovery must keep an authenticated session on /login/reset-password* so
@@ -104,7 +119,7 @@ export async function routeGuard(request: NextRequest) {
   if (isAuthRoute && user) {
     const origin = resolveRequestOrigin(request);
     const safeNext = parseSafeReturnPath(request.nextUrl.searchParams.get("next"));
-    const enrolled = await isEnrollmentComplete(supabase, user.id, user);
+    const enrolled = await enrollmentComplete();
     if (!enrolled && (role === "athlete" || role === "coach")) {
       return NextResponse.redirect(new URL(withSafeReturnQuery("/invite", safeNext), origin));
     }
@@ -120,7 +135,7 @@ export async function routeGuard(request: NextRequest) {
       // Logged-in but wrong role (e.g. a coach visiting /app)
       return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
-    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
+    if (!(await enrollmentComplete())) {
       return NextResponse.redirect(
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
@@ -139,7 +154,7 @@ export async function routeGuard(request: NextRequest) {
     if (role !== "coach") {
       return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
     }
-    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
+    if (!(await enrollmentComplete())) {
       return NextResponse.redirect(
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
@@ -168,20 +183,26 @@ export async function routeGuard(request: NextRequest) {
 // Tests call routeGuard directly. Next.js calls clerkMiddleware so auth() can
 // see the request. Without that wrapper, a configured Clerk key makes every
 // matched page throw before the route renders.
-const clerkConfigured = Boolean(
-  process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-);
-
-const clerkGuard = clerkMiddleware((_auth, request) => routeGuard(request));
+const clerkGuard = clerkMiddleware(async (auth, request) => {
+  const session = await auth();
+  return routeGuard(request, {
+    userId: session.userId,
+    getToken: () => session.getToken(),
+    sessionClaims: (session.sessionClaims ?? null) as Record<string, unknown> | null,
+  });
+});
 
 export function middleware(
   request: NextRequest,
   event?: NextFetchEvent,
 ): Promise<NextResponse> {
-  if (process.env.VITEST === "true" || !clerkConfigured || !event) {
+  const clerkConfigured = Boolean(
+    process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  );
+  if (process.env.VITEST === "true" || !clerkConfigured) {
     return routeGuard(request);
   }
-  return clerkGuard(request, event) as Promise<NextResponse>;
+  return clerkGuard(request, event as NextFetchEvent) as Promise<NextResponse>;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────

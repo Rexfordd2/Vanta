@@ -33,7 +33,7 @@ import {
   requestDataExportAction,
   type PrivacyActionResult,
 } from "@/app/app/privacy-actions";
-import { logoutAction } from "@/app/(auth)/actions";
+import { SignOutControl } from "@/components/auth/sign-out-control";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -353,8 +353,12 @@ export function RealSettingsScreen() {
   const [profile, setProfile] = useState<ProfileData | null | "loading">("loading");
 
   const load = useCallback(async () => {
-    const data = await getProfileAction();
-    setProfile(data);
+    try {
+      const data = await getProfileAction();
+      setProfile(data);
+    } catch {
+      setProfile(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -415,11 +419,7 @@ export function RealSettingsScreen() {
         <PrivacyAndDataForms />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
-          <form action={logoutAction} className="w-full">
-            <Button type="submit" variant="ghost" fullWidth>
-              Sign out
-            </Button>
-          </form>
+          <SignOutControl />
           <p className="text-vanta-smoke text-xs text-center">
             Account deletion and data export requests are submitted above and
             processed by operators. Support:{" "}

@@ -28,7 +28,7 @@ const accounts = [
   ["coachA", "vanta-accept-coach-a+clerk_test@example.com", "coach"],
   ["coachB", "vanta-accept-coach-b+clerk_test@example.com", "coach"],
   ["admin", "vanta-accept-admin+clerk_test@example.com", "administrator"],
-  ["unlinked", "vanta-accept-unlinked+clerk_test@example.com", null],
+  ["unlinked", "vanta-preview-athlete-a+clerk_test@example.com", null],
 ];
 
 function assertClean(value, label) {
@@ -111,21 +111,20 @@ function claimsOf(token) {
 async function reusableUsers(secret) {
   const listed = await clerk(secret, "/v1/users?limit=100");
   const users = Array.isArray(listed.body) ? listed.body : listed.body?.data ?? [];
-  const synthetic = users.filter((user) => {
-    const email = user.email_addresses?.[0]?.email_address ?? "";
-    return email.startsWith("vanta-") && email.endsWith("+clerk_test@example.com");
-  });
-  const byEmail = new Map(
-    synthetic.map((user) => [user.email_addresses?.[0]?.email_address ?? "", user.id]),
-  );
-  const matched = accounts.map(([, email]) => byEmail.get(email) ?? null);
-  if (matched.every(Boolean)) return matched;
-  if (synthetic.length < accounts.length) {
-    throw new Error(
-      `Development user quota is full and only ${synthetic.length} existing vanta synthetic users were found.`,
-    );
+  const byEmail = new Map();
+  for (const user of users) {
+    for (const entry of user.email_addresses ?? []) {
+      const email = entry.email_address ?? "";
+      if (email) byEmail.set(email, user.id);
+    }
   }
-  return synthetic.slice(0, accounts.length).map((user) => user.id);
+  const missing = accounts
+    .map(([, email]) => email)
+    .filter((email) => !byEmail.get(email));
+  if (missing.length > 0) {
+    throw new Error(`Development users missing for: ${missing.join(", ")}`);
+  }
+  return accounts.map(([, email]) => byEmail.get(email));
 }
 
 async function sessionToken(secret, userId) {
@@ -282,7 +281,7 @@ async function request(anon, token, path, init = {}) {
     code = text.slice(0, 120);
   }
   const safeCode = String(code ?? "").replace(/eyJ[A-Za-z0-9_-]+/g, "[redacted]");
-  return { status: response.status, code: safeCode.slice(0, 180), count };
+  return { status: response.status, code: safeCode.slice(0, 180), count, bytes: text.length };
 }
 
 function record(checks, name, status, evidenceClass, detail) {
@@ -365,6 +364,36 @@ async function main() {
     body: JSON.stringify({ id: ids.athleteA, display_name: "Athlete A" }),
   });
   if (profileCreated.status === 201) seedCapture();
+  if (process.argv.includes("--prepare")) {
+    const videoPath = `${ids.athleteA}/${ids.sessionA}/${ids.repA}/clip.mp4`;
+    const clip = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d]);
+    const uploaded = await request(anon, tokens.athleteA, `/storage/v1/object/rep-videos/${videoPath}`, {
+      method: "POST",
+      headers: { "content-type": "video/mp4", "x-upsert": "true" },
+      body: clip,
+    });
+    const owned = await request(anon, tokens.athleteA, `/storage/v1/object/rep-videos/${videoPath}`);
+    const fixture = {
+      preparedAt: new Date().toISOString(),
+      issuerHost: tokenShape.issuerHost,
+      role: tokenShape.role,
+      profileStatus: profileCreated.status,
+      uploadStatus: uploaded.status,
+      ownerReadStatus: owned.status,
+      ownerByteLength: owned.bytes,
+      videoPath,
+      repId: ids.repA,
+      athleteA: ids.athleteA,
+      athleteB: ids.athleteB,
+      coachA: ids.coachA,
+      coachB: ids.coachB,
+      admin: ids.admin,
+    };
+    assertClean(fixture, "browser fixture");
+    writeFileSync("docs/identity-migration/local-browser-fixtures.json", `${JSON.stringify(fixture, null, 2)}\n`);
+    console.log(JSON.stringify({ status: owned.status === 200 ? "READY" : "FAIL", uploadStatus: uploaded.status, ownerReadStatus: owned.status }));
+    return;
+  }
   const appClient = createClient(api, anon, {
     accessToken: async () => tokens.athleteA,
     auth: { persistSession: false, autoRefreshToken: false },
