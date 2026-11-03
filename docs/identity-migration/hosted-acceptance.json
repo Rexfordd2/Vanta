@@ -15,7 +15,7 @@
   "preview": {
     "projectRef": null,
     "result": "NOT RUN",
-    "detail": "The organization has no isolated Vanta preview. Production puwjpnmlfwaxtrjtxxsj is INACTIVE and was not resumed."
+    "detail": "The organization has no isolated Vanta preview. Production puwjpnmlfwaxtrjtxxsj is ACTIVE_HEALTHY and was not modified."
   },
   "checks": [
     {"id": 1, "name": "Configure hosted preview for Clerk third-party auth", "result": "BLOCKED", "cause": "No approved preview project exists."},

@@ -6,8 +6,8 @@ No production deployment, metadata write, membership revoke, or merge was done.
 | --- | --- |
 | PR #17 | Open. Head remains `b7606390087d4034f059f0178c5ba204b55a12e1` on `security/trusted-role-metadata-proof-sprint-20261008`. Not merged. |
 | Issue #18 | Open. Eleven legacy accounts stay unresolved. Editable metadata was not treated as a role. |
-| Lock migration | In the branch only. Not applied to a live database. |
-| Live `team_coaches` audit | Not completed. `puwjpnmlfwaxtrjtxxsj.supabase.co` and `db.puwjpnmlfwaxtrjtxxsj.supabase.co` are NXDOMAIN. No membership was altered. |
+| Lock migration | Present on this branch. Not applied to production. Production still lets `current_user_role()` read `profiles.role`, has no role or membership protection triggers, and still has the coach self-insert policy. |
+| Live inventory | Read-only counts were taken on 2 Nov 2026 while the project was `ACTIVE_HEALTHY`. Nothing was deleted or migrated. The rows are not disposable. |
 | Diagnostic route fix | On `security/internal-diagnostic-fail-closed-20261102`. Not pushed onto the PR #17 branch. |
 | Clerk production cutover | NO-GO. Needs a development Clerk instance, a Supabase preview third-party issuer, satellite-domain decision, and per-account confirmation. |
 | Production credentials in local files | Gitignored preview and production env files still name project `puwjpnmlfwaxtrjtxxsj`. The nonproduction guard rejects them. They were not loaded into the proof. |
