@@ -10,7 +10,11 @@ export default defineConfig({
   test: {
     environment: "node",
     globals: true,
-    include: ["src/**/*.test.{ts,tsx}", "src/**/*.spec.{ts,tsx}"],
+    include: [
+      "src/**/*.test.{ts,tsx}",
+      "src/**/*.spec.{ts,tsx}",
+      "api/**/*.test.{ts,tsx}",
+    ],
     // Windows + Next server-module imports contend under full parallelism.
     // Cap workers so 5–12s integration imports stay deterministic.
     maxWorkers: "50%",
