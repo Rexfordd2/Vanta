@@ -1,0 +1,40 @@
+{
+  "rehearsal": "disposable local Postgres",
+  "productionQueried": false,
+  "productionDump": false,
+  "clerkMigrationApplied": false,
+  "lockMigration": "20261102194500_lock_profile_role_and_team_membership.sql",
+  "schemaThrough": "20261007200000_arena_prize_integrity.sql",
+  "results": {
+    "before": { "pass": 16, "fail": 0 },
+    "after": { "pass": 28, "fail": 0 },
+    "rollback": { "pass": 1, "fail": 0 },
+    "reapplied": { "pass": 2, "fail": 0 }
+  },
+  "reproduction": {
+    "athletePromotedOwnProfileToCoach": "pass",
+    "promotedAthleteJoinedUnassignedTeam": "pass",
+    "coachWithoutMembershipSelfInserted": "pass",
+    "escalatedMembershipReadExistingVideo": "pass"
+  },
+  "afterFix": {
+    "trustedAthleteCoachAdminKeptRoles": "pass",
+    "fourProfilesWithoutTrustedAppRoleResolvedNull": "pass",
+    "thoseFourCouldNotWriteAReplacementRoleOrMembership": "pass",
+    "serverRoleWriteStillSucceeded": "pass",
+    "enrollmentCompletedAndReplayWasAlreadyCompleted": "pass",
+    "ownerAndAssignedCoachReadVideo": "pass",
+    "administratorVideoReadCount": 0,
+    "newSelfInsertDenied": "42501",
+    "historicalUnsourcedMembershipStillReadVideo": true,
+    "unsourcedMembershipCount": 2
+  },
+  "publishedProductionCensusNotRequeried": {
+    "profiles": 92,
+    "profilesMatchingAppMetadataRole": 88,
+    "profilesWithNoTrustedAppRole": 4,
+    "authUsersWithoutProfile": 34,
+    "issue18UnresolvedAccounts": 11,
+    "issue18Note": "7 without a profile and 4 with a profile but no active team or accepted invitation. That list was not re-identified and is not the same claim as the 4 profiles above."
+  }
+}
