@@ -1,0 +1,37 @@
+{
+  "status": "BLOCKED",
+  "go": false,
+  "productionModified": false,
+  "checkedAt": "2026-11-03T04:32:00Z",
+  "commit": "c230ccfa4fdf3d50e1eac78abd955398d76a364e",
+  "clerk": {
+    "environment": "development",
+    "issuerHost": "outgoing-mite-62.clerk.accounts.dev",
+    "alg": "RS256",
+    "kidPresent": true,
+    "role": null,
+    "appRoleClaims": []
+  },
+  "preview": {
+    "projectRef": null,
+    "result": "NOT RUN",
+    "detail": "The organization has no isolated Vanta preview. Production puwjpnmlfwaxtrjtxxsj is INACTIVE and was not resumed."
+  },
+  "checks": [
+    {"id": 1, "name": "Configure hosted preview for Clerk third-party auth", "result": "BLOCKED", "cause": "No approved preview project exists."},
+    {"id": 2, "name": "Deploy reviewed Clerk identity and RLS migrations", "result": "NOT RUN", "cause": "No preview database was available. Production was not migrated."},
+    {"id": 3, "name": "Seed synthetic athletes, coaches, and two teams", "result": "NOT RUN", "cause": "No preview database was available."},
+    {"id": 4, "name": "Deploy the Clerk-only preview application", "result": "NOT RUN", "cause": "No preview host was available."},
+    {"id": 5, "name": "Genuine Clerk Development sign-in", "result": "BLOCKED", "cause": "A fresh Development token was issued and its role claim is null."},
+    {"id": 6, "name": "Authenticated browser and direct API tests", "result": "NOT RUN", "cause": "No hosted app and no role=authenticated token."},
+    {"id": 7, "name": "Capture, analysis, results, and private video playback", "result": "NOT RUN", "cause": "No hosted app."},
+    {"id": 8, "name": "Assigned coach access and unrelated-coach denial", "result": "NOT RUN", "cause": "No hosted authenticated session."},
+    {"id": 9, "name": "Identity revocation and membership revocation", "result": "NOT RUN", "cause": "No hosted authenticated session."},
+    {"id": 10, "name": "Athlete Houze synthetic delivery and consent", "result": "NOT RUN", "cause": "No report URL was configured and no hosted result was produced."},
+    {"id": 11, "name": "Stripe test-mode checkout", "result": "NOT RUN", "cause": "No preview application was deployed. No charge was created."},
+    {"id": 12, "name": "Protected routes with demo mode disabled", "result": "NOT RUN", "cause": "No hosted deployment."},
+    {"id": 13, "name": "Service-role privileges unavailable to unauthorized requests", "result": "NOT RUN", "cause": "No hosted deployment. Local source scan previously passed."},
+    {"id": 14, "name": "Full CI and security audit", "result": "NOT RUN", "cause": "Hosted acceptance did not start, so CI was not rerun for a release candidate."},
+    {"id": 15, "name": "Preview deployment rollback", "result": "NOT RUN", "cause": "No preview deployment exists to roll back."}
+  ]
+}

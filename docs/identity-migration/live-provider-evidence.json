@@ -5,7 +5,16 @@
   "hostedPreview": {
     "evidenceClass": "HOSTED PREVIEW",
     "result": "NOT RUN",
-    "detail": "No hosted preview exists. Hosted acceptance was not run."
+    "checkedAt": "2026-11-03T04:31:00.000Z",
+    "detail": "No isolated preview project exists. Production puwjpnmlfwaxtrjtxxsj remains INACTIVE and was not used. Hosted acceptance was not run."
+  },
+  "hostedAcceptance": {
+    "evidenceClass": "HOSTED PREVIEW",
+    "result": "BLOCKED",
+    "go": false,
+    "commit": "c230ccfa4fdf3d50e1eac78abd955398d76a364e",
+    "roleClaim": null,
+    "previewProjectRef": null
   },
   "simulated": {
     "evidenceClass": "SIMULATED",
