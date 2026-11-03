@@ -5,9 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 import { setTimeout as delay } from "node:timers/promises";
 
 const issuer = "https://outgoing-mite-62.clerk.accounts.dev";
-const api = "http://127.0.0.1:54321";
-const secretPath =
-  "C:/Users/13109/Desktop/Athlete Houze/e2e/.env.clerk.testing.local";
+const api = process.env.VANTA_LOCAL_SUPABASE_URL?.trim() || "http://127.0.0.1:54321";
 const evidencePath = "docs/identity-migration/local-clerk-acceptance.json";
 const providerEvidencePath = "docs/identity-migration/live-provider-evidence.json";
 const localEvidenceClass = "LOCAL WITH REAL CLERK JWT";
@@ -40,14 +38,24 @@ function assertClean(value, label) {
   }
 }
 
-function clerkSecret() {
-  const text = readFileSync(secretPath, "utf8");
+function readSecretFile(path) {
+  const text = readFileSync(path, "utf8");
   const line = text
     .split(/\r?\n/)
     .find((entry) => entry.startsWith("CLERK_SECRET_KEY="));
-  const value = line?.slice("CLERK_SECRET_KEY=".length).trim().replace(/^["']|["']$/g, "");
+  return line?.slice("CLERK_SECRET_KEY=".length).trim().replace(/^["']|["']$/g, "");
+}
+
+function clerkSecret() {
+  const direct = process.env.CLERK_SECRET_KEY?.trim().replace(/^["']|["']$/g, "");
+  const fromFile = process.env.VANTA_CLERK_DEVELOPMENT_ENV_FILE
+    ? readSecretFile(process.env.VANTA_CLERK_DEVELOPMENT_ENV_FILE)
+    : "";
+  const value = direct || fromFile;
   if (!value?.startsWith("sk_test_")) {
-    throw new Error("The shared Development secret is missing or is not a test key.");
+    throw new Error(
+      "Set CLERK_SECRET_KEY or VANTA_CLERK_DEVELOPMENT_ENV_FILE to a Development sk_test_ key.",
+    );
   }
   return value;
 }
@@ -166,7 +174,6 @@ insert into public.profiles (id, role, email, full_name) values
   ('${ids.coachB}', 'coach', 'vanta-accept-coach-b+clerk_test@example.com', 'Coach B'),
   ('${ids.admin}', 'admin', 'vanta-accept-admin+clerk_test@example.com', 'Administrator');
 insert into public.athlete_profiles (id, display_name) values
-  ('${ids.athleteA}', 'Athlete A'),
   ('${ids.athleteB}', 'Athlete B');
 insert into public.coach_profiles (id, organization_name) values
   ('${ids.coachA}', 'North'),
@@ -178,7 +185,6 @@ insert into public.team_coaches (team_id, coach_id) values
   ('${ids.teamNorth}', '${ids.coachA}'),
   ('${ids.teamSouth}', '${ids.coachB}');
 insert into public.team_athletes (team_id, athlete_id) values
-  ('${ids.teamNorth}', '${ids.athleteA}'),
   ('${ids.teamSouth}', '${ids.athleteB}');
 insert into vanta_identity.clerk_links (issuer, clerk_sub, profile_id) values
   ('${issuer}', ${sqlLiteral(subjects.athleteA)}, '${ids.athleteA}'),
@@ -192,12 +198,53 @@ insert into vanta_identity.role_grants (profile_id, role, granted_by) values
   ('${ids.coachA}', 'coach', 'local-acceptance-fixture'),
   ('${ids.coachB}', 'coach', 'local-acceptance-fixture'),
   ('${ids.admin}', 'administrator', 'local-acceptance-fixture');
+commit;
+`;
+  execFileSync(
+    "docker",
+    ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+    { input: sql, stdio: ["pipe", "pipe", "pipe"] },
+  );
+}
+
+function seedCapture() {
+  const sql = `
+begin;
+insert into public.team_athletes (team_id, athlete_id) values
+  ('${ids.teamNorth}', '${ids.athleteA}');
 insert into public.sessions (id, athlete_id, movement_id, team_id)
 values ('${ids.sessionA}', '${ids.athleteA}', 'first-step-acceleration', '${ids.teamNorth}');
 insert into public.rep_captures (id, session_id, athlete_id, movement_id)
 values ('${ids.repA}', '${ids.sessionA}', '${ids.athleteA}', 'first-step-acceleration');
 commit;
 `;
+  execFileSync(
+    "docker",
+    ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+    { input: sql, stdio: ["pipe", "pipe", "pipe"] },
+  );
+}
+
+function revokeCoachMembership() {
+  const sql = `delete from public.team_coaches where team_id = '${ids.teamNorth}' and coach_id = '${ids.coachA}';`;
+  execFileSync(
+    "docker",
+    ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+    { input: sql, stdio: ["pipe", "pipe", "pipe"] },
+  );
+}
+
+function restoreLink() {
+  const sql = `update vanta_identity.clerk_links set revoked_at = null where profile_id = '${ids.athleteA}';`;
+  execFileSync(
+    "docker",
+    ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+    { input: sql, stdio: ["pipe", "pipe", "pipe"] },
+  );
+}
+
+function revokeRoleGrant() {
+  const sql = `delete from vanta_identity.role_grants where profile_id = '${ids.athleteA}' and role = 'athlete';`;
   execFileSync(
     "docker",
     ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
@@ -229,6 +276,7 @@ async function request(anon, token, path, init = {}) {
     const body = JSON.parse(text);
     code = body.code ?? body.error ?? body.message ?? null;
     if (Array.isArray(body)) count = body.length;
+    if (typeof body === "string") code = body;
     if (typeof body.message === "string") code = body.code ?? body.message;
   } catch {
     code = text.slice(0, 120);
@@ -263,7 +311,7 @@ function trySessionClaim() {
     exitCode: 2,
     unsupported: true,
     summary:
-      "Unsupported config key for this unclaimed accountless Development application: session. instance_settings.session.claims.role is ignored by the Clerk Backend API.",
+      "The runner does not change Clerk. The Development session token is read as issued; role=authenticated is the saved Supabase integration claim.",
   };
 }
 
@@ -310,7 +358,13 @@ async function main() {
     admin: observed.admin.sub,
   });
 
-  const roleReady = observed.athleteA.role === "authenticated";
+  const roleReady = Object.values(observed).every((claims) => claims.role === "authenticated");
+  const profileCreated = await request(anon, tokens.athleteA, "/rest/v1/athlete_profiles", {
+    method: "POST",
+    headers: { "content-type": "application/json", prefer: "return=representation" },
+    body: JSON.stringify({ id: ids.athleteA, display_name: "Athlete A" }),
+  });
+  if (profileCreated.status === 201) seedCapture();
   const appClient = createClient(api, anon, {
     accessToken: async () => tokens.athleteA,
     auth: { persistSession: false, autoRefreshToken: false },
@@ -353,6 +407,12 @@ async function main() {
     tokens.coachA,
     `/rest/v1/athlete_profiles?id=eq.${ids.athleteB}&select=id`,
   );
+  revokeCoachMembership();
+  const coachAfterRevoke = await request(
+    anon,
+    tokens.coachA,
+    `/rest/v1/athlete_profiles?id=eq.${ids.athleteA}&select=id`,
+  );
   const coachAttach = await request(anon, tokens.coachA, "/rest/v1/team_coaches", {
     method: "POST",
     headers: { "content-type": "application/json", prefer: "return=minimal" },
@@ -393,11 +453,39 @@ async function main() {
   const invalidDenied = invalid.status === 401;
   const serviceKeyHits = browserServiceKeyScan();
 
-  record(checks, "1. Clerk token accepted", roleReady ? "PASS" : "BLOCKED", localEvidenceClass, {
-    httpStatus: created.status,
-    role: observed.athleteA.role,
-    detail: roleReady ? "Session role is the Postgres role authenticated." : blockedDetail,
-  });
+  record(
+    checks,
+    "1. Clerk token accepted",
+    roleReady && retrieved.count === 1 ? "PASS" : roleReady ? "FAIL" : "BLOCKED",
+    localEvidenceClass,
+    {
+      httpStatus: retrieved.status,
+      count: retrieved.count,
+      role: observed.athleteA.role,
+      sessions: Object.fromEntries(Object.entries(observed).map(([name, claims]) => [name, claims.role])),
+      detail: roleReady
+        ? "Every Development session had role=authenticated, and Athlete A read the seeded rep."
+        : blockedDetail,
+    },
+  );
+  record(
+    checks,
+    "Athlete profile creation",
+    roleReady && profileCreated.status === 201 ? "PASS" : roleReady ? "FAIL" : "BLOCKED",
+    localEvidenceClass,
+    { httpStatus: profileCreated.status, count: profileCreated.count, detail: profileCreated.code },
+  );
+  record(
+    checks,
+    "Coach membership revocation",
+    roleReady && coachOwn.count === 1 && coachAfterRevoke.count === 0 ? "PASS" : roleReady ? "FAIL" : "BLOCKED",
+    localEvidenceClass,
+    {
+      beforeCount: coachOwn.count,
+      afterCount: coachAfterRevoke.count,
+      detail: "Coach A could read the assigned athlete, then the membership row was removed.",
+    },
+  );
   record(
     checks,
     "2. Missing or invalid token denied",
@@ -478,10 +566,11 @@ async function main() {
   record(
     checks,
     "9. Revoked identity denied",
-    roleReady && (afterRevoke.count === 0 || afterRevoke.status >= 400) ? "PASS" : "BLOCKED",
+    roleReady && retrieved.count === 1 && afterRevoke.count === 0 ? "PASS" : roleReady ? "FAIL" : "BLOCKED",
     localEvidenceClass,
     {
       beforeStatus: retrieved.status,
+      beforeCount: retrieved.count,
       afterStatus: afterRevoke.status,
       afterCount: afterRevoke.count,
       detail: roleReady
@@ -530,11 +619,24 @@ async function main() {
     },
   );
 
+  restoreLink();
+  const restored = await request(
+    anon,
+    tokens.athleteA,
+    `/rest/v1/rep_captures?id=eq.${ids.repA}&select=id`,
+  );
+  const roleBefore = await request(anon, tokens.athleteA, "/rest/v1/rpc/current_user_role", {
+    method: "POST",
+  });
   const expiryToken = await sessionToken(secret, users.athleteA);
   const expiryClaims = claimsOf(expiryToken);
-  const waitMs = Math.max(0, (expiryClaims.exp + 5) * 1000 - Date.now());
+  const waitMs = Math.max(0, (expiryClaims.exp + 35) * 1000 - Date.now());
   await delay(waitMs);
-  const expired = await request(anon, expiryToken, `/rest/v1/rep_captures?select=id`);
+  const expired = await request(
+    anon,
+    expiryToken,
+    `/rest/v1/rep_captures?id=eq.${ids.repA}&select=id`,
+  );
   record(
     checks,
     "Expired Clerk token denied",
@@ -543,12 +645,46 @@ async function main() {
     {
       httpStatus: expired.status,
       count: expired.count,
+      restoredCount: restored.count,
       waitedSeconds: Math.round(waitMs / 1000),
       detail: roleReady
         ? expired.code || "The expired token was not rejected."
         : "An expired role-less token follows the same anon path as a fresh role-less token. Expiry enforcement for role=authenticated was not proven.",
     },
   );
+  revokeRoleGrant();
+  execFileSync(
+    "docker",
+    ["exec", "-i", "supabase_db_vanta", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1"],
+    {
+      input: `delete from public.athlete_profiles where id = '${ids.athleteA}';`,
+      stdio: ["pipe", "pipe", "pipe"],
+    },
+  );
+  const roleRemoved = await request(anon, tokens.athleteA, "/rest/v1/athlete_profiles", {
+    method: "POST",
+    headers: { "content-type": "application/json", prefer: "return=representation" },
+    body: JSON.stringify({ id: ids.athleteA, display_name: "Athlete A" }),
+  });
+  record(
+    checks,
+    "Role grant revocation",
+    roleBefore.code === "athlete" && profileCreated.status === 201 && roleRemoved.status >= 400 && roleRemoved.status !== 409
+      ? "PASS"
+      : roleReady
+        ? "FAIL"
+        : "BLOCKED",
+    localEvidenceClass,
+    {
+      beforeRole: roleBefore.code,
+      beforeProfileStatus: profileCreated.status,
+      afterStatus: roleRemoved.status,
+      detail: "Athlete A created a profile, then the athlete role grant was removed and the same insert was denied.",
+    },
+  );
+  record(checks, "Wrong issuer denied", "NOT RUN", "NOT RUN", {
+    detail: "No second real Clerk issuer was available. A locally signed wrong-issuer token was not created. Invalid signature denial is covered separately.",
+  });
   record(checks, "Authorized Vanta result reaches Athlete Houze", "BLOCKED", "BLOCKED", {
     detail: "No nonproduction ATHLETE_HOUZE_REPORT_URL or HMAC secret is configured. Production athletehouze.com was not called.",
   });

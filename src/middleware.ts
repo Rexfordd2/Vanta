@@ -1,6 +1,6 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import type { UserRole } from "@/lib/supabase/database.types";
 import { demoAuthBypassAllowed } from "@/lib/auth/demo-mode";
@@ -172,10 +172,17 @@ const clerkConfigured = Boolean(
   process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
 );
 
-export const middleware =
-  process.env.VITEST === "true" || !clerkConfigured
-    ? routeGuard
-    : clerkMiddleware((_auth, request) => routeGuard(request));
+const clerkGuard = clerkMiddleware((_auth, request) => routeGuard(request));
+
+export function middleware(
+  request: NextRequest,
+  event?: NextFetchEvent,
+): Promise<NextResponse> {
+  if (process.env.VITEST === "true" || !clerkConfigured || !event) {
+    return routeGuard(request);
+  }
+  return clerkGuard(request, event) as Promise<NextResponse>;
+}
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

@@ -9,7 +9,9 @@ No production deployment, metadata write, membership revoke, or merge was done.
 | Lock migration | Present on this branch. Not applied to production. Production still lets `current_user_role()` read `profiles.role`, has no role or membership protection triggers, and still has the coach self-insert policy. |
 | Live inventory | Read-only counts were taken on 2 Nov 2026 while the project was `ACTIVE_HEALTHY`. Nothing was deleted or migrated. The rows are not disposable. |
 | Diagnostic route fix | On `security/internal-diagnostic-fail-closed-20261102`. Not pushed onto the PR #17 branch. |
-| Clerk production cutover | NO-GO. Needs a development Clerk instance, a Supabase preview third-party issuer, satellite-domain decision, and per-account confirmation. |
+| Clerk Development role claim | Present on `outgoing-mite-62.clerk.accounts.dev`. Fresh session tokens include `role: authenticated`. |
+| Local acceptance | Authenticated data, storage, revocation, and expiry checks passed on disposable local Supabase. Hosted preview was not created. |
+| Clerk production cutover | NO-GO. Production data stays in place. A hosted preview, satellite-domain decision, and per-account confirmation are still required. |
 | Production credentials in local files | Gitignored preview and production env files still name project `puwjpnmlfwaxtrjtxxsj`. The nonproduction guard rejects them. They were not loaded into the proof. |
 
 ## Operator steps that remain human decisions
