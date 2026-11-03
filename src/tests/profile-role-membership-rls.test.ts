@@ -45,7 +45,7 @@ describe("profile role and team membership lock", () => {
   it("denies end-user profile role insert and role changes", () => {
     expect(lock).toMatch(/profile role is immutable for this session/);
     expect(lock).toMatch(/profile role writes are server-owned/);
-    expect(lock).toMatch(/pg_catalog\.current_user in \('anon', 'authenticated', 'authenticator'\)/);
+    expect(lock).toMatch(/pg_catalog\.current_user\(\) in \('anon', 'authenticated', 'authenticator'\)/);
     expect(lock).toMatch(/before insert or update on public\.profiles/);
     expect(lock).toMatch(/security invoker/);
   });

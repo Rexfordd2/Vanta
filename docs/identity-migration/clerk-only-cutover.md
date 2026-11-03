@@ -1,6 +1,6 @@
 # Clerk-only cutover
 
-Checked 2 Nov 2026. No hosted data was changed. No live Clerk session was accepted.
+Checked 2 Nov 2026. No hosted data was changed. A real Clerk Development session was issued locally, and its `role` claim is still absent.
 
 ## Inventory
 
@@ -22,7 +22,7 @@ Velox.1 and Athlete Ledger are also inactive. Gamespeed.v1 is active and was not
 
 ## Backup rule
 
-Do not drop Auth users, profiles, or storage until a restored Vanta database has been counted and a logical dump has been restored into a scratch database with matching counts. The migration in `supabase/migrations/20261102220958_clerk_application_identity.sql` is forward-only and does not delete rows. It is not applied.
+Do not drop Auth users, profiles, or storage until a restored Vanta database has been counted and a logical dump has been restored into a scratch database with matching counts. The migration in `supabase/migrations/20261102220958_clerk_application_identity.sql` is forward-only and does not delete rows. It has been applied only to the disposable local database. It has not been applied to the inactive production project.
 
 ## Application identity
 
@@ -32,6 +32,6 @@ A verified session maps `issuer + clerk subject` to a new Vanta profile UUID in 
 
 `NEXT_PUBLIC_DEMO_MODE` does not bypass protected routes unless `VANTA_ALLOW_DEMO_MODE=true`, the process is not production, and the Supabase URL is not the Vanta production project.
 
-## Not live acceptance
+## Local acceptance
 
-`docs/identity-migration/live-provider-evidence.json` remains BLOCKED. The local SQL proof was not executed because the local Postgres superuser password was not available. Unit tests cover the retired password path and the demo-mode guard only.
+`docs/identity-migration/live-provider-evidence.json` separates local real Clerk JWTs, hosted preview, simulated tokens, blocked checks, and checks that were not run. Hosted preview acceptance is not run because no hosted preview exists. The authorization matrix is `docs/identity-migration/authorization-matrix.md`.

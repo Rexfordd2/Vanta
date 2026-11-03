@@ -1,3 +1,4 @@
+import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
@@ -44,7 +45,7 @@ import {
  * Role-mismatched users (e.g. coach visiting /app) are redirected to their
  * own home rather than login so they are not locked in a redirect loop.
  */
-export async function middleware(request: NextRequest) {
+export async function routeGuard(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   const requestHost = resolveRequestHost(request);
@@ -163,6 +164,18 @@ export async function middleware(request: NextRequest) {
   // ─── Everything else is public ───────────────────────────────────────────
   return response;
 }
+
+// Tests call routeGuard directly. Next.js calls clerkMiddleware so auth() can
+// see the request. Without that wrapper, a configured Clerk key makes every
+// matched page throw before the route renders.
+const clerkConfigured = Boolean(
+  process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+);
+
+export const middleware =
+  process.env.VITEST === "true" || !clerkConfigured
+    ? routeGuard
+    : clerkMiddleware((_auth, request) => routeGuard(request));
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 

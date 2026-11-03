@@ -23,7 +23,7 @@ export async function readSupabaseUser(supabase: SupabaseAuthReader): Promise<Au
   if (process.env.VITEST === "true") {
     return supabase.auth.getUser();
   }
-  if (!process.env.CLERK_SECRET_KEY) {
+  if (!process.env.CLERK_SECRET_KEY || !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY) {
     return { data: { user: null }, error: { message: "clerk session required" } };
   }
   return clerkSessionUser();

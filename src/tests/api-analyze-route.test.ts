@@ -80,6 +80,10 @@ vi.mock("@/lib/supabase/repositories/sessions", () => ({
   writeRepAnalysis: (...args: unknown[]) => mockWriteRepAnalysis(...args),
 }));
 
+vi.mock("@/lib/supabase/server-writer", () => ({
+  getServerScoreWriter: (fallback: unknown) => fallback,
+}));
+
 vi.mock("@/lib/rep-analysis/video-grade-for-result", () => ({
   computeVideoGradeForRepCapture: vi.fn().mockResolvedValue({
     version: 1,

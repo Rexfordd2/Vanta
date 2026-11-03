@@ -1,96 +1,156 @@
 {
   "status": "BLOCKED",
-  "checkedAt": "2026-11-02T21:57:43.944Z",
-  "commit": "99f893b70618a2f75cd4dc5059c25f67a5e94694",
-  "previewProjectRef": null,
-  "clerkEnvironment": "development-instance-missing",
-  "clerkIssuerHost": null,
-  "simulatedTokensUsed": false,
-  "localPrototypeAccepted": false,
-  "blockers": [
+  "checkedAt": "2026-11-03T04:06:22.223Z",
+  "commit": "69dc3280e56e5fabc6c4855a78e871ce02ac4f83",
+  "hostedPreview": {
+    "evidenceClass": "HOSTED PREVIEW",
+    "result": "NOT RUN",
+    "detail": "No hosted preview exists. Hosted acceptance was not run."
+  },
+  "simulated": {
+    "evidenceClass": "SIMULATED",
+    "result": "NOT RUN",
+    "detail": "No mock, template, or locally signed token was used."
+  },
+  "localWithRealClerkJwt": {
+    "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+    "result": "BLOCKED",
+    "clerkEnvironment": "development",
+    "issuerHost": "outgoing-mite-62.clerk.accounts.dev",
+    "roleClaim": null,
+    "checks": [
+      {
+        "name": "1. Clerk token accepted",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 401,
+        "role": null,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "2. Missing or invalid token denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "missingStatus": 200,
+        "missingCount": 0,
+        "invalidStatus": 401,
+        "detail": "A missing user token uses the anon key. RLS returned no rows. An invalid signature was rejected."
+      },
+      {
+        "name": "3. Athlete self-read and self-write allowed",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "writeStatus": 401,
+        "readStatus": 200,
+        "readCount": 0,
+        "applicationClientCount": 0,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "4. Cross-athlete access denied",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 0,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "5. Cross-team coach access denied",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "assignedCount": 0,
+        "unrelatedCount": 0,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "6. Coach self-membership insertion denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 401,
+        "detail": "42501"
+      },
+      {
+        "name": "7. Administrator self-elevation denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "profileStatus": 200,
+        "storedRole": "athlete",
+        "roleGrantStatus": 406,
+        "detail": "The athlete profile role stayed athlete and the identity grant insert was denied."
+      },
+      {
+        "name": "8. Unlinked identity denied",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 0,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "9. Revoked identity denied",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "beforeStatus": 200,
+        "afterStatus": 200,
+        "afterCount": 0,
+        "detail": "Revocation cannot be distinguished until a token with role=authenticated is accepted."
+      },
+      {
+        "name": "10. Legacy Supabase Auth token denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "signupStatus": 200,
+        "httpStatus": 200,
+        "count": 0,
+        "detail": "A legacy Supabase Auth session saw no application rows."
+      },
+      {
+        "name": "11. Private video upload and retrieval work",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "uploadStatus": 400,
+        "readStatus": 400,
+        "detail": "Storage response AccessDenied."
+      },
+      {
+        "name": "12. Unrelated athlete cannot download private video",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 400,
+        "detail": "Fresh Development session token has no role claim. PostgREST treats it as anon, so authenticated RLS was not entered."
+      },
+      {
+        "name": "13. Privileged service keys never reach browser code",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "clientFilesWithServiceKey": 0,
+        "detail": "Client components were scanned for a service-role key or its server environment name."
+      },
+      {
+        "name": "Expired Clerk token denied",
+        "status": "BLOCKED",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 0,
+        "waitedSeconds": 65,
+        "detail": "An expired role-less token follows the same anon path as a fresh role-less token. Expiry enforcement for role=authenticated was not proven."
+      }
+    ]
+  },
+  "blocked": [
     {
-      "code": "preview_project_missing",
-      "key": "VANTA_PREVIEW_SUPABASE_PROJECT_REF"
-    },
-    {
-      "code": "clerk_development_instance_missing",
-      "key": "CLERK_SECRET_KEY"
-    },
-    {
-      "code": "clerk_issuer_missing",
-      "key": "CLERK_ISSUER_DOMAIN"
-    },
-    {
-      "code": "preview_database_url_missing",
-      "key": "PREVIEW_DB_URL"
+      "name": "Authorized Vanta result reaches Athlete Houze",
+      "status": "BLOCKED",
+      "evidenceClass": "BLOCKED",
+      "detail": "No nonproduction ATHLETE_HOUZE_REPORT_URL or HMAC secret is configured. Production athletehouze.com was not called."
     }
   ],
-  "checks": [
+  "notRun": [
     {
-      "id": "genuine_clerk_token_accepted",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "missing_token_denied",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "invalid_signature_denied",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "wrong_issuer_denied",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "expired_token_denied",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "authenticated_role_is_not_app_privilege",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "unlinked_clerk_identity_denied",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "unrelated_team_isolated",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "administrator_cannot_read_athletes",
-      "endpoint": "postgrest",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "storage_api_athlete_read",
-      "endpoint": "storage",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
-    },
-    {
-      "id": "service_role_absent_from_client",
-      "endpoint": "client-source",
-      "result": "BLOCKED",
-      "detail": "Clerk Development issuer is not registered on an isolated Supabase preview."
+      "name": "Cross-family delivery, replay, and unauthorized sharing are denied",
+      "status": "NOT RUN",
+      "evidenceClass": "NOT RUN",
+      "detail": "The signed Houze delivery endpoint was not called."
     }
   ]
 }

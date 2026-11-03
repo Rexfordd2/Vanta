@@ -1,6 +1,8 @@
 # Live Clerk and Supabase provider proof
 
-Status: **BLOCKED**. Checked at `2026-11-02T21:57:43.944Z` from commit `99f893b70618a2f75cd4dc5059c25f67a5e94694`. The machine-readable record is [live-provider-evidence.json](./live-provider-evidence.json). The proof harness on top of that commit is still uncommitted.
+Hosted status: **NOT RUN**. No isolated Supabase preview exists, and none was created. The linked production project remains `puwjpnmlfwaxtrjtxxsj`. Do not treat that project as a preview.
+
+Local status, using real Clerk Development tokens against the local API, is recorded in [local-clerk-acceptance.md](./local-clerk-acceptance.md). That local run is not production readiness. The earlier hosted matrix below was written at `2026-11-02T21:57:43.944Z` from commit `99f893b70618a2f75cd4dc5059c25f67a5e94694` and is kept as the historical blocked attempt. Its "Clerk Development instance missing" reason is stale: the shared Development issuer `outgoing-mite-62.clerk.accounts.dev` is reachable, but its session tokens still omit `role: authenticated`.
 
 No hosted request was sent. The local 17-test prototype is not acceptance evidence. `simulatedTokensUsed` is false.
 
