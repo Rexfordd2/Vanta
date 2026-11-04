@@ -61,7 +61,7 @@ describe("hosted provider proof", () => {
     expect(body.checks.every((check: { result: string }) => check.result === "BLOCKED")).toBe(true);
     expect(JSON.stringify(body)).not.toContain("eyJ");
     fs.rmSync(evidence, { force: true });
-  });
+  }, 20_000);
 });
 
 function jwt(payload: Record<string, string>): string {

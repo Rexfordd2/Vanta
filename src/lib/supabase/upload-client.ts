@@ -275,6 +275,15 @@ export async function uploadRepVideoWithProgress(
     xhr.addEventListener("abort", () =>
       reject(new UploadError("aborted", "Upload was cancelled."))
     );
+    xhr.addEventListener("timeout", () =>
+      reject(
+        new UploadError(
+          "network_error",
+          "Upload timed out. Check your connection and try again."
+        )
+      )
+    );
+    xhr.timeout = 180_000;
 
     const contentType =
       input.resolvedMime ??

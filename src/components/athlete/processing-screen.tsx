@@ -111,6 +111,7 @@ export function RealProcessingScreen() {
   const router = useRouter();
 
   const [screen, setScreen] = useState<ScreenPhase>({ phase: "loading" });
+  const [redirectSlow, setRedirectSlow] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickRef = useRef(0);
@@ -317,22 +318,51 @@ export function RealProcessingScreen() {
 
   // ── Redirect on success ───────────────────────────────────────────────────────
   useEffect(() => {
-    if (screen.phase === "done") {
-      void getRepCaptureForAthleteAction(screen.repId).then((snapshot) => {
+    if (screen.phase !== "done") return;
+    const repId = screen.repId;
+    let settled = false;
+    let fallbackTimer = 0;
+    let hardTimer = 0;
+    const go = (href: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      // Document navigation. A client-only replace can stay on this screen
+      // while the result route compiles, with aria-busy left on indefinitely.
+      window.location.assign(href);
+    };
+    fallbackTimer = window.setTimeout(() => {
+      go(`/app/result/${repId}`);
+    }, 8_000);
+    hardTimer = window.setTimeout(() => {
+      setRedirectSlow(true);
+      if (!settled) {
+        go(`/app/result/${repId}`);
+      }
+    }, 12_000);
+    void getRepCaptureForAthleteAction(repId)
+      .then((snapshot) => {
         if (!snapshot) {
-          router.replace(`/app/result/${screen.repId}` as Route);
+          go(`/app/result/${repId}`);
           return;
         }
-        router.replace(
+        go(
           resolveResultHrefFromCapture({
-            repId: screen.repId,
+            repId,
             uploadMetadata: snapshot.uploadMetadata,
             captureManifest: snapshot.captureManifest,
-          }) as Route
+          })
         );
+      })
+      .catch(() => {
+        go(`/app/result/${repId}`);
       });
-    }
-  }, [screen, router]);
+    return () => {
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      window.clearTimeout(hardTimer);
+    };
+  }, [screen]);
 
   useEffect(() => {
     if (FLAGS.demoMode) return;
@@ -341,9 +371,10 @@ export function RealProcessingScreen() {
     let channel: ReturnType<typeof client.channel> | null = null;
 
     void (async () => {
-      const { data } = await client.auth.getSession();
-      if (cancelled || !data.session) return;
-
+      if (cancelled) return;
+      // The Clerk access-token client rejects getSession(). Realtime uses the
+      // accessToken callback already attached to this client. Polling remains
+      // the fallback if the channel cannot subscribe.
       channel = client
         .channel(`rep_capture_${activeRepId}`)
         .on(
@@ -507,13 +538,22 @@ export function RealProcessingScreen() {
           className={cn(athleteMainCentered(), "py-14 sm:py-16")}
           role="status"
           aria-live="polite"
-          aria-busy="true"
+          aria-busy={redirectSlow ? "false" : "true"}
         >
           <div
             className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse"
             aria-hidden="true"
           />
-          <p className="text-vanta-smoke text-sm">Redirecting to result…</p>
+          <p className="text-vanta-smoke text-sm">
+            {redirectSlow
+              ? "Opening your result is taking longer than usual."
+              : "Redirecting to result…"}
+          </p>
+          {redirectSlow ? (
+            <a className="text-sm underline" href={`/app/result/${screen.repId}`}>
+              Open your result
+            </a>
+          ) : null}
         </main>
       </>
     );

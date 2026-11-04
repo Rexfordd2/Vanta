@@ -5,6 +5,25 @@ import { fileURLToPath } from "url";
 /** App root — avoids Next picking a parent folder when another lockfile exists (e.g. user home). */
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * Hosted Supabase is covered by `https:`. Local Supabase is plain HTTP on
+ * another origin (http://127.0.0.1:54321), which `connect-src 'self'` does
+ * not include. Without this, the browser blocks the storage upload.
+ */
+function localHttpSupabaseOrigin(): string {
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return "";
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "http:") return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
+const localSupabaseOrigin = localHttpSupabaseOrigin();
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
@@ -22,9 +41,9 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://*.clerk.accounts.dev https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
-      "media-src 'self' blob: https:",
+      `media-src 'self' blob: https:${localSupabaseOrigin ? ` ${localSupabaseOrigin}` : ""}`,
       "font-src 'self' data: https://*.clerk.accounts.dev",
-      "connect-src 'self' https: wss:",
+      `connect-src 'self' https: wss:${localSupabaseOrigin ? ` ${localSupabaseOrigin}` : ""}`,
       // Same-origin MediaPipe WASM glue may spawn blob workers; keep narrow (no CDN).
       "worker-src 'self' blob:",
       "frame-src 'self' https://*.clerk.accounts.dev https://challenges.cloudflare.com",

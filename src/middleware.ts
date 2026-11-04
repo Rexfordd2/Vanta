@@ -132,15 +132,20 @@ export async function routeGuard(request: NextRequest, clerkSession?: ClerkMiddl
       return redirectToLogin(request, pathname);
     }
     if (role !== "athlete") {
-      // Logged-in but wrong role (e.g. a coach visiting /app)
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
     if (!(await enrollmentComplete())) {
-      return NextResponse.redirect(
+      return redirectDocumentOrDenyAction(
+        request,
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
-          resolveRequestOrigin(request)
-        )
+          resolveRequestOrigin(request),
+        ),
+        403,
       );
     }
     return response;
@@ -152,14 +157,20 @@ export async function routeGuard(request: NextRequest, clerkSession?: ClerkMiddl
       return redirectToLogin(request, pathname);
     }
     if (role !== "coach") {
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
     if (!(await enrollmentComplete())) {
-      return NextResponse.redirect(
+      return redirectDocumentOrDenyAction(
+        request,
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
-          resolveRequestOrigin(request)
-        )
+          resolveRequestOrigin(request),
+        ),
+        403,
       );
     }
     return response;
@@ -171,7 +182,11 @@ export async function routeGuard(request: NextRequest, clerkSession?: ClerkMiddl
       return redirectToLogin(request, pathname);
     }
     if (!sessionHasAdminRole(user)) {
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
     return response;
   }
@@ -207,13 +222,43 @@ export function middleware(
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+function isServerActionRequest(request: NextRequest): boolean {
+  return request.headers.has("next-action");
+}
+
+/**
+ * Document navigations redirect. Server-action posts must not.
+ * A redirect to an HTML page leaves the action promise pending, so the
+ * capture screen stays on "Uploading 0%" with no error and no retry.
+ */
+function denyServerAction(status: 401 | 403): NextResponse {
+  return new NextResponse(null, {
+    status,
+    headers: { "cache-control": "no-store" },
+  });
+}
+
 function redirectToLogin(request: NextRequest, intendedPath: string) {
+  if (isServerActionRequest(request)) return denyServerAction(401);
   const origin = resolveRequestOrigin(request);
   const url = new URL("/login", origin);
   const safeNext = parseSafeReturnPath(intendedPath);
   if (safeNext) {
     url.searchParams.set("next", safeNext);
   }
+  return NextResponse.redirect(url);
+}
+
+function redirectDocumentOrDenyAction(
+  request: NextRequest,
+  destination: string | URL,
+  status: 401 | 403,
+) {
+  if (isServerActionRequest(request)) return denyServerAction(status);
+  const url =
+    destination instanceof URL
+      ? destination
+      : new URL(destination, resolveRequestOrigin(request));
   return NextResponse.redirect(url);
 }
 

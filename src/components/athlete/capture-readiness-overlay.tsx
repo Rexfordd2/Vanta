@@ -253,6 +253,11 @@ export interface CaptureReadinessConfirmProps {
   onReRecord: () => void;
   onSubmitAnyway: () => void;
   onUploadInstead: () => void;
+  /** Dismiss without starting another capture. Defaults to re-record. */
+  onDismiss?: () => void;
+  reRecordLabel?: string;
+  showUploadInstead?: boolean;
+  submitDisabled?: boolean;
 }
 
 /** Shown after stop when setup quality was poor. */
@@ -264,7 +269,12 @@ export function CaptureReadinessConfirm({
   onReRecord,
   onSubmitAnyway,
   onUploadInstead,
+  onDismiss,
+  reRecordLabel = "Re-record",
+  showUploadInstead = true,
+  submitDisabled = false,
 }: CaptureReadinessConfirmProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const poorPose =
     poseSnapshot != null &&
     poseSnapshot.landmarks != null &&
@@ -278,43 +288,63 @@ export function CaptureReadinessConfirm({
     : reasons.join(" ") ||
       "setup quality looked weak for reliable grading";
 
+  useEffect(() => {
+    dialogRef.current?.focus();
+  }, []);
+
   return (
     <div
-      className="rounded-sm border border-signal-amber/30 bg-signal-amber/5 p-4"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="rounded-sm border border-signal-amber/30 bg-signal-amber/5 p-4 outline-none"
       role="alertdialog"
+      aria-modal="true"
       aria-labelledby="readiness-confirm-title"
+      aria-describedby="readiness-confirm-detail"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || submitDisabled) return;
+        event.preventDefault();
+        (onDismiss ?? onReRecord)();
+      }}
     >
       <p id="readiness-confirm-title" className="text-sm font-medium text-fg">
         This clip may not grade accurately because {reason}
       </p>
-      {captureQualityScore != null ? (
-        <p className="mt-1 text-xs text-fg-subtle">
-          Capture quality score: {captureQualityScore}/100 (not your movement grade).
-        </p>
-      ) : null}
-      <p className="mt-1 text-xs text-fg-subtle">Submit anyway or re-record?</p>
+      <p id="readiness-confirm-detail" className="mt-1 text-xs text-fg-subtle">
+        {captureQualityScore != null
+          ? `Capture quality score: ${captureQualityScore}/100 (not your movement grade). `
+          : ""}
+        {reRecordLabel === "Re-record"
+          ? "Submit anyway or re-record?"
+          : "Submit anyway or choose another clip."}
+      </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
           className="rounded-sm border border-edge bg-depth px-3 py-2 text-xs font-medium text-fg hover:border-edge-strong"
           onClick={onReRecord}
+          disabled={submitDisabled}
         >
-          Re-record
+          {reRecordLabel}
         </button>
         <button
           type="button"
           className="rounded-sm border border-signal-red/40 bg-signal-red/10 px-3 py-2 text-xs font-medium text-fg hover:bg-signal-red/20"
           onClick={onSubmitAnyway}
+          disabled={submitDisabled}
         >
           Submit anyway
         </button>
-        <button
-          type="button"
-          className="rounded-sm border border-edge px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg"
-          onClick={onUploadInstead}
-        >
-          Upload instead
-        </button>
+        {showUploadInstead ? (
+          <button
+            type="button"
+            className="rounded-sm border border-edge px-3 py-2 text-xs font-medium text-fg-muted hover:text-fg"
+            onClick={onUploadInstead}
+            disabled={submitDisabled}
+          >
+            Upload instead
+          </button>
+        ) : null}
       </div>
     </div>
   );

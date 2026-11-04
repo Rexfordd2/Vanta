@@ -1,14 +1,70 @@
 {
   "evidenceClass": "LOCAL END TO END",
-  "videoFixture": "synthetic-minimal-mp4",
+  "videoFixture": {
+    "generator": "ffmpeg lavfi color",
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 640,
+    "height": 360,
+    "durationSeconds": 3,
+    "frames": 90,
+    "containsPerson": false
+  },
   "camera": "not used",
-  "uiOpened": true,
-  "uploadControlUsed": true,
-  "storageStatus": null,
-  "storageHttpSuccess": false,
+  "qualityConfirmationRequired": true,
+  "storageStatus": 200,
+  "storageHttpSuccess": true,
+  "repId": "826ad811-50ad-434c-9c6b-1b5c32538e53",
+  "storagePathMatched": true,
+  "terminal": "needs_review",
+  "analysisOutcome": "insufficient_pose_needs_review",
   "analysisCompleted": false,
   "simulatedAnalysis": false,
-  "uiAcceptedFile": true,
-  "landedUrl": "http://localhost:3310/app/grade",
-  "observed": "GRADE Capture your clip Choose your camera angle, then record live with BPM feedback or upload from your camera roll. Video is processed after capture — not scored in real time. Beta score — useful for practice, not final measurement. CAMERA ANGLE FRONT SIDE 45° REAR Not sure? Use side angle for most lifts and sprints. Validating your clip. ✓ READY Choose a clip to grade. 2 CHECKING CLIP Validating format and size. 3 UPLOADING Sending your video securely. 4 SAVED Video stored on your account. 5 "
+  "poseMayBeInsufficient": true,
+  "signedUrl": {
+    "ttlSeconds": 900,
+    "revocation": "Revoking the Clerk link blocks newly authenticated requests. An already issued storage signed URL stays valid until its 15-minute expiry."
+  },
+  "resultNavigation": "200 http://localhost:3310/app/result/826ad811-50ad-434c-9c6b-1b5c32538e53",
+  "breakdownStatus": 200,
+  "comparisonStatus": 200,
+  "otherAthleteResultStatus": 404,
+  "pageErrors": [],
+  "stages": [
+    {
+      "name": "file validation",
+      "status": "start",
+      "detail": "selected synthetic h264 clip"
+    },
+    {
+      "name": "quality confirmation",
+      "status": "success",
+      "detail": "warning visible; upload has not started"
+    },
+    {
+      "name": "upload pipeline",
+      "status": "start",
+      "detail": "confirmation accepted"
+    },
+    {
+      "name": "storage upload",
+      "status": "success",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "refresh",
+      "status": "start",
+      "detail": "reload during processing"
+    },
+    {
+      "name": "refresh",
+      "status": "success",
+      "detail": "http://localhost:3310/app/processing/826ad811-50ad-434c-9c6b-1b5c32538e53"
+    },
+    {
+      "name": "terminal",
+      "status": "success",
+      "detail": "result_arrived"
+    }
+  ]
 }
