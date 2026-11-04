@@ -117,9 +117,25 @@ if (/raw_user_meta_data|user_metadata\s*->>/.test(membershipText)) {
   console.error("rls-check: membership lock must not authorize from user metadata");
   process.exit(1);
 }
+if (/pg_catalog\.current_user\s+in\s*\(/.test(membershipText)) {
+  console.error("rls-check: membership lock current_user check is not executable");
+  process.exit(1);
+}
+
+const consumeRevoke = fs
+  .readdirSync(path.join(process.cwd(), "supabase/migrations"))
+  .find((name) => name.endsWith("_revoke_browser_consume_enrollment_invitation.sql"));
+const ownerProtect = fs
+  .readdirSync(path.join(process.cwd(), "supabase/migrations"))
+  .find((name) => name.endsWith("_protect_team_owner_coach_id.sql"));
+if (!consumeRevoke || !ownerProtect) {
+  console.error("rls-check: missing consume revoke or team owner protection");
+  process.exit(1);
+}
 
 console.log("rls-check: privacy_requests RLS + storage hardening migration present");
 console.log("rls-check: roster isolation migration present (coach INSERT removed)");
 console.log("rls-check: finalize enrollment atomicity migration present");
 console.log("rls-check: profile role and team membership lock present");
+console.log("rls-check: browser consume revoke and team owner protection present");
 console.log("rls-check: run live smokes with docs/RLS_AND_DATA_ACCESS_SMOKE.md when credentials available");

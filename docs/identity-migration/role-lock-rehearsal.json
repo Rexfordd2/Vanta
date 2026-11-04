@@ -1,5 +1,5 @@
 {
-  "rehearsal": "disposable local Postgres",
+  "rehearsal": "disposable local Postgres 17, security branch migrations, Clerk schema absent",
   "productionQueried": false,
   "productionDump": false,
   "clerkMigrationApplied": false,
@@ -36,5 +36,19 @@
     "authUsersWithoutProfile": 34,
     "issue18UnresolvedAccounts": 11,
     "issue18Note": "7 without a profile and 4 with a profile but no active team or accepted invitation. That list was not re-identified and is not the same claim as the 4 profiles above."
+  },
+  "postgres17TriggerCorrection": "pg_catalog.current_user was rejected as a column. Unqualified current_user is the release candidate.",
+  "boundaryProof": {
+    "anonConsumeBoundCallerSuppliedUser": "pass",
+    "consumeWroteNoProfileOrMembership": "pass",
+    "stolenInvitationFinalize": "invalid",
+    "wrongEmailLeftPending": "pass",
+    "activeCoachRewroteOwner": "pass",
+    "afterRevokeAnonAndAuthenticated": "42501",
+    "serviceRoleConsume": "accepted",
+    "ownerChangeAfterTrigger": "42501",
+    "coachRename": "pass",
+    "finalizeAfterRevoke": "completed",
+    "finalizeReplay": "already_completed"
   }
 }
