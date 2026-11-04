@@ -12,8 +12,10 @@
  */
 
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { NextRequest, NextResponse } from "next/server";
+import { assertPublishableSupabaseKey } from "@/lib/identity/clerk-supabase-client";
 import { getSupabaseAnonKey, getSupabaseUrl } from "./env";
 import type { Database } from "./database.types";
 
@@ -55,6 +57,20 @@ export function createSupabaseMiddlewareClient(
  * Automatically refreshes the session when the access token is expiring.
  */
 export async function createSupabaseServerComponentClient() {
+  const clerkConfigured = Boolean(
+    process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  );
+  if (process.env.VITEST !== "true" && clerkConfigured) {
+    const { auth } = await import("@clerk/nextjs/server");
+    const session = await auth();
+    const publishableKey = getSupabaseAnonKey();
+    assertPublishableSupabaseKey(publishableKey);
+    return createClient<Database>(getSupabaseUrl(), publishableKey, {
+      accessToken: async () => (session.userId ? session.getToken() : null),
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+
   const cookieStore = await cookies();
 
   return createServerClient<Database>(getSupabaseUrl(), getSupabaseAnonKey(), {

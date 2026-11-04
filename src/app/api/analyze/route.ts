@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 /**
  * POST /api/analyze
  *
@@ -196,7 +197,7 @@ export async function POST(req: NextRequest) {
   const {
     data: { user: authUser },
     error: authUserError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (authUserError || !authUser) {
     logServerFailure({

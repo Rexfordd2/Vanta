@@ -1,0 +1,92 @@
+{
+  "testedCommit": "27425f57081a52ca8d6b9625353a2bc864d61b4e",
+  "branch": "feature/clerk-only-auth-20261102",
+  "pullRequest": "https://github.com/Rexfordd2/Vanta/pull/25",
+  "production": "NO-GO",
+  "hostedPreview": "NOT RUN",
+  "verdicts": {
+    "LOCAL AUTHENTICATION": "PASS",
+    "LOCAL BROWSER": "PASS",
+    "LOCAL END TO END": "FAIL",
+    "CROSS-APP CONTRACT": "PASS",
+    "HOSTED PREVIEW": "NOT RUN",
+    "PRODUCTION": "NO-GO"
+  },
+  "localAuthentication": {
+    "verdict": "PASS",
+    "issuerHost": "outgoing-mite-62.clerk.accounts.dev",
+    "roleClaim": "authenticated",
+    "demoBypass": false,
+    "enrollmentRpc": "consume_enrollment_invitation",
+    "enrollmentBrowserStatus": 403,
+    "liveCharge": false
+  },
+  "localBrowser": {
+    "verdict": "PASS",
+    "passed": 11,
+    "failed": 0,
+    "demoBypass": false,
+    "simulatedTokens": false,
+    "sessionLossMethod": "Clerk cookies and web storage were cleared. The test did not wait for JWT expiry.",
+    "journeys": [
+      "athlete login, refresh, logout, reauthentication",
+      "athlete profile form",
+      "coach dashboard and admin boundary",
+      "administrator boundary",
+      "unlinked account rejection",
+      "browser back and forward",
+      "expired or missing browser session",
+      "direct other-athlete result",
+      "keyboard focus",
+      "profile API failure",
+      "mobile layout"
+    ]
+  },
+  "localEndToEnd": {
+    "verdict": "FAIL",
+    "uiAcceptedFile": true,
+    "videoFixture": "synthetic-minimal-mp4",
+    "camera": "not used",
+    "storageHttpSuccess": false,
+    "analysisCompleted": false,
+    "simulatedAnalysis": false,
+    "breakdownOpened": false,
+    "comparisonOpened": false,
+    "reason": "The capture screen accepted the synthetic file and remained on clip validation. No storage response and no analysis result were observed."
+  },
+  "privateStorage": {
+    "verdict": "PASS",
+    "objectExisted": true,
+    "ownerStatus": 200,
+    "ownerBytes": 12,
+    "athleteBStatus": 400,
+    "coachBStatus": 400,
+    "coachAStatus": 200,
+    "administratorStatus": 400,
+    "administratorPolicy": "Private rep-videos are readable by the owning profile or an assigned coach. Administrator is not a storage reader.",
+    "revokedAuthenticatedStatus": 400,
+    "signedUrlAfterRevokeStatus": 200,
+    "signedUrlLimitation": "A signed URL is an independent bearer. Revoking the Clerk link blocks new authenticated reads. It does not by itself invalidate a URL that was already minted until that URL expires."
+  },
+  "crossAppContract": {
+    "verdict": "PASS",
+    "delivery": "BLOCKED",
+    "receiverContacted": false,
+    "productionCalled": false,
+    "signature": "HMAC-SHA256 over timestamp.body, header x-ah-signature sha256=",
+    "requiredLater": [
+      "ATHLETE_HOUZE_REPORT_URL",
+      "ATHLETE_HOUZE_REPORT_HMAC_SECRET",
+      "ATHLETE_HOUZE_REPORTING_MODE=canary"
+    ]
+  },
+  "stripeTestMode": {
+    "verdict": "PASS",
+    "liveCharge": false,
+    "unitTests": "billing checkout and webhook replay covered by the unit suite",
+    "forgedSignature": "webhook returns 400",
+    "replay": "same checkout event upserts one profile target",
+    "unapprovedTeam": "athlete checkout does not bootstrap a coach team",
+    "hostedCheckout": "not run against Stripe"
+  }
+}

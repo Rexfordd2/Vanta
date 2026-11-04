@@ -1,5 +1,16 @@
 -- Seed analysis fault/cue catalogs required by detected_faults / recommended_cues FKs.
 -- Forward-only; idempotent upserts.
+-- The movement rows are required on a clean database. They are not created by
+-- an earlier migration, so the fault catalog cannot load without them.
+
+insert into public.movement_profiles (
+  id, name, categories, description, athlete_prompt, phase
+) values
+  ('first-step-acceleration', 'First Step Acceleration', array['speed']::public.movement_category[], 'Synthetic catalog movement.', 'Drive out.', 1),
+  ('sprint-mechanics', 'Sprint Mechanics', array['speed']::public.movement_category[], 'Synthetic catalog movement.', 'Stay tall.', 1),
+  ('basic-jump-takeoff', 'Basic Jump Takeoff', array['power']::public.movement_category[], 'Synthetic catalog movement.', 'Load and jump.', 1),
+  ('landing-mechanics', 'Landing Mechanics', array['stability']::public.movement_category[], 'Synthetic catalog movement.', 'Stick the landing.', 1)
+on conflict (id) do nothing;
 
 insert into public.fault_definitions (
   id, movement_id, scoring_model_id, name, description, severity, component, typical_score_range, detection_hints, metadata

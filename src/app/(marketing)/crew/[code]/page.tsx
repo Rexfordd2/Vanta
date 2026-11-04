@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { redirect } from "next/navigation";
 import { FLAGS } from "@/config/feature-flags";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -20,7 +21,7 @@ export default async function PublicArenaCrewPage({ params }: Props) {
   const supabase = await createSupabaseServerComponentClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   const loaded = await previewArenaCrewAction(decoded);
   return (
     <ArenaCrewJoinScreen

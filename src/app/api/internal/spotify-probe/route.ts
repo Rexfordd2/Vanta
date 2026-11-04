@@ -10,7 +10,8 @@ const ROUTE = "GET /api/internal/spotify-probe";
  * GET /api/internal/spotify-probe
  *
  * OAuth + Web API probe (no tokens or secrets in the response).
- * Auth: same Bearer gate as GET /api/internal/readiness when INTERNAL_READINESS_SECRET is set.
+ * Auth: same fail-closed Bearer gate as GET /api/internal/readiness.
+ * The Spotify probe does not run unless INTERNAL_READINESS_SECRET matches.
  */
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");

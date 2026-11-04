@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Coach Settings — Server Actions
  *
@@ -33,7 +35,7 @@ export async function getCoachProfileAction(): Promise<CoachProfileData | null> 
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (error || !user) return null;
 
@@ -74,7 +76,7 @@ export async function updateCoachProfileAction(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (authError || !user) {
     return { ok: false, error: "Session expired. Please sign in again." };
@@ -137,7 +139,7 @@ export async function changeCoachPasswordAction(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (authError || !user) {
     return { ok: false, error: "Session expired. Please sign in again." };

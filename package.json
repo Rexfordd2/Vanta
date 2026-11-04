@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
+    "test:e2e:clerk": "playwright test --config=playwright.clerk.config.ts",
     "test:e2e:production": "playwright test e2e/production-smoke.spec.ts",
     "test:e2e:install": "playwright install chromium",
     "test:e2e:fixture": "node scripts/ensure-e2e-video-fixture.mjs",
@@ -45,6 +46,7 @@
     "audit:trust": "vitest run src/tests/trust-hardening.test.ts src/tests/route-authorization.test.ts src/tests/upload-abuse.test.ts src/tests/analytics-ingest-rate-limit.test.ts"
   },
   "dependencies": {
+    "@clerk/nextjs": "^7.9.23",
     "@mediapipe/tasks-vision": "^0.10.21",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.0",
@@ -62,6 +64,7 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
+    "@clerk/testing": "^2.2.53",
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.3.0",

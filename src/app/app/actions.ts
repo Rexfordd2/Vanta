@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Athlete App — Server Actions
  *
@@ -138,7 +140,7 @@ async function getAuthenticatedUser() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (error || !user) {
     throw new Error("Not authenticated");
@@ -904,21 +906,29 @@ export async function stampRepVideoUploadAction(
       })
   );
 
-  const { error: updateError } = await supabase
+  const updatePatch = {
+    video_path: input.videoPath,
+    storage_bucket: input.storageBucket,
+    upload_metadata: mergedUploadMetadata,
+    analysis_status: nextStatus,
+    upload_error: null,
+    ...(manifestFields.capture_manifest &&
+    Object.keys(manifestFields.capture_manifest as object).length > 0
+      ? manifestFields
+      : {}),
+  };
+  let { error: updateError } = await supabase
     .from("rep_captures")
-    .update({
-      video_path: input.videoPath,
-      storage_bucket: input.storageBucket,
-      upload_metadata: mergedUploadMetadata,
-      analysis_status: nextStatus,
-      upload_error: null,
-      ...(manifestFields.capture_manifest &&
-      Object.keys(manifestFields.capture_manifest as object).length > 0
-        ? manifestFields
-        : {}),
-    })
+    .update(updatePatch)
     .eq("id", input.repCaptureId)
     .eq("athlete_id", user.id);
+  if (updateError && /statement timeout|lock timeout/i.test(updateError.message ?? "")) {
+    ({ error: updateError } = await supabase
+      .from("rep_captures")
+      .update(updatePatch)
+      .eq("id", input.repCaptureId)
+      .eq("athlete_id", user.id));
+  }
 
   if (updateError) {
     logServerFailure({
@@ -1729,7 +1739,14 @@ function mergePublishedCoachReviewIntoRepResult(
 export async function getRepResultForAthleteAction(
   repId: string
 ): Promise<RepResultData | null> {
-  const { user, supabase } = await getAuthenticatedUser();
+  let auth: Awaited<ReturnType<typeof getAuthenticatedUser>>;
+  try {
+    auth = await getAuthenticatedUser();
+  } catch (error) {
+    if (error instanceof Error && error.message === "Not authenticated") return null;
+    throw error;
+  }
+  const { user, supabase } = auth;
 
   const { data: capture } = await supabase
     .from("rep_captures")

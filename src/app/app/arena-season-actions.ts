@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 import { FLAGS } from "@/config/feature-flags";
 import {
   ARENA_ACHIEVEMENT_COPY,
@@ -30,7 +32,7 @@ async function getAuthenticatedUser() {
   const supabase = await createSupabaseServerComponentClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   if (!user) throw new Error("Not authenticated");
   return { supabase, user };
 }

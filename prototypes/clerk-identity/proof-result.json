@@ -1,0 +1,93 @@
+{
+  "passed": 17,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Clerk subject does not become auth.uid()",
+      "pass": true,
+      "detail": "t"
+    },
+    {
+      "name": "Rejects a token with a bad signature",
+      "pass": true,
+      "detail": "401"
+    },
+    {
+      "name": "Rejects the wrong audience",
+      "pass": true,
+      "detail": "401"
+    },
+    {
+      "name": "Unlinked Clerk user sees no reps",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "Pairing code links Athlete North without using email",
+      "pass": true,
+      "detail": "11111111-1111-4111-8111-111111111111"
+    },
+    {
+      "name": "Athlete North sees only the North rep",
+      "pass": true,
+      "detail": "[\"north-rep\"]"
+    },
+    {
+      "name": "Coach North sees only the North video",
+      "pass": true,
+      "detail": "[\"11111111-1111-4111-8111-111111111111/session/rep/clip.mp4\"]"
+    },
+    {
+      "name": "Coach South cannot see the North video",
+      "pass": true,
+      "detail": "[\"22222222-2222-4222-8222-222222222222/session/rep/clip.mp4\"]"
+    },
+    {
+      "name": "public_metadata.role=admin does not grant admin",
+      "pass": true,
+      "detail": "athlete"
+    },
+    {
+      "name": "Athlete cannot insert an admin role grant",
+      "pass": true
+    },
+    {
+      "name": "Administrator grant does not open private videos",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "Revoked coach consent removes video access",
+      "pass": true,
+      "detail": "[]"
+    },
+    {
+      "name": "Signed Houze delivery is accepted once",
+      "pass": true,
+      "detail": "accepted"
+    },
+    {
+      "name": "Replay of the same delivery is rejected",
+      "pass": true,
+      "detail": "replay"
+    },
+    {
+      "name": "Delivery to the wrong athlete is rejected",
+      "pass": true,
+      "detail": "identity_mismatch"
+    },
+    {
+      "name": "Revoked Houze consent rejects delivery",
+      "pass": true,
+      "detail": "consent_revoked"
+    },
+    {
+      "name": "Expired delivery grant is rejected",
+      "pass": true,
+      "detail": "expired"
+    }
+  ],
+  "database": "throwaway local PostgreSQL 18 on 127.0.0.1:55432",
+  "clerkIssuerConfigured": false,
+  "productionTouched": false
+}

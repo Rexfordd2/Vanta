@@ -1,0 +1,82 @@
+{
+  "evidenceClass": "LOCAL END TO END",
+  "testedCommit": "8968f981aa5fa2cb07aae9c9ef24bcd3112cbb54",
+  "database": {
+    "analysisStatus": "needs_review",
+    "primaryScore": null,
+    "manualReviewRequired": true,
+    "publishedToAthlete": false,
+    "poseFrames": 0,
+    "submittedAnyway": true,
+    "captureQualityScore": 57,
+    "warnings": ["Setup quality was not measured before upload."],
+    "storageBucket": "rep-videos"
+  },
+  "videoFixture": {
+    "generator": "ffmpeg lavfi color",
+    "codec": "h264",
+    "pixFmt": "yuv420p",
+    "width": 640,
+    "height": 360,
+    "durationSeconds": 3,
+    "frames": 90,
+    "containsPerson": false
+  },
+  "camera": "not used",
+  "qualityConfirmationRequired": true,
+  "storageStatus": 200,
+  "storageHttpSuccess": true,
+  "repId": "826ad811-50ad-434c-9c6b-1b5c32538e53",
+  "storagePathMatched": true,
+  "terminal": "needs_review",
+  "analysisOutcome": "insufficient_pose_needs_review",
+  "analysisCompleted": false,
+  "simulatedAnalysis": false,
+  "poseMayBeInsufficient": true,
+  "signedUrl": {
+    "ttlSeconds": 900,
+    "revocation": "Revoking the Clerk link blocks newly authenticated requests. An already issued storage signed URL stays valid until its 15-minute expiry."
+  },
+  "resultNavigation": "200 http://localhost:3310/app/result/826ad811-50ad-434c-9c6b-1b5c32538e53",
+  "breakdownStatus": 200,
+  "comparisonStatus": 200,
+  "otherAthleteResultStatus": 404,
+  "pageErrors": [],
+  "stages": [
+    {
+      "name": "file validation",
+      "status": "start",
+      "detail": "selected synthetic h264 clip"
+    },
+    {
+      "name": "quality confirmation",
+      "status": "success",
+      "detail": "warning visible; upload has not started"
+    },
+    {
+      "name": "upload pipeline",
+      "status": "start",
+      "detail": "confirmation accepted"
+    },
+    {
+      "name": "storage upload",
+      "status": "success",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "refresh",
+      "status": "start",
+      "detail": "reload during processing"
+    },
+    {
+      "name": "refresh",
+      "status": "success",
+      "detail": "http://localhost:3310/app/processing/826ad811-50ad-434c-9c6b-1b5c32538e53"
+    },
+    {
+      "name": "terminal",
+      "status": "success",
+      "detail": "result_arrived"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 import { FLAGS } from "@/config/feature-flags";
 import { allowArenaCodePreview, ARENA_CODE_RATE_LIMITED_ERROR } from "@/lib/arena/code-lookup-guard";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -61,7 +63,7 @@ async function getOptionalUser() {
   const supabase = await createSupabaseServerComponentClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   return { supabase, user };
 }
 

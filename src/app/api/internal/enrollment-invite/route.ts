@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser();
+    } = await readSupabaseUser(supabase);
 
     if (authError || !user || !sessionHasAdminRole(user)) {
       return NextResponse.json(

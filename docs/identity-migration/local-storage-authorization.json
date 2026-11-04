@@ -1,0 +1,17 @@
+{
+  "evidenceClass": "LOCAL STORAGE",
+  "objectExisted": true,
+  "ownerStatus": 200,
+  "ownerBytes": 12,
+  "athleteBStatus": 400,
+  "coachBStatus": 400,
+  "coachAStatus": 200,
+  "administratorStatus": 400,
+  "administratorPolicy": "Private rep-videos are readable by the owning profile or an assigned coach. Administrator is not a storage reader.",
+  "signedUrlStatus": 200,
+  "signedReadStatus": 200,
+  "revokedAuthenticatedStatus": 400,
+  "signedUrlAfterRevokeStatus": 200,
+  "signedUrlLimitation": "A signed URL is an independent bearer. Revoking the Clerk link blocks new authenticated reads. It does not by itself invalidate a URL that was already minted until that URL expires.",
+  "issuer": "https://outgoing-mite-62.clerk.accounts.dev"
+}

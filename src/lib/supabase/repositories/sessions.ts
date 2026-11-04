@@ -242,13 +242,18 @@ export async function writeRepAnalysis(
     }
   }
 
-  const { data: analysis, error: analysisError } = await client
-    .from("rep_analyses")
-    .upsert(payload.analysis, {
-      onConflict: "rep_capture_id",
-    })
-    .select("*")
-    .single();
+  const writeAnalysis = () =>
+    client
+      .from("rep_analyses")
+      .upsert(payload.analysis, {
+        onConflict: "rep_capture_id",
+      })
+      .select("*")
+      .single();
+  let { data: analysis, error: analysisError } = await writeAnalysis();
+  if (analysisError && /transaction is aborted|statement timeout/i.test(analysisError.message ?? "")) {
+    ({ data: analysis, error: analysisError } = await writeAnalysis());
+  }
 
   const analysisRow = assertSupabaseSingleResult(
     analysis,

@@ -110,11 +110,12 @@ import {
 type UploadPhase =
   | { phase: "idle" }
   | { phase: "validating" }
+  | { phase: "awaiting_confirmation" }
   | { phase: "uploading"; percent: number }
   | { phase: "uploaded" }
   | { phase: "processing" }
   | { phase: "grading" }
-  | { phase: "graded" }
+  | { phase: "graded"; repId: string }
   | { phase: "error"; reason: UploadFailureReason }
   | { phase: "capture_error"; code: LiveCaptureErrorCode };
 
@@ -156,7 +157,9 @@ function resolveMovement(id: string | null | undefined): (typeof ACTIVE_MOVEMENT
 
 function timelinePhaseFromUpload(uploadPhase: UploadPhase): GradeUploadPhaseUi {
   if (uploadPhase.phase === "error") return "failed";
-  if (uploadPhase.phase === "capture_error") return "idle";
+  if (uploadPhase.phase === "capture_error" || uploadPhase.phase === "awaiting_confirmation") {
+    return "idle";
+  }
   return uploadPhase.phase;
 }
 
@@ -166,6 +169,8 @@ function uploadStatusAnnounced(uploadPhase: UploadPhase): string {
       return "";
     case "validating":
       return "Validating your clip.";
+    case "awaiting_confirmation":
+      return "This clip may not grade accurately. Submit anyway or choose another clip.";
     case "uploading":
       return `Uploading video, ${uploadPhase.percent} percent.`;
     case "uploaded":
@@ -290,11 +295,30 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 
 // ─── Main GradeClipScreen ─────────────────────────────────────────────────────
 
+const SERVER_ACTION_TIMEOUT_MS = 120_000;
+
+function boundServerAction<T>(promise: Promise<T>, label: string): Promise<T> {
+  return withStageTimeout(promise, SERVER_ACTION_TIMEOUT_MS, `${label} timed out.`);
+}
+
+async function retryServerAction<T>(run: () => Promise<T>, label: string): Promise<T> {
+  try {
+    return await boundServerAction(run(), label);
+  } catch (error) {
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    // Middleware can answer 401 while a concurrent Clerk token refresh settles.
+    // The action did not run. One retry is safe; a timeout is not.
+    if (message.includes("timed out")) throw error;
+    return boundServerAction(run(), label);
+  }
+}
+
 export function GradeClipScreen() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const pipelineLockRef = useRef(false);
+  const actionKeyByFileRef = useRef(new Map<string, string>());
   const resumeCheckedRef = useRef(false);
   const poseAbortRef = useRef<AbortController | null>(null);
 
@@ -371,7 +395,6 @@ export function GradeClipScreen() {
   );
   const [cameraAngle, setCameraAngle] = useState<AnalysisCameraAngle>("side");
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>({ phase: "idle" });
-  const [resultRefreshKey, setResultRefreshKey] = useState(0);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [captureTag, setCaptureTag] = useState<string | null>(null);
   const [pendingUpload, setPendingUpload] = useState<{
@@ -389,21 +412,24 @@ export function GradeClipScreen() {
     useState<CaptureMetronomeSoundMode>("beep");
   const captureAutoOpenedRef = useRef(false);
 
+  const awaitingConfirmation = uploadPhase.phase === "awaiting_confirmation";
   const busy =
     uploadPhase.phase !== "idle" &&
     uploadPhase.phase !== "error" &&
-    uploadPhase.phase !== "capture_error";
+    uploadPhase.phase !== "capture_error" &&
+    !awaitingConfirmation;
+  const captureLocked = busy || awaitingConfirmation;
 
   useEffect(() => {
     if (!FLAGS.liveCamera) return;
     const shouldAutoOpen =
       searchParams.get("capture") === "open" ||
       (gameContext != null && !captureAutoOpenedRef.current);
-    if (shouldAutoOpen && !busy) {
+    if (shouldAutoOpen && !captureLocked) {
       captureAutoOpenedRef.current = true;
       setCaptureOpen(true);
     }
-  }, [gameContext, searchParams, busy]);
+  }, [gameContext, searchParams, captureLocked]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -454,12 +480,17 @@ export function GradeClipScreen() {
   // ── Session + rep pipeline ─────────────────────────────────────────────────
 
   async function ensureSession(mId: MovementId): Promise<string> {
-    const state = FLAGS.demoMode ? loadDemoAthleteState() : await loadAthleteStateAction();
+    const state = FLAGS.demoMode
+      ? loadDemoAthleteState()
+      : await retryServerAction(() => loadAthleteStateAction(), "Loading your session");
     const openSession = state?.sessions.find(
       (s) => s.movementId === mId && s.finishedAt === null
     );
     if (openSession) return openSession.sessionId;
-    const sessionId = await startSessionAction(mId);
+    const sessionId = await retryServerAction(
+      () => startSessionAction(mId),
+      "Starting your session",
+    );
     track("session_started", { movementId: mId });
     return sessionId;
   }
@@ -498,11 +529,16 @@ export function GradeClipScreen() {
           : undefined,
       });
       const captureManifestJson = JSON.stringify(serializeCaptureManifest(finalizedManifest));
-      const clientActionKey =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID().replace(/-/g, "")
-          : `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      const created = await createRepCaptureAction({
+      const fileIdentity = `${file.name}:${file.size}:${file.lastModified}`;
+      let clientActionKey = actionKeyByFileRef.current.get(fileIdentity);
+      if (!clientActionKey) {
+        clientActionKey =
+          typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID().replace(/-/g, "")
+            : `act_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+        actionKeyByFileRef.current.set(fileIdentity, clientActionKey);
+      }
+      const created = await retryServerAction(() => createRepCaptureAction({
         sessionId,
         movementId,
         source: opts.source,
@@ -527,7 +563,7 @@ export function GradeClipScreen() {
           mimeType: resolved,
           captureManifestJson,
         },
-      });
+      }), "Creating the rep capture");
       if (!created.success) {
         setUploadPhase({
           phase: "error",
@@ -540,10 +576,10 @@ export function GradeClipScreen() {
       saveInflightRep(repCaptureId);
 
       if (gameContext && !FLAGS.demoMode) {
-        const linked = await attachTrainingGameAttemptToRepAction({
+        const linked = await boundServerAction(attachTrainingGameAttemptToRepAction({
           attemptId: gameContext.attemptId,
           repCaptureId,
-        });
+        }), "Linking the game attempt");
         if (!linked.ok) {
           setUploadPhase({ phase: "error", reason: "upload_failed" });
           return;
@@ -557,7 +593,7 @@ export function GradeClipScreen() {
       );
 
       console.info("[GradeClipScreen] phase 3 stamp DB", { repCaptureId });
-      const stamped = await stampRepVideoUploadAction({
+      const stamped = await boundServerAction(stampRepVideoUploadAction({
         repCaptureId,
         storageBucket: bucket,
         videoPath: path,
@@ -568,7 +604,7 @@ export function GradeClipScreen() {
           mimeType: resolved,
           captureManifestJson,
         },
-      });
+      }), "Saving the upload");
       if (!stamped.success) {
         console.error("[GradeClipScreen] stamp failed, removing storage object", {
           repCaptureId,
@@ -634,16 +670,11 @@ export function GradeClipScreen() {
             });
             const prepared = preparePoseSidecarPayload(pose.frames);
             if (!prepared.ok || !prepared.frames) {
-              hardExtractionFailure = true;
-              await markRepCaptureExtractionFailedAction({
-                repCaptureId,
-                category: "pose_handoff_failed",
-                guidance: poseExtractionGuidance("handoff_failed"),
+              track("pose_extraction_failed", {
+                reason: "handoff_failed",
+                frameCount: pose.frames.length,
               });
-              clearInflightRep();
-              setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
-              return;
-            }
+            } else {
             telemetry.mark("sidecar_serialized", {
               ok: true,
               count: prepared.serializedFrameCount,
@@ -660,25 +691,24 @@ export function GradeClipScreen() {
               abort.signal
             );
             if (uploaded.uploadedFrameCount !== prepared.serializedFrameCount) {
-              hardExtractionFailure = true;
-              await markRepCaptureExtractionFailedAction({
-                repCaptureId,
-                category: "pose_handoff_failed",
-                guidance: poseExtractionGuidance("handoff_failed"),
+              track("pose_extraction_failed", {
+                reason: "handoff_failed",
+                frameCount: prepared.serializedFrameCount,
               });
-              clearInflightRep();
-              setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
-              return;
+              serverAckPoseFrames = uploaded.uploadedFrameCount;
+              poseFrameCount = uploaded.uploadedFrameCount;
+            } else {
+              serverAckPoseFrames = uploaded.uploadedFrameCount;
+              telemetry.mark("server_pose_ack", {
+                ok: true,
+                count: serverAckPoseFrames,
+              });
+              track("pose_extraction_completed", {
+                frameCount: pose.frameCount,
+                durationMs: pose.durationMs,
+              });
             }
-            serverAckPoseFrames = uploaded.uploadedFrameCount;
-            telemetry.mark("server_pose_ack", {
-              ok: true,
-              count: serverAckPoseFrames,
-            });
-            track("pose_extraction_completed", {
-              frameCount: pose.frameCount,
-              durationMs: pose.durationMs,
-            });
+            }
           } else if (isHardPoseExtractionFailure(pose.reason)) {
             hardExtractionFailure = true;
             const guidance = poseExtractionGuidance(pose.reason);
@@ -712,19 +742,21 @@ export function GradeClipScreen() {
           console.warn("[GradeClipScreen] pose sidecar skipped", { repCaptureId, error: poseErr });
           const msg = poseErr instanceof Error ? poseErr.message : "";
           const isHandoff = /handoff|mismatch|sidecar/i.test(msg);
-          hardExtractionFailure = true;
-          await markRepCaptureExtractionFailedAction({
-            repCaptureId,
-            category: isHandoff
-              ? "pose_handoff_failed"
-              : poseExtractionSafeCategory("decode_failed"),
-            guidance: poseExtractionGuidance(
-              isHandoff ? "handoff_failed" : "decode_failed"
-            ),
+          if (!isHandoff) {
+            hardExtractionFailure = true;
+            await markRepCaptureExtractionFailedAction({
+              repCaptureId,
+              category: poseExtractionSafeCategory("decode_failed"),
+              guidance: poseExtractionGuidance("decode_failed"),
+            });
+            clearInflightRep();
+            setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
+            return;
+          }
+          track("pose_extraction_failed", {
+            reason: "handoff_failed",
+            frameCount: poseFrameCount,
           });
-          clearInflightRep();
-          setUploadPhase({ phase: "error", reason: "pose_decode_failed" });
-          return;
         } finally {
           // Keep warm landmarker for the Grade session; dispose on unmount only.
           poseAbortRef.current = null;
@@ -832,11 +864,10 @@ export function GradeClipScreen() {
         });
       }
 
-      setResultRefreshKey((k) => k + 1);
-      setUploadPhase({ phase: "graded" });
+      setUploadPhase({ phase: "graded", repId: repCaptureId });
       clearInflightRep();
-      router.push(`/app/processing/${repCaptureId}` as Route);
-      setUploadPhase({ phase: "idle" });
+      actionKeyByFileRef.current.delete(`${file.name}:${file.size}:${file.lastModified}`);
+      window.location.assign(`/app/processing/${repCaptureId}`);
     } catch (err) {
       setUploadPhase({ phase: "error", reason: classifyUploadFailure(err) });
     }
@@ -933,10 +964,40 @@ export function GradeClipScreen() {
             },
           },
         });
+        setUploadPhase({ phase: "awaiting_confirmation" });
         return;
       }
 
       await runUploadPipeline(file, { ...opts, manifest });
+    } finally {
+      pipelineLockRef.current = false;
+    }
+  }
+
+  function cancelPendingUpload(openReplacement: boolean) {
+    const pending = pendingUpload;
+    setPendingUpload(null);
+    setUploadPhase({ phase: "idle" });
+    if (!openReplacement || !pending) return;
+    if (pending.opts.source === "record" && FLAGS.liveCamera) {
+      setCaptureOpen(true);
+      return;
+    }
+    requestAnimationFrame(() => fileInputRef.current?.click());
+  }
+
+  async function confirmPendingUpload() {
+    if (!pendingUpload || pipelineLockRef.current) return;
+    const pending = pendingUpload;
+    pipelineLockRef.current = true;
+    setPendingUpload(null);
+    try {
+      await runUploadPipeline(pending.file, {
+        ...pending.opts,
+        manifest: finalizeManifestForSubmit(pending.opts.manifest, {
+          submittedAnyway: true,
+        }),
+      });
     } finally {
       pipelineLockRef.current = false;
     }
@@ -998,7 +1059,7 @@ export function GradeClipScreen() {
                     key={opt.id}
                     type="button"
                     aria-pressed={cameraAngle === opt.id}
-                    disabled={busy}
+                    disabled={captureLocked}
                     onClick={() => setCameraAngle(opt.id)}
                     className={pillClasses(cameraAngle === opt.id)}
                   >
@@ -1017,7 +1078,9 @@ export function GradeClipScreen() {
               {uploadStatusAnnounced(uploadPhase)}
             </p>
 
-            {uploadPhase.phase !== "idle" && uploadPhase.phase !== "capture_error" ? (
+            {uploadPhase.phase !== "idle" &&
+            uploadPhase.phase !== "capture_error" &&
+            uploadPhase.phase !== "awaiting_confirmation" ? (
               <GradeUploadTimeline
                 phase={timelinePhaseFromUpload(uploadPhase)}
                 uploadPercent={uploadPhase.phase === "uploading" ? uploadPhase.percent : undefined}
@@ -1087,7 +1150,7 @@ export function GradeClipScreen() {
                   variant="primary"
                   size="lg"
                   fullWidth
-                  disabled={busy}
+                  disabled={captureLocked}
                   onClick={() => setCaptureOpen(true)}
                 >
                   Record live video
@@ -1119,19 +1182,26 @@ export function GradeClipScreen() {
                 variant="secondary"
                 size="lg"
                 fullWidth
-                disabled={busy}
+                disabled={captureLocked}
                 aria-busy={busy}
                 onClick={() => {
-                  if (busy) return;
+                  if (captureLocked) return;
                   fileInputRef.current?.click();
                 }}
               >
                 {uploadPhase.phase === "validating"
                   ? "Checking clip…"
-                  : uploadPhase.phase === "graded"
-                    ? "Opening analysis…"
-                    : "Upload Clip"}
+                  : uploadPhase.phase === "awaiting_confirmation"
+                    ? "Review clip warning"
+                    : uploadPhase.phase === "graded"
+                      ? "Opening analysis…"
+                      : "Upload Clip"}
               </Button>
+              {uploadPhase.phase === "graded" ? (
+                <a className="mt-3 block text-center text-sm underline" href={`/app/processing/${uploadPhase.repId}`}>
+                  Open analysis
+                </a>
+              ) : null}
               <p className="text-caption mt-2 text-center">
                 MP4, MOV, or WebM · max {MAX_VIDEO_SIZE_LABEL}
               </p>
@@ -1166,7 +1236,7 @@ export function GradeClipScreen() {
               See all
             </Link>
           </div>
-          <RecentResults refreshKey={resultRefreshKey} />
+          <RecentResults refreshKey={0} />
         </section>
 
         {FLAGS.gameMode ? (
@@ -1192,9 +1262,9 @@ export function GradeClipScreen() {
                 variant="ghost"
                 size="sm"
                 fullWidth
-                disabled={busy}
+                disabled={captureLocked}
                 onClick={() => {
-                  if (busy) return;
+                  if (captureLocked) return;
                   fileInputRef.current?.click();
                 }}
               >
@@ -1210,9 +1280,9 @@ export function GradeClipScreen() {
                 variant="secondary"
                 size="sm"
                 fullWidth
-                disabled={busy}
+                disabled={captureLocked}
                 onClick={() => {
-                  if (busy) return;
+                  if (captureLocked) return;
                   fileInputRef.current?.click();
                 }}
               >
@@ -1262,35 +1332,23 @@ export function GradeClipScreen() {
         </FullScreenCaptureViewer>
       ) : null}
 
-      {pendingUpload ? (
+      {pendingUpload && awaitingConfirmation ? (
         <div className="fixed inset-0 z-[110] flex items-end justify-center bg-black/50 p-4 sm:items-center">
           <div className="w-full max-w-md rounded-sm border border-edge bg-depth p-4 shadow-vanta">
             <CaptureReadinessConfirm
               snapshot={null}
               qualityWarnings={pendingUpload.opts.manifest.warnings}
               captureQualityScore={pendingUpload.opts.manifest.captureQualityScore}
-              onReRecord={() => {
-                setPendingUpload(null);
-                if (FLAGS.liveCamera) {
-                  setCaptureOpen(true);
-                } else {
-                  fileInputRef.current?.click();
-                }
-              }}
+              reRecordLabel={
+                pendingUpload.opts.source === "upload" ? "Choose another clip" : "Re-record"
+              }
+              showUploadInstead={pendingUpload.opts.source !== "upload"}
+              onDismiss={() => cancelPendingUpload(false)}
+              onReRecord={() => cancelPendingUpload(true)}
               onSubmitAnyway={() => {
-                const pending = pendingUpload;
-                setPendingUpload(null);
-                void runUploadPipeline(pending.file, {
-                  ...pending.opts,
-                  manifest: finalizeManifestForSubmit(pending.opts.manifest, {
-                    submittedAnyway: true,
-                  }),
-                });
+                void confirmPendingUpload();
               }}
-              onUploadInstead={() => {
-                setPendingUpload(null);
-                fileInputRef.current?.click();
-              }}
+              onUploadInstead={() => cancelPendingUpload(true)}
             />
           </div>
         </div>

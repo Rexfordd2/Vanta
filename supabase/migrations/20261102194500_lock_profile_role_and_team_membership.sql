@@ -44,7 +44,7 @@ set search_path = public
 as $$
 declare
   v_existing public.user_role;
-  v_end_user boolean := pg_catalog.current_user in ('anon', 'authenticated', 'authenticator');
+  v_end_user boolean := pg_catalog.current_user() in ('anon', 'authenticated', 'authenticator');
 begin
   if not v_end_user then
     return new;
@@ -101,7 +101,7 @@ security invoker
 set search_path = public
 as $$
 declare
-  v_end_user boolean := pg_catalog.current_user in ('anon', 'authenticated', 'authenticator');
+  v_end_user boolean := pg_catalog.current_user() in ('anon', 'authenticated', 'authenticator');
 begin
   if not v_end_user then
     return new;

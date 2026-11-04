@@ -1,0 +1,198 @@
+{
+  "status": "BLOCKED",
+  "checkedAt": "2026-11-03T09:57:17.527Z",
+  "commit": "bc5e1c2f4cd55f2423d49fb18dccf823ec819d76",
+  "hostedPreview": {
+    "evidenceClass": "HOSTED PREVIEW",
+    "result": "NOT RUN",
+    "detail": "No hosted preview exists. Hosted acceptance was not run."
+  },
+  "simulated": {
+    "evidenceClass": "SIMULATED",
+    "result": "NOT RUN",
+    "detail": "No mock, template, or locally signed token was used."
+  },
+  "localWithRealClerkJwt": {
+    "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+    "result": "BLOCKED",
+    "clerkEnvironment": "development",
+    "issuerHost": "outgoing-mite-62.clerk.accounts.dev",
+    "roleClaim": "authenticated",
+    "checks": [
+      {
+        "name": "1. Clerk token accepted",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 1,
+        "role": "authenticated",
+        "sessions": {
+          "athleteA": "authenticated",
+          "athleteB": "authenticated",
+          "coachA": "authenticated",
+          "coachB": "authenticated",
+          "admin": "authenticated",
+          "unlinked": "authenticated"
+        },
+        "detail": "Every Development session had role=authenticated, and Athlete A read the seeded rep."
+      },
+      {
+        "name": "Athlete profile creation",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 201,
+        "count": 1,
+        "detail": ""
+      },
+      {
+        "name": "Coach membership revocation",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "beforeCount": 1,
+        "afterCount": 0,
+        "detail": "Coach A could read the assigned athlete, then the membership row was removed."
+      },
+      {
+        "name": "2. Missing or invalid token denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "missingStatus": 200,
+        "missingCount": 0,
+        "invalidStatus": 401,
+        "detail": "A missing user token uses the anon key. RLS returned no rows. An invalid signature was rejected."
+      },
+      {
+        "name": "3. Athlete self-read and self-write allowed",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "writeStatus": 201,
+        "readStatus": 200,
+        "readCount": 1,
+        "applicationClientCount": 1,
+        "detail": "PostgREST and the application Supabase client were both used."
+      },
+      {
+        "name": "4. Cross-athlete access denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 0,
+        "detail": ""
+      },
+      {
+        "name": "5. Cross-team coach access denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "assignedCount": 1,
+        "unrelatedCount": 0,
+        "detail": "Coach A was compared across the two synthetic teams."
+      },
+      {
+        "name": "6. Coach self-membership insertion denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 403,
+        "detail": "42501"
+      },
+      {
+        "name": "7. Administrator self-elevation denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "profileStatus": 403,
+        "storedRole": "athlete",
+        "roleGrantStatus": 406,
+        "detail": "The athlete profile role stayed athlete and the identity grant insert was denied."
+      },
+      {
+        "name": "8. Unlinked identity denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 200,
+        "count": 0,
+        "detail": ""
+      },
+      {
+        "name": "9. Revoked identity denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "beforeStatus": 200,
+        "beforeCount": 1,
+        "afterStatus": 200,
+        "afterCount": 0,
+        "detail": "The Clerk link was revoked and the same session was retried."
+      },
+      {
+        "name": "10. Legacy Supabase Auth token denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "signupStatus": 200,
+        "httpStatus": 200,
+        "count": 0,
+        "detail": "A legacy Supabase Auth session saw no application rows."
+      },
+      {
+        "name": "11. Private video upload and retrieval work",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "uploadStatus": 200,
+        "readStatus": 200,
+        "detail": ""
+      },
+      {
+        "name": "12. Unrelated athlete cannot download private video",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 400,
+        "detail": "NoSuchKey"
+      },
+      {
+        "name": "13. Privileged service keys never reach browser code",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "clientFilesWithServiceKey": 0,
+        "detail": "Client components were scanned for a service-role key or its server environment name."
+      },
+      {
+        "name": "Expired Clerk token denied",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "httpStatus": 401,
+        "count": null,
+        "restoredCount": 1,
+        "waitedSeconds": 95,
+        "detail": "PGRST303"
+      },
+      {
+        "name": "Role grant revocation",
+        "status": "PASS",
+        "evidenceClass": "LOCAL WITH REAL CLERK JWT",
+        "beforeRole": "athlete",
+        "beforeProfileStatus": 201,
+        "afterStatus": 401,
+        "detail": "Athlete A created a profile, then the athlete role grant was removed and the same insert was denied."
+      }
+    ]
+  },
+  "blocked": [
+    {
+      "name": "Authorized Vanta result reaches Athlete Houze",
+      "status": "BLOCKED",
+      "evidenceClass": "BLOCKED",
+      "detail": "No nonproduction ATHLETE_HOUZE_REPORT_URL or HMAC secret is configured. Production athletehouze.com was not called."
+    }
+  ],
+  "notRun": [
+    {
+      "name": "Wrong issuer denied",
+      "status": "NOT RUN",
+      "evidenceClass": "NOT RUN",
+      "detail": "No second real Clerk issuer was available. A locally signed wrong-issuer token was not created. Invalid signature denial is covered separately."
+    },
+    {
+      "name": "Cross-family delivery, replay, and unauthorized sharing are denied",
+      "status": "NOT RUN",
+      "evidenceClass": "NOT RUN",
+      "detail": "The signed Houze delivery endpoint was not called."
+    }
+  ]
+}
