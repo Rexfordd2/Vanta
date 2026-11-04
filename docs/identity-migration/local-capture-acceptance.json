@@ -1,5 +1,17 @@
 {
   "evidenceClass": "LOCAL END TO END",
+  "testedCommit": "8968f981aa5fa2cb07aae9c9ef24bcd3112cbb54",
+  "database": {
+    "analysisStatus": "needs_review",
+    "primaryScore": null,
+    "manualReviewRequired": true,
+    "publishedToAthlete": false,
+    "poseFrames": 0,
+    "submittedAnyway": true,
+    "captureQualityScore": 57,
+    "warnings": ["Setup quality was not measured before upload."],
+    "storageBucket": "rep-videos"
+  },
   "videoFixture": {
     "generator": "ffmpeg lavfi color",
     "codec": "h264",
