@@ -265,7 +265,7 @@ readiness state.
 - Added `Checkouts Started` and `Checkouts Completed` stat cards.
 - Added `Missions Completed` stat card.
 - Updated blockers list to reflect current state (B-04 and B-05 partially resolved).
-- **Current architecture:** `/internal/*` is admin-only via middleware (`user_metadata.role === "admin"`).
+- **Current architecture:** `/internal/*` is admin-only via middleware (`app_metadata.role === "admin"`).
   There is no client env token for the dashboard; do not set `NEXT_PUBLIC_INTERNAL_DASHBOARD_TOKEN`
   (removed from `.env.local.example`).
 
