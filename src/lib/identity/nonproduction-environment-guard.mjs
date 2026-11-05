@@ -87,6 +87,23 @@ export function assertNonproductionEnvironment(env = {}, options = {}) {
   throw error;
 }
 
+export function hostedDataBinding(env = {}) {
+  const violations = collectClerkPreviewViolations(env);
+  const denied = violations.some((item) =>
+    [
+      "production_database",
+      "production_supabase_project",
+      "live_project_selected",
+      "production_clerk_key",
+      "live_credential",
+    ].includes(item.code)
+  );
+  return {
+    binding: denied ? "denied" : violations.length === 0 ? "isolated-preview" : "incomplete",
+    violations: violations.map((item) => ({ code: item.code, key: item.key })),
+  };
+}
+
 /**
  * Stricter gate for the hosted Clerk Development preview.
  * A missing Clerk Development instance or preview project is a blocker, not a pass.

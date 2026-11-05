@@ -5,6 +5,7 @@ import {
   assertNonproductionEnvironment,
   collectClerkPreviewViolations,
   collectNonproductionEnvironmentViolations,
+  hostedDataBinding,
 } from "@/lib/identity/nonproduction-environment-guard.mjs";
 
 const productionRef = VANTA_PRODUCTION_SUPABASE_PROJECT_REF;
@@ -85,6 +86,26 @@ describe("nonproduction environment guard", () => {
         CLERK_ISSUER_DOMAIN: "vanta-clerk-preview.clerk.accounts.dev",
       })
     ).toEqual([]);
+  });
+
+  it("classifies a preview binding without returning secret values", () => {
+    const isolated = hostedDataBinding({
+      VANTA_PREVIEW_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+      CLERK_SECRET_KEY: "sk_test_development_placeholder",
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_development_placeholder",
+      CLERK_ISSUER_DOMAIN: "vanta-clerk-preview.clerk.accounts.dev",
+    });
+    expect(isolated.binding).toBe("isolated-preview");
+    expect(JSON.stringify(isolated)).not.toContain("sk_test_development_placeholder");
+
+    const denied = hostedDataBinding({
+      VANTA_PREVIEW_SUPABASE_PROJECT_REF: "abcdefghijklmnopqrst",
+      NEXT_PUBLIC_SUPABASE_URL: `https://${productionRef}.supabase.co`,
+      CLERK_SECRET_KEY: "sk_test_development_placeholder",
+      CLERK_ISSUER_DOMAIN: "vanta-clerk-preview.clerk.accounts.dev",
+    });
+    expect(denied.binding).toBe("denied");
   });
 
   it("rejects production athlete records without inspecting editable role metadata", () => {
