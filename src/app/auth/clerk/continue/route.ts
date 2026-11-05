@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { auth } from "@clerk/nextjs/server";
+import { auth, clerkClient } from "@clerk/nextjs/server";
 import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/supabase/env-server";
 import { allowedClerkIssuer } from "@/lib/identity/clerk-issuer";
+import { verifiedClerkPrimaryEmail } from "@/lib/identity/clerk-verified-email";
 import { VANTA_PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/identity/nonproduction-environment-guard.mjs";
 import { parseSafeReturnPath } from "@/lib/trust/safe-redirect";
 
@@ -21,8 +22,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "clerk issuer missing" }, { status: 403 });
   }
 
-  const email = verifiedEmail(session.sessionClaims) ?? `clerk-${session.userId}@users.vanta.invalid`;
-  const fullName = claimString(session.sessionClaims, "name") ?? "Vanta athlete";
+  const client = await clerkClient();
+  const clerkUser = await client.users.getUser(session.userId);
+  const email = verifiedClerkPrimaryEmail(clerkUser);
+  if (!email) {
+    return NextResponse.json({ ok: false, error: "verified email missing" }, { status: 403 });
+  }
+  const fullName =
+    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
+    claimString(session.sessionClaims, "name") ||
+    "Vanta athlete";
   const response = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/provision_clerk_profile`, {
     method: "POST",
     headers: {
@@ -42,6 +51,26 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, error: "profile provisioning failed" }, { status: 403 });
   }
 
+  const profileId = await response.json();
+  if (typeof profileId === "string") {
+    const synced = await fetch(
+      `${getSupabaseUrl()}/rest/v1/profiles?id=eq.${profileId}`,
+      {
+        method: "PATCH",
+        headers: {
+          apikey: getSupabaseServiceRoleKey(),
+          Authorization: `Bearer ${getSupabaseServiceRoleKey()}`,
+          "content-type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({ email }),
+      },
+    );
+    if (!synced.ok) {
+      return NextResponse.json({ ok: false, error: "profile provisioning failed" }, { status: 403 });
+    }
+  }
+
   const next = parseSafeReturnPath(request.nextUrl.searchParams.get("next")) ?? "/app";
   return NextResponse.redirect(new URL(next, request.url));
 }
@@ -55,13 +84,6 @@ function issuerFromClaims(claims: Record<string, unknown> | null | undefined): s
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
     productionProjectRef: VANTA_PRODUCTION_SUPABASE_PROJECT_REF,
   });
-}
-
-function verifiedEmail(claims: Record<string, unknown> | null | undefined): string | null {
-  const email = claimString(claims, "email");
-  if (!email || !email.includes("@")) return null;
-  if (claims?.email_verified === false) return null;
-  return email;
 }
 
 function claimString(
