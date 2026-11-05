@@ -32,8 +32,11 @@ export function allowedClerkIssuer(input: {
   const issuer = normalizeClerkIssuer(input.claimsIssuer);
   if (!issuer) return null;
   const configured = normalizeClerkIssuer(input.configuredDomain);
+  const vercelEnv = input.vercelEnv ?? "";
+  const previewRuntime = vercelEnv === "preview" || vercelEnv === "development";
   const productionRuntime =
-    input.vercelEnv === "production" || input.nodeEnv === "production";
+    vercelEnv === "production" ||
+    (input.nodeEnv === "production" && !previewRuntime);
   const productionDatabase = Boolean(
     input.productionProjectRef &&
       String(input.supabaseUrl ?? "").includes(input.productionProjectRef)

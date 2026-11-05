@@ -18,6 +18,17 @@ describe("Clerk issuer separation", () => {
     ).toBe(SHARED_CLERK_DEVELOPMENT_ISSUER);
   });
 
+  it("allows the shared Development issuer on a Vercel preview", () => {
+    expect(
+      allowedClerkIssuer({
+        claimsIssuer: SHARED_CLERK_DEVELOPMENT_ISSUER,
+        configuredDomain: "outgoing-mite-62.clerk.accounts.dev",
+        vercelEnv: "preview",
+        nodeEnv: "production",
+      })
+    ).toBe(SHARED_CLERK_DEVELOPMENT_ISSUER);
+  });
+
   it("rejects the Development issuer for production runtime and the production database", () => {
     expect(
       allowedClerkIssuer({
