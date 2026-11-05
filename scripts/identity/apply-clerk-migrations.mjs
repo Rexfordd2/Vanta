@@ -10,6 +10,7 @@
  * SHA is checked out, the approval phrase matches, the Data API is frozen, the dataset is verified
  * clean, and the CLI dry run lists exactly the three Clerk migrations.
  */
+import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
@@ -40,11 +41,11 @@ export function isExactlyClerkMigrations(list) {
   return list.length === CLERK_MIGRATIONS.length && list.every((name, index) => name === CLERK_MIGRATIONS[index]);
 }
 
-const POSTCHECK_QUERY = `select
+export const POSTCHECK_QUERY = `select
   (select count(*) from pg_policies where (coalesce(qual,'') || coalesce(with_check,'')) ~ 'auth\\.uid\\(\\)') as auth_uid_policies,
   (select count(*) from pg_policies where schemaname = 'storage' and (coalesce(qual,'') || coalesce(with_check,'')) ~ 'profile_id') as storage_identity_policies,
   (select count(*) from pg_trigger where not tgisinternal and tgname in ('protect_profile_role','protect_team_owner','prevent_team_coaches_membership_mutation')) as role_lock_triggers,
-  (select count(*) from pg_trigger where tgname like 'protect_%' and tgrelid in ('storage.objects'::regclass, 'storage.buckets'::regclass)) as storage_delete_guards,
+  (select count(*) from pg_trigger where not tgisinternal and tgenabled in ('O', 'A') and tgfoid = 'storage.protect_delete()'::regprocedure and ((tgrelid = 'storage.objects'::regclass and tgname = 'protect_objects_delete') or (tgrelid = 'storage.buckets'::regclass and tgname = 'protect_buckets_delete'))) as storage_delete_guards,
   (select count(*) from storage.buckets where public) as public_buckets`;
 
 function parseArgs(argv) {
@@ -122,9 +123,10 @@ async function main() {
   console.log("VERIFIED Clerk schema");
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.log(`STOP ${error.message}`);
     process.exit(2);
   });
 }
+

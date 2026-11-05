@@ -11,6 +11,7 @@
  * founder approval phrase for the checked-out SHA, and writes only the vanta project's Production
  * environment.
  */
+import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -167,9 +168,10 @@ async function main() {
   stop("mode must be check-key, claims, store-vercel, or register-issuer");
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.log(`STOP ${error.message}`);
     process.exit(2);
   });
 }
+

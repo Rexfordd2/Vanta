@@ -10,6 +10,7 @@
  * Data API freeze, the pre-migration schema, and a live recount that matches the approved manifest.
  * This script never calls Clerk and never touches another Supabase project.
  */
+import { pathToFileURL } from "node:url";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
@@ -438,9 +439,10 @@ async function main() {
   console.log("VERIFIED clean dataset");
 }
 
-if (import.meta.url === `file:///${process.argv[1].replace(/\\/g, "/")}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => {
     console.log(`STOP ${error.message}`);
     process.exit(2);
   });
 }
+
