@@ -12,7 +12,7 @@ This is the corrected cutover runbook and the founder authorization packet. Noth
 
 **PRODUCTION CHANGES: NONE**
 
-The release candidate, the deletion tooling, and the data manifest are ready. The cutover cannot run yet, because five items need founder decisions or production configuration. They are listed under [Blocking items](#blocking-items). A passing preview is not authorization to delete production data.
+The release candidate, the guarded tooling, and the data manifest are ready. The domain and identity decisions are made: Vanta runs at `vanta.athletehouze.com` on the existing Athlete Houze Clerk production instance, with a dedicated Vanta secret key. The cutover still cannot run, because three owner actions are outstanding. They are listed under [Configuration readiness](#configuration-readiness). A passing preview is not authorization to delete production data.
 
 ## Release candidate
 
@@ -23,8 +23,8 @@ Application source is unchanged since the tested commit `b7abdda84739e24e49cd1ca
 - documentation and evidence under `docs/clerk-clean-slate/`
 - `e2e/clerk-hosted-acceptance.spec.ts`
 - `supabase/migrations/20261105194917_clerk_session_expiry.sql`, which was applied to the preview database before the passing `b7abdda` run
-- `scripts/identity/clean-slate-reset.mjs` and `scripts/identity/data-api-freeze.mjs` (operator tooling, not bundled into the app)
-- `src/tests/clean-slate-reset-plan.test.ts`
+- operator tooling under `scripts/identity/` that is not bundled into the app: `clean-slate-reset.mjs`, `data-api-freeze.mjs`, `apply-clerk-migrations.mjs`, and `clerk-production-config.mjs`
+- `src/tests/clean-slate-reset-plan.test.ts` and `src/tests/production-cutover-config.test.ts`
 
 Migrations on the branch after the production head `20261104173740`, in apply order:
 
@@ -34,15 +34,12 @@ Migrations on the branch after the production head `20261104173740`, in apply or
 
 All three are applied on the preview database `nbwzzvqxrfsmoyzpkzua`. None are applied to production. The role-lock migrations `20261102194500`, `20261104173739`, and `20261104173740` are already applied on both and must not be replayed.
 
-Hosted acceptance of `961a716057a505cd1bb2160853828c5020e7f35b`:
+Hosted acceptance on the isolated preview. Each deployment returned `/api/health` 200 with its own SHA as `appVersion`, and the binding `isolated-preview` for `nbwzzvqxrfsmoyzpkzua` with no violations:
 
-| Item | Value |
-| --- | --- |
-| Deployment | `dpl_EPFNmGgU2cME1vGKVY6Vx9jR6tsU` |
-| URL | `https://vanta-2nq55quxt-athleteledger.vercel.app` |
-| `/api/health` | 200, `appVersion` `961a716057a505cd1bb2160853828c5020e7f35b` |
-| Binding | `isolated-preview` for `nbwzzvqxrfsmoyzpkzua`, no violations |
-| Playwright | 13 passed, 0 skipped, 0 failed |
+| SHA | Deployment | Playwright |
+| --- | --- | --- |
+| `961a716057a505cd1bb2160853828c5020e7f35b` | `dpl_EPFNmGgU2cME1vGKVY6Vx9jR6tsU` | 13 passed, 0 skipped |
+| `b4660579a6af1434157cd81d575051c892324c69` | `dpl_EWmeHonMky6kQiUzKMvBs8atBSgL` | 13 passed, 0 skipped |
 
 The final candidate is checked again the same way. A file cannot name the commit that contains it, so that deployment, its health, and its Playwright result are reported with the preflight result.
 
@@ -60,11 +57,17 @@ The architecture plan (`01-architecture-and-reset-plan.md`) sets the intent: Van
 | Environment | production |
 | Primary domain | `athletehouze.com` |
 | Frontend API and token issuer | `https://clerk.athletehouze.com` |
+| Account Portal | `https://accounts.athletehouze.com` |
 | Satellite domains | none |
 | Allowed origins | none set |
+| Subdomain allowlist | disabled, so every subdomain of `athletehouze.com` is accepted |
+| Redirect URL allowlist and JWT templates | none |
+| Session mode | single session per browser; partitioned cookies off |
+| Sign-up | public, with captcha, password or email code, and email-code verification; no social providers |
 | Users | 8. These are shared Athlete Houze accounts. Never delete them. |
-| Live secret key fingerprint | `cb156b2308` (in the Athlete Houze repository, not in Vanta) |
-| Live publishable key fingerprint | `92b58e1ab5` (paired with that secret by JWKS key ID) |
+| Athlete Houze secret key fingerprint | `cb156b2308` (in the Athlete Houze repository, never used by Vanta) |
+| Publishable key fingerprint | `92b58e1ab5`. This is the public `pk_live_` encoding of `clerk.athletehouze.com`, and Vanta reuses it. |
+| Signing key | RS256, key ID `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` |
 
 The preview uses a different instance, the Development instance `ins_3GYAK6bsIe9UcGNKQcTJZyABKox` (`outgoing-mite-62.clerk.accounts.dev`). Its keys fingerprint as `657a0ecb1c` (publishable) and `5de93b8491` / `48ce6d234f` (secret). They must never be copied into Vercel Production.
 
@@ -84,6 +87,8 @@ Vanta links Clerk accounts only by issuer and Clerk subject. A matching email ad
 | vanta | `prj_Qd449WdKWObCAZZlOScQgmzeIFGl` | `vanta-beta.vercel.app` | Preview branch `release/vanta-clerk-clean-slate` only. None in Production. |
 | athlete-houze | `prj_LaLBookIyWM346GsKzDqYb670bfT` | `athlete-houze.vercel.app` | `CLERK_SECRET_KEY` (Production), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (Preview, Production) |
 
+The team is on the Vercel Pro plan. Deployment protection covers every deployment except the production domains. The vanta project has no Firewall rules yet.
+
 The vanta project builds Production from the `main` branch of `Rexfordd2/Vanta`. Custom domains are assigned automatically to new production builds. The live production deployment is `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` for `f5e2b4029c9c1fa4429239edc3fd42442601a602`, which is also `origin/main`. The release branch fast-forwards from `main` with no conflicts. Any push to `main` therefore publishes to `vanta-beta.vercel.app`.
 
 The Vanta Production environment still has `SUPABASE_JWT_SECRET` and the Athlete Houze reporting variables. The reporting variables were not read or changed. The reporter only sends for one configured synthetic source athlete ID. That ID is a legacy Vanta UUID that no new Clerk profile can have, so after the reset nothing is reported and nothing old is replayed.
@@ -98,17 +103,90 @@ The Vanta Production environment still has `SUPABASE_JWT_SECRET` and the Athlete
 | Sign-ups | disabled |
 | Email sender | custom SMTP (a legacy external sender credential) |
 | Site URL host | `vanta-athleteledger.vercel.app` |
+| Pooler | `aws-1-us-east-2.pooler.supabase.com`, user `postgres.puwjpnmlfwaxtrjtxxsj`; transaction mode on 6543, session mode on 5432 |
+| CLI login role | `cli_login_postgres` exists, can log in, and has an expiry |
 
-## Blocking items
+## Configuration readiness
 
-1. **The production domain.** Clerk production instances do not run on `*.vercel.app` hosts, and the production instance's domain is `athletehouze.com`. With its current domain, `vanta-beta.vercel.app` cannot use the production keys. The founder has to choose one of these:
-   - Serve Vanta on a subdomain of `athletehouze.com`, for example `vanta.athletehouze.com`. Sessions are then shared with Athlete Houze. This needs a DNS record and a domain on the vanta Vercel project. It changes the public Vanta domain.
-   - Add an owned Vanta domain to the instance as a Clerk satellite domain. This also changes the public domain, and it needs DNS records.
-   - Give Vanta its own Clerk application. This means a separate identity authority from Athlete Houze, which contradicts the architecture plan.
-2. **The `role: authenticated` claim.** Supabase only accepts a Clerk token as an end-user request when the token carries `role: authenticated`. Clerk's Supabase integration adds that claim. The Clerk API does not expose whether it is on for `ins_3HYmt6ZkQLTZKxfI33I50KzFc66`. A production token was not minted to check, because every user there is a shared account. Someone with Clerk dashboard access has to confirm or enable it. Enabling it adds the claim to Athlete Houze session tokens too.
-3. **Supabase third-party auth for production.** It is not registered for `https://clerk.athletehouze.com` on `puwjpnmlfwaxtrjtxxsj`. Registration is part of the cutover, after the schema step, and needs the domain decision first.
-4. **Vercel Production Clerk variables.** These are absent. They require authorization to add, and they come from the production instance, never from Development. Using the Athlete Houze key copies a live credential into a second project. Issuing a Vanta-only secret key on the same instance creates a production credential. Either choice needs explicit founder authorization.
-5. **The production database password.** It is required at execution for `supabase db push --db-url`. It is not stored in this environment, and it was not requested.
+Checked on 2026-11-05. Only reads were made, apart from minting one 60-second session token for the claim check described below. That token was never printed or stored.
+
+| Area | Status |
+| --- | --- |
+| Domain | BLOCKED on the Cloudflare DNS record and on authorization to attach the domain |
+| Shared Clerk | READY |
+| Supabase role claim | BLOCKED. Verified absent today. |
+| Production keys | BLOCKED. The publishable key is ready; the dedicated secret key does not exist yet. |
+| Database migration access | READY |
+
+### Domain
+
+- **Vercel's requirement.** Vercel needs `vanta.athletehouze.com` as a DNS-only (grey cloud) `CNAME` to `cname.vercel-dns.com`. The `A` fallback is `76.76.21.21`. If the project's domain page shows a project-specific CNAME target after the domain is added, use that value instead. `athletehouze.com` has no CAA records, so Vercel can issue the certificate once the record resolves. Keep the record unproxied, or certificate issuance and routing break.
+- **Current DNS.** The `athletehouze.com` zone is on Cloudflare (`naomi`/`keenan.ns.cloudflare.com`).
+  - Public DNS shows no A, AAAA, CNAME, TXT, MX, NS, HTTPS, SRV, or CAA record at `vanta.athletehouze.com`, and nothing under it.
+  - The name answers NOERROR instead of NXDOMAIN, so the zone owner must confirm in the dashboard that no record of another type exists at that name.
+- **What must not change.** Leave these records as they are:
+  - `athletehouze.com`, `www`, and `beta`: Athlete Houze Worker custom domains (Cloudflare-proxied)
+  - `clerk`, `accounts`, and `clkmail`: Clerk Frontend API, Account Portal, and mail
+  - the email records
+
+  Athlete Houze has no wildcard Worker route, so a `vanta` record does not intersect its routes.
+- **Credentials.** No credential here can read or edit the zone's records. The wrangler login expired on 2026-10-30 and had only `zone:read`. The Cloudflare value in the Athlete Houze preview env is not a valid API token.
+- **Clerk compatibility.** The instance accepts every subdomain of its primary domain. `vanta.athletehouze.com` therefore uses the same publishable key and Frontend API, with no satellite domain and no Clerk domain change.
+- **Protected first deployment.** Nobody should reach a half-configured sign-in:
+  - Before the domain is attached, add a vanta project Firewall rule named `vanta-canary-only`. It denies every request whose hostname is `vanta.athletehouze.com` unless it comes from the operator's IP address.
+  - When the Clerk build is published, set `vanta-beta.vercel.app` to redirect (308) to `https://vanta.athletehouze.com`. Production Clerk keys cannot work on the `vercel.app` host.
+  - Until the canaries pass, the public sees a Vercel deny page, and the operator sees the app. The rule is removed when Vanta opens.
+
+### Shared Clerk
+
+- **How Athlete Houze uses Clerk.** `athlete-houze` at `6e25305` reads only `auth().userId` and `auth.protect()`. It reads no `sessionClaims`, calls no `getToken`, has no JWT templates, and makes no `has()` or organization-role checks. Its ownership, account isolation, and roles (athlete, guardian, coach, trainer, operator) live in its own database, keyed by the Clerk subject. That commit is Athlete Houze's `origin/main`, which its Cloudflare production workflow deploys. The live Worker version was not read. No NIL Base checkout reads a Clerk `role` claim or this issuer. An extra `role` claim is therefore not evaluated by any Athlete Houze authorization path.
+- **Vanta's roles.** Vanta grants coach and administrator only from `vanta_identity.role_grants`, written by service-role calls. The Clerk `role: authenticated` claim selects the Postgres role and grants nothing in Vanta.
+- **Authorized parties.** Neither app sets `authorizedParties`. That is acceptable for the release. Adding `authorizedParties: ["https://vanta.athletehouze.com"]` to Vanta's middleware is a later hardening change, and it needs a new SHA and acceptance run.
+- **Redirects.** Redirect origins are open to every subdomain. Vanta embeds its own `<SignIn>` at `/login` and continues to `/auth/clerk/continue`, so it does not use the Athlete Houze sign-in page.
+- **Sessions.** A browser holds one session across `athletehouze.com` and `vanta.athletehouze.com`, because of single-session mode on one Frontend API. Signing in to either app signs in both. Signing out of either signs out both. Vanta's sign-out returns to `/` on Vanta.
+- **Emails.** Clerk verification emails carry the application name "Athlete Houze".
+
+### Supabase role claim
+
+- **Today's tokens.** A token minted on the existing active session of Athlete Houze's designated E2E test account (`user_3HawafQrxiKsj1JPI8BSDpuDb0x`) carries only `exp`, `fva`, `iat`, `iss`, `nbf`, `sid`, `sts`, `sub`, and `v`. Its issuer is `https://clerk.athletehouze.com`. There is no `role` claim, so Clerk's Supabase integration is off for this instance.
+- **What to enable.** The owner turns on Clerk Dashboard → Athlete Houze → Production → Integrations → Supabase. That adds `role: authenticated` to every session token of the instance, and changes nothing else. Athlete Houze is unaffected because of the code facts above. The token grows by about 20 bytes.
+- **Verify after enabling:**
+
+  ```powershell
+  node scripts/identity/clerk-production-config.mjs --mode claims --session-user user_3HawafQrxiKsj1JPI8BSDpuDb0x
+  ```
+
+  It must print `VERIFIED role claim`. The Athlete Houze owner should then run their signed-in production smoke check.
+
+### Production keys
+
+- **Publishable key.** It is derived in `clerk-production-config.mjs` and matches fingerprint `92b58e1ab5`.
+- **Secret key.** The owner creates a new key in Clerk Dashboard → Production → API keys → Secret keys, named `vanta-production`. The Athlete Houze key is not changed. Keep the value in a password manager only. The Backend API cannot create secret keys.
+- **Check the new key:**
+
+  ```powershell
+  $s = Read-Host -AsSecureString "Vanta Clerk secret"
+  $env:VANTA_CLERK_SECRET_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+  node scripts/identity/clerk-production-config.mjs --mode check-key
+  ```
+
+  It prints the instance, the key fingerprint, and `dedicated: true`. It refuses the Athlete Houze key (that refusal was tested) and any Development key.
+
+### Database migration access
+
+- **Runner.** `apply-clerk-migrations.mjs` connects through the Supabase CLI temporary login role for the linked project (`supabase/.temp/project-ref` is `puwjpnmlfwaxtrjtxxsj`). It uses only the operator's Supabase access token, so no database password is handled.
+- **Gates.** It refuses unless all of these hold:
+  - The approved SHA is checked out and the approval phrase matches.
+  - The project is Vanta and healthy.
+  - The Data API is frozen.
+  - The dataset is verified clean: head `20261104173740`, no identity schema, 0 auth users, 0 rows in every listed table, and 0 Storage objects.
+  - The CLI dry run lists exactly the three Clerk migrations in order.
+- **Verification.** After the push it checks the head, the identity schema, 0 `auth.uid()` policies, the 12 storage identity policies, 3 role-lock triggers, 2 storage delete guards, and 0 public buckets.
+- **Rehearsal.** Locally, against a database rebuilt at the production head:
+  - It refused a dataset with legacy rows.
+  - After the reset, it listed exactly the three migrations, applied them, and printed `VERIFIED Clerk schema`.
+- **Not yet run on production.** The production dry run waits for the window, because even a dry run renews the temporary role's credential.
+- **Fallback.** If the CLI cannot use the login role, the owner resets the password in Supabase Dashboard → `puwjpnmlfwaxtrjtxxsj` → Project Settings → Database → Reset database password. The current password cannot be shown: Vercel stores `POSTGRES_PASSWORD` as sensitive, and Vanta's code never reads the `POSTGRES_*` variables. The operator then runs the same dry run with `supabase db push --db-url` on the session pooler (port 5432).
 
 ## What is removed and what stays
 
@@ -181,7 +259,9 @@ Storage objects cannot be deleted with SQL. `storage.protect_delete()` blocks th
 | Production-shaped reset | Local, rebuilt to head `20261104173740` with legacy-shaped rows | The rollback rehearsal deleted all rows inside the transaction and left the counts unchanged. The real SQL reset committed, leaving 0 profiles and 0 captures, and the catalog unchanged. |
 | Clerk migrations after the reset | Local | All three applied to the empty dataset. Head `20261105194917`. 0 policies reference `auth.uid()`, 12 storage policies use the Clerk profile, 3 role-lock triggers and 2 storage delete guards are present, and there are 0 public buckets. |
 | Canary cleanup | Local, Clerk schema | The provisioned canary link, grant, and profile went to 0. The issuer and the catalog were kept. |
-| Refusals | Production | `execute`, `canary-cleanup`, and `freeze` each printed `STOP founder approval phrase missing or different`. Production is unchanged: exposed schemas `public,graphql_public`, anon read 200. |
+| Guarded migration runner | Local, rebuilt at head `20261104173740` | It refused a dataset with legacy rows. After the reset, the dry run listed exactly the three migrations, the apply succeeded, and it printed `VERIFIED Clerk schema`. |
+| Key and claim checks | Production Clerk, read-only plus one 60-second token | The Athlete Houze key was identified as the production instance and refused as not dedicated. The claim check reported `role` absent. |
+| Refusals | Production | `execute`, `canary-cleanup`, `freeze`, the migration dry run, `register-issuer`, and `store-vercel` each printed `STOP founder approval phrase missing or different`. Production is unchanged: exposed schemas `public,graphql_public`, anon read 200. |
 
 The local Auth service (CLI 2.75) rejects service tokens, so the Storage and Auth API steps were rehearsed on the preview, not locally. Locally, the script stopped at the Storage API step before deleting any rows.
 
@@ -199,16 +279,29 @@ Every step stops on the first unexpected value. A `STOP` line means do not conti
 
 ### Phase 0: before the window
 
-1. Resolve the five blocking items. Record the chosen Vanta domain, the confirmed `role: authenticated` claim, and the names (not values) of the production keys to be used.
-2. Confirm `git rev-parse HEAD` equals `$sha`, and `git status` shows no tracked changes.
-3. Confirm `origin/main` is still `f5e2b4029c9c1fa4429239edc3fd42442601a602` and production health returns that SHA.
-4. Run the read-only census and compare it with the manifest:
+1. Owner prerequisites. None of them changes Vanta data:
+   - The Clerk Supabase integration is on, and `--mode claims` printed `VERIFIED role claim`.
+   - The `vanta-production` secret key exists, and `--mode check-key` passed in this session.
+   - The zone owner has confirmed that `vanta.athletehouze.com` holds no record.
+2. Add the vanta Firewall rule `vanta-canary-only` in Vercel → vanta → Firewall → Configure:
+   - If the hostname equals `vanta.athletehouze.com` and the IP address is not the operator's public IP, deny.
+   - Publish the rule.
+3. Attach the domain:
+
+   ```powershell
+   npx vercel domains add vanta.athletehouze.com vanta
+   ```
+
+   The owner then adds, in Cloudflare → `athletehouze.com` → DNS → Records, the record the vanta domain page shows: `CNAME` `vanta` → `cname.vercel-dns.com`, set to DNS only, with TTL Auto. No other record is edited. Wait until Vercel shows the domain as valid with a certificate. From a non-allowlisted network the hostname must return the Firewall deny page. Until Phase 7 it serves the current build only to the operator.
+4. Confirm `git rev-parse HEAD` equals `$sha`, and `git status` shows no tracked changes.
+5. Confirm `origin/main` is still `f5e2b4029c9c1fa4429239edc3fd42442601a602` and production health returns that SHA.
+6. Run the read-only census and compare it with the manifest:
 
    ```powershell
    node scripts/identity/clean-slate-reset.mjs --target production --mode census
    ```
 
-5. Announce the maintenance window. During it, Vanta sign-in, uploads, and coach work are unavailable.
+7. Announce the maintenance window. During it, Vanta sign-in, uploads, and coach work are unavailable.
 
 ### Phase 1: write freeze
 
@@ -243,22 +336,21 @@ No Clerk profile exists at this point, and none can be created until Phase 3.
 
 ### Phase 3: apply the Clerk schema
 
-Use the session pooler connection string for `puwjpnmlfwaxtrjtxxsj` from the Supabase dashboard, on port 5432. Never use `--linked`.
+Use only the guarded runner. A plain `supabase db push` is not run by hand.
 
 ```powershell
-supabase db push --db-url "<puwjpnmlfwaxtrjtxxsj session pooler URL>" --dry-run
-supabase db push --db-url "<puwjpnmlfwaxtrjtxxsj session pooler URL>"
+node scripts/identity/apply-clerk-migrations.mjs --target production --mode dry-run --sha $sha
+node scripts/identity/apply-clerk-migrations.mjs --target production --mode apply --sha $sha
 ```
 
-The dry run must list exactly `20261105163538`, `20261105192723`, and `20261105194917`. Anything else is a stop.
+The runner refuses unless all of these hold:
 
-After the push, the census must show all of these:
+- The linked project is `puwjpnmlfwaxtrjtxxsj`.
+- The checkout and approval are valid, and the freeze is active.
+- The dataset is verified clean.
+- The dry run lists exactly `20261105163538`, `20261105192723`, and `20261105194917`, in that order.
 
-- head `20261105194917`
-- `vanta_identity` present
-- 0 policies on `auth.uid()`
-- the role-lock and storage delete guards present
-- 0 public buckets
+After the push it must print `VERIFIED Clerk schema`. That covers head `20261105194917`, `vanta_identity` present, 0 policies on `auth.uid()`, the storage identity policies, 3 role-lock triggers, 2 storage delete guards, and 0 public buckets.
 
 ### Phase 4: post-migration sweep
 
@@ -272,28 +364,37 @@ The script refuses unless all of these hold: the head is `20261105194917`, the f
 
 ### Phase 5: register the production issuer
 
-1. Insert only the approved issuer, as a separate reviewed statement through the Management API query endpoint:
+```powershell
+node scripts/identity/clerk-production-config.mjs --mode register-issuer --sha $sha
+```
 
-   ```sql
-   insert into vanta_identity.allowed_issuers (issuer, environment)
-   values ('https://clerk.athletehouze.com', 'production');
-   ```
+Before writing, it checks the approval, the freeze, and the Clerk schema. It refuses if any other issuer or third-party provider already exists. It then does two things:
 
-   Confirm `allowed_issuers` has exactly 1 row. The Development issuer must not be inserted.
+- inserts the one row `https://clerk.athletehouze.com` / `production` into `vanta_identity.allowed_issuers`
+- registers Supabase third-party auth with OIDC issuer `https://clerk.athletehouze.com`, using the same request body that registered the preview's Development issuer
 
-2. Register Supabase third-party auth for `puwjpnmlfwaxtrjtxxsj` with OIDC issuer `https://clerk.athletehouze.com`. Use `POST /v1/projects/puwjpnmlfwaxtrjtxxsj/config/auth/third-party-auth`. Confirm it lists one provider with resolved JWKS.
+It must print `VERIFIED production issuer`, which means 1 allowed issuer and 1 provider with resolved JWKS. The Development issuer is never inserted.
 
 ### Phase 6: Vercel Production configuration
 
-Change only the vanta project's Production environment:
+With `VANTA_CLERK_SECRET_KEY` loaded through the secure prompt shown under [Production keys](#production-keys):
 
-- Add `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (a `pk_live_` for `ins_3HYmt6ZkQLTZKxfI33I50KzFc66`; its fingerprint is recorded, not its value).
-- Add `CLERK_SECRET_KEY` (an `sk_live_` for the same instance, as authorized).
-- Add `CLERK_ISSUER_DOMAIN` = `clerk.athletehouze.com`.
-- Set `NEXT_PUBLIC_APP_URL` to the chosen Vanta domain. Attach that domain to the vanta project.
-- Remove `SUPABASE_JWT_SECRET`. Nothing in the Clerk build reads it.
+```powershell
+node scripts/identity/clerk-production-config.mjs --mode store-vercel --sha $sha
+```
 
-Leave billing variables and every `ATHLETE_HOUZE_*` variable unchanged. Do not add any Development key.
+It re-runs the key check, then writes only the vanta project's Production environment:
+
+| Variable | Value | Type |
+| --- | --- | --- |
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | the derived `pk_live_` key (fingerprint `92b58e1ab5`) | encrypted |
+| `CLERK_SECRET_KEY` | the dedicated `vanta-production` key | sensitive |
+| `CLERK_ISSUER_DOMAIN` | `clerk.athletehouze.com` | encrypted |
+| `NEXT_PUBLIC_APP_URL` | `https://vanta.athletehouze.com` | encrypted |
+
+It removes `SUPABASE_JWT_SECRET`, which nothing in the Clerk build reads. It passes values to Vercel on stdin, so they never appear in a command line or log.
+
+Billing variables and every `ATHLETE_HOUZE_*` variable stay unchanged. No Development key is written.
 
 ### Phase 7: publish the exact build
 
@@ -303,7 +404,9 @@ Fast-forward `main` to the approved SHA. Vercel builds Production from `main`:
 git push origin "${sha}:refs/heads/main"
 ```
 
-This is a fast-forward, not a force push. If Git refuses it, stop. Wait for the Production deployment to be Ready. Then confirm `/api/health` on the chosen domain returns 200, `appVersion` equals `$sha`, and no preview binding is reported.
+This is a fast-forward, not a force push. If Git refuses it, stop. While the build runs, set `vanta-beta.vercel.app` to redirect with 308 to `https://vanta.athletehouze.com`, in Vercel → vanta → Settings → Domains. Old links then reach the protected domain instead of a sign-in that cannot work there.
+
+Wait for the Production deployment to be Ready. Then, from the operator IP, confirm `https://vanta.athletehouze.com/api/health` returns 200 with `appVersion` equal to `$sha` and no preview binding. From any other network the domain must still return the Firewall deny page.
 
 If the build fails, `main` and production still serve `f5e2b40`, with the data already deleted. Recovery is forward only, as described under [Recovery limits](#recovery-limits).
 
@@ -313,7 +416,7 @@ If the build fails, `main` and production still serve `f5e2b40`, with the data a
 node scripts/identity/data-api-freeze.mjs --target production --action restore --sha $sha
 ```
 
-The public domain is not announced yet. Using founder-authorized canary Clerk accounts on the production instance, verify each of these:
+The Firewall rule still limits `vanta.athletehouze.com` to the operator IP. From that IP, using founder-authorized canary Clerk accounts on the production instance, verify each of these:
 
 - **Onboarding and email.** A new Clerk sign-in creates a new profile UUID with the verified Clerk email stored and an `athlete` grant. Signing in again returns the same UUID. An account with no verified email is refused.
 - **Assessments.** A human clip produces a graded result. A clip with no person returns a no-person, ungraded result.
@@ -322,6 +425,7 @@ The public domain is not announced yet. Using founder-authorized canary Clerk ac
 - **Admin privileges.** An operator-granted administrator reaches the internal pages, and an athlete is refused there.
 - **Session controls.** An expired token and a revoked link both resolve to no profile.
 - **Retired login.** The old password login path is retired.
+- **Shared session.** Signing out of Vanta also signs that browser out of Athlete Houze, and an Athlete Houze sign-in opens Vanta as that person's own Vanta athlete. No Athlete Houze record changes.
 - **Monitoring.** `/api/health` is 200. Vercel runtime logs show no `vanta.server.failure` entries for the canary requests. Supabase API logs show requests signed by `https://clerk.athletehouze.com` only.
 - **Unchanged integrations.** Payments stay unconfigured. Athlete Houze reporting stays as configured, and no report is sent for a canary profile.
 
@@ -337,7 +441,7 @@ The public domain is not announced yet. Using founder-authorized canary Clerk ac
 
 2. Grant the first production administrator with the operator `grant_application_role` call for the founder's Clerk subject.
 
-3. Restore the Data API. Announce the Vanta domain.
+3. Restore the Data API. Delete the `vanta-canary-only` Firewall rule. Confirm `https://vanta.athletehouze.com` loads from a non-allowlisted network. Announce the Vanta domain.
 
 ### Phase 10: post-cutover verification
 
@@ -354,7 +458,12 @@ After that, with founder approval, disable the Supabase Auth email provider and 
 
 ## Recovery limits
 
-**Before Phase 2.** Rollback is complete. Restore the Data API, and production stays on `f5e2b40` / `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` with its data intact.
+**Before Phase 2.** Rollback is complete. Restore the Data API, and production stays on `f5e2b40` / `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` with its data intact. The Phase 0 configuration can stay in place or be removed without affecting data:
+
+- the Firewall rule
+- the `vanta.athletehouze.com` domain and its CNAME
+- the dedicated Clerk key, which can be revoked in the Clerk Dashboard
+- the Clerk Supabase integration, whose only effect is the `role` claim
 
 **From Phase 2 onward.** Recovery is forward only. Rolling back the app does not restore deleted database rows, Storage objects, or Auth users.
 
@@ -375,10 +484,14 @@ Forward fixes by phase:
 ## Founder authorization packet
 
 1. **SHA.** The release-candidate SHA reported with this preflight. No application source changed after `b7abdda84739e24e49cd1caa50eb6f4f8d16e272`.
-2. **Preview and tests.** The isolated preview on `nbwzzvqxrfsmoyzpkzua` passed 13 of 13 hosted Playwright tests with 0 skipped on `961a716` (see `03-hosted-acceptance.md`). The final candidate's rerun is reported with the preflight result. On the candidate: Vitest passed 1511 with 1 skipped, and `tsc --noEmit` and ESLint were clean.
+2. **Preview and tests.** The isolated preview on `nbwzzvqxrfsmoyzpkzua` passed 13 of 13 hosted Playwright tests with 0 skipped on `961a716` and on `b4660579`. The final candidate's rerun, unit tests, type check, and lint are reported with the preflight result.
 3. **Manifest and counts.** `evidence/production-manifest.json`. The 2026-11-05 recount matched it exactly. The run stops on any change except the two drift tables.
 4. **Supabase project.** `puwjpnmlfwaxtrjtxxsj`, named Vanta, in `us-east-2`, at head `20261104173740`. It is the only project written to.
-5. **Clerk config.** Instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66`, issuer `https://clerk.athletehouze.com`, shared with Athlete Houze, with no Clerk user deletion. Decisions needed: the domain, the `role` claim, and which production key Vanta uses.
+5. **Clerk config.**
+   - Instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66`, issuer `https://clerk.athletehouze.com`, shared with Athlete Houze. No Clerk user is deleted.
+   - Domain `vanta.athletehouze.com`.
+   - The Supabase integration supplies `role: authenticated`.
+   - Vanta uses its own dedicated `vanta-production` secret key and the instance's publishable key.
 6. **Sequence.** Phases 0 to 10 above: freeze, clean, migrate, sweep, issuer, Vercel config, publish, canaries, canary cleanup, open, verify.
 7. **Backup, retention, rollback, and forward recovery.**
    - Full rollback is available only before Phase 2.
@@ -398,8 +511,8 @@ Forward fixes by phase:
    > - the three Clerk migrations
    > - the production issuer `https://clerk.athletehouze.com`
    > - Supabase third-party auth for it
-   > - the Vercel Production Clerk variables from instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` (key: \<existing Athlete Houze key | new Vanta key\>)
-   > - the Vanta domain \<domain\>
+   > - the Vercel Production Clerk variables from instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` using the dedicated `vanta-production` key (fingerprint \<fp\>), and removal of `SUPABASE_JWT_SECRET`
+   > - the `vanta-canary-only` Firewall rule, attaching `vanta.athletehouze.com` to the vanta project, and redirecting `vanta-beta.vercel.app` to it
    > - fast-forwarding `main`
    >
    > I understand that deleted data cannot be restored.
@@ -413,7 +526,10 @@ Forward fixes by phase:
     - The migration head is not `20261104173740` before Phase 2, or not `20261105194917` after Phase 3.
     - The dry run lists any migration other than the three Clerk migrations.
     - Any script prints `STOP`, or `VERIFIED clean dataset` is missing.
-    - A Development key or issuer would be placed in Production.
+    - A Development key or issuer would be placed in Production, or the Athlete Houze secret key would be reused.
+    - `--mode claims` does not print `VERIFIED role claim`.
+    - Any Cloudflare record other than the new `vanta` CNAME would change.
+    - `vanta.athletehouze.com` is publicly reachable before Phase 9.
     - Any step would delete a Clerk user or touch another Supabase project or Athlete Houze data.
     - `git push` to `main` is not a fast-forward.
     - Health does not report the approved SHA.

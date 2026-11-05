@@ -167,7 +167,7 @@ function parseArgs(argv) {
   return args;
 }
 
-function backend(target) {
+export function backend(target) {
   if (target === "local") {
     return {
       async query(sql) {
@@ -226,7 +226,7 @@ function backend(target) {
   };
 }
 
-async function census(db) {
+export async function census(db) {
   const rows = await db.query(countsQuery([...DELETE_ORDER, ...KEEP]));
   const extras = (await db.query(EXTRAS_QUERY))[0];
   return {
@@ -240,7 +240,7 @@ async function census(db) {
   };
 }
 
-async function managementGet(token, path) {
+export async function managementGet(token, path) {
   const response = await fetch(`https://api.supabase.com${path}`, { headers: { Authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error(`management GET ${path} returned ${response.status}`);
   return response.json();
@@ -271,12 +271,12 @@ async function serviceClient(target, db) {
   });
 }
 
-function stop(message) {
+export function stop(message) {
   console.log(`STOP ${message}`);
   process.exit(2);
 }
 
-async function approvedFrozenTarget(db, args) {
+export async function approvedFrozenTarget(db, args) {
   const sha = args.sha ?? "";
   const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   if (!/^[0-9a-f]{40}$/.test(sha) || head !== sha) stop("approved SHA is not checked out");

@@ -22,6 +22,7 @@ The same suite, unchanged, was rerun on later commits. Each one passed the same 
 | SHA | Deployment | URL | Playwright |
 | --- | --- | --- | --- |
 | `961a716057a505cd1bb2160853828c5020e7f35b` | `dpl_EPFNmGgU2cME1vGKVY6Vx9jR6tsU` | `https://vanta-2nq55quxt-athleteledger.vercel.app` | 13 passed, 0 skipped |
+| `b4660579a6af1434157cd81d575051c892324c69` | `dpl_EWmeHonMky6kQiUzKMvBs8atBSgL` | `https://vanta-kl4ask7pz-athleteledger.vercel.app` | 13 passed, 0 skipped |
 
 The passing run also used two preview-only database functions that were applied before the browser suite: `20261105192723_clerk_profile_email_sync` and `20261105194917_clerk_session_expiry`. Those files are in the release branch. They are not applied to `puwjpnmlfwaxtrjtxxsj`.
 
