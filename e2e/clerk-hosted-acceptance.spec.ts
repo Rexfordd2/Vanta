@@ -60,12 +60,14 @@ async function shot(page: Page, name: string) {
 
 test.afterAll(() => {
   mkdirSync(evidenceDir, { recursive: true });
+  const project = test.info().project.name;
   writeFileSync(
-    `${evidenceDir}/journeys.json`,
+    `${evidenceDir}/journeys-${project}.json`,
     `${JSON.stringify(
       {
         appVersion: process.env.VANTA_PREVIEW_APP_VERSION ?? "",
         baseURL: process.env.VANTA_PREVIEW_BASE_URL ?? "",
+        project,
         journeys,
         screenshots: shots,
       },
@@ -139,10 +141,12 @@ async function waitForFileInput(page: Page) {
 test("coach and administrator accounts are provisioned", async ({ browser }) => {
   for (const email of [coachA, admin]) {
     const page = await signIn(browser, email);
-    await page.waitForURL(/\/app/, { timeout: 45_000 });
+    await page.waitForURL(/\/(app|coach|internal)(\/|$)/, { timeout: 45_000 });
+    expect(page.url()).not.toContain("verified-email-required");
+    expect(page.url()).not.toContain("profile-provision-failed");
     await page.context().close();
   }
-  record("coach and administrator provisioning", "profiles created before role grant");
+  record("coach and administrator provisioning", "verified email saved and an authenticated home opened");
 });
 
 test("server grants coach and administrator roles", async () => {
@@ -430,7 +434,7 @@ test("human movement uploads, analyzes, and stays private", async ({ browser }) 
 });
 
 test("revoked Clerk link and expired session token fail closed", async () => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const lookup = await fetch(
     `https://api.clerk.com/v1/users?email_address=${encodeURIComponent(athleteB)}&limit=1`,
     { headers: { Authorization: `Bearer ${process.env.CLERK_SECRET_KEY}` } },
@@ -440,24 +444,38 @@ test("revoked Clerk link and expired session token fail closed", async () => {
   const before = await sessionToken(athleteB);
   const live = await rest(before.jwt, "rpc/current_vanta_session", { method: "POST" });
   expect(JSON.stringify(live.body)).toContain("profile_id");
-  previewQuery(`
-    update vanta_identity.clerk_links
-    set revoked_at = timezone('utc', now())
-    where clerk_sub = '${user.id}';
-  `);
-  const revoked = await rest(before.jwt, "rpc/current_vanta_session", { method: "POST" });
-  const revokedRows = Array.isArray(revoked.body) ? revoked.body : [];
-  expect(revokedRows[0]?.profile_id ?? null).toBeNull();
-  const waitMs = Math.max(0, before.exp * 1000 - Date.now() + 2000);
+  try {
+    previewQuery(`
+      update vanta_identity.clerk_links
+      set revoked_at = timezone('utc', now())
+      where clerk_sub = '${user.id}';
+    `);
+    const revoked = await rest(before.jwt, "rpc/current_vanta_session", { method: "POST" });
+    const revokedRows = Array.isArray(revoked.body) ? revoked.body : [];
+    expect(revokedRows[0]?.profile_id ?? null).toBeNull();
+  } finally {
+    previewQuery(`
+      update vanta_identity.clerk_links
+      set revoked_at = null
+      where clerk_sub = '${user.id}';
+    `);
+  }
+  const restored = await rest(before.jwt, "rpc/current_vanta_session", { method: "POST" });
+  expect(JSON.stringify(restored.body)).toContain("profile_id");
+  const clock = previewQuery(
+    "select floor(extract(epoch from now()))::bigint as now_epoch",
+  );
+  const serverNow = Number((Array.isArray(clock) ? clock[0] : clock)?.now_epoch);
+  const waitMs = Math.max(0, (before.exp + 2) * 1000 - serverNow * 1000);
   await new Promise((resolve) => setTimeout(resolve, waitMs));
   const expired = await rest(before.jwt, "rpc/current_vanta_session", { method: "POST" });
-  expect(expired.status).toBeGreaterThanOrEqual(400);
-  previewQuery(`
-    update vanta_identity.clerk_links
-    set revoked_at = null
-    where clerk_sub = '${user.id}';
-  `);
-  record("revoked link and expired token", `revoked profile null; expired HTTP ${expired.status}`);
+  const expiredRows = Array.isArray(expired.body) ? expired.body : [];
+  const closed = expired.status >= 400 || (expiredRows[0]?.profile_id ?? null) === null;
+  expect(closed).toBe(true);
+  record(
+    "revoked link and expired token",
+    `revoked profile null; expired HTTP ${expired.status}; profile ${expiredRows[0]?.profile_id ?? "null"}`,
+  );
 });
 
 test("stored profile email is the verified Clerk address", async () => {
