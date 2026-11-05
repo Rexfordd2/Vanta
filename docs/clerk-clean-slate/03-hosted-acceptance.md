@@ -15,6 +15,14 @@ Production was not changed. This result does not authorize a production reset.
 | Database | `nbwzzvqxrfsmoyzpkzua` (`vanta-clerk-preview`, `us-east-1`) |
 | Clerk | Development instance only |
 
+### Release candidate reruns
+
+The same suite, unchanged, was rerun on later commits. Each one passed the same health and binding checks first.
+
+| SHA | Deployment | URL | Playwright |
+| --- | --- | --- | --- |
+| `961a716057a505cd1bb2160853828c5020e7f35b` | `dpl_EPFNmGgU2cME1vGKVY6Vx9jR6tsU` | `https://vanta-2nq55quxt-athleteledger.vercel.app` | 13 passed, 0 skipped |
+
 The passing run also used two preview-only database functions that were applied before the browser suite: `20261105192723_clerk_profile_email_sync` and `20261105194917_clerk_session_expiry`. Those files are in the release branch. They are not applied to `puwjpnmlfwaxtrjtxxsj`.
 
 ## Why the earlier email repair missed

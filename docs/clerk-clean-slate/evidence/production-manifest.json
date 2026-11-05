@@ -1,0 +1,43 @@
+{
+  "project": "puwjpnmlfwaxtrjtxxsj",
+  "recounted_at": "2026-11-05T20:20:00Z",
+  "migration_head": "20261104173740",
+  "identity_schema": false,
+  "auth_users": 126,
+  "storage": { "rep-videos": 110, "rep-thumbnails": 0, "music-tracks": 0 },
+  "tables": {
+    "public.recommended_cues": 71,
+    "public.detected_faults": 52,
+    "public.metric_scores": 112,
+    "public.coach_comments": 6,
+    "public.coach_reviews": 11,
+    "public.pose_frames": 597,
+    "public.challenge_attempts": 54,
+    "public.rep_analyses": 113,
+    "public.rep_captures": 123,
+    "public.sessions": 85,
+    "public.missions": 3,
+    "public.team_athletes": 16,
+    "public.team_coaches": 14,
+    "public.teams": 14,
+    "public.enrollment_invitations": 6,
+    "public.privacy_requests": 0,
+    "public.billing_customers": 0,
+    "public.athlete_profiles": 66,
+    "public.coach_profiles": 19,
+    "public.music_tracks": 2,
+    "public.analytics_events": 432,
+    "public.auth_abuse_limits": 17,
+    "public.beta_leads": 0,
+    "public.profiles": 92
+  },
+  "keep": {
+    "public.movement_profiles": 5,
+    "public.fault_definitions": 45,
+    "public.cue_definitions": 51,
+    "public.music_bank_tracks": 3,
+    "public.music_tracks app presets": 3,
+    "public.scoring_models": 0,
+    "public.arena_seasons": 0
+  }
+}
