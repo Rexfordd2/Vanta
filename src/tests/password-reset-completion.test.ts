@@ -80,66 +80,13 @@ describe("updatePasswordAction (reset completion)", () => {
     mockUpdateUser.mockResolvedValue({ error: null });
   });
 
-  it("permits one password update when a recovery session user exists", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/app");
-    expect(mockUpdateUser).toHaveBeenCalledTimes(1);
-    expect(mockUpdateUser).toHaveBeenCalledWith({
-      password: "new-password-123",
-    });
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("email");
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("app_metadata");
-    expect(mockUpdateUser.mock.calls[0][0]).not.toHaveProperty("user_metadata");
-  });
-
-  it("maps password policy failure safely", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(
-      updatePasswordAction(makePasswordForm({ password: "short", confirmPassword: "short" })),
-      "/login/reset-password?error=password-too-short"
-    );
-    expect(mockUpdateUser).not.toHaveBeenCalled();
-  });
-
-  it("maps provider update failure safely", async () => {
-    mockUpdateUser.mockResolvedValueOnce({
-      error: { message: "Weak password" },
-    });
+  it("refuses to set a Supabase Auth password", async () => {
     const { updatePasswordAction } = await import("@/app/(auth)/actions");
     await expectRedirect(
       updatePasswordAction(makePasswordForm()),
-      "/login/reset-password?error=update-failed"
-    );
-  });
-
-  it("denies password update without a valid session (anonymous / forged state)", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: null }, error: null });
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(
-      updatePasswordAction(makePasswordForm()),
-      "/login/reset-password?error=session-expired"
+      "/login?error=password-login-retired"
     );
     expect(mockUpdateUser).not.toHaveBeenCalled();
-  });
-
-  it("redirects coach home after successful password update", async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "coach-1",
-          app_metadata: { role: "coach" },
-          user_metadata: {},
-        },
-      },
-      error: null,
-    });
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/coach");
-  });
-
-  it("does not send email during password completion", async () => {
-    const { updatePasswordAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(updatePasswordAction(makePasswordForm()), "/app");
     expect(mockResetPasswordForEmail).not.toHaveBeenCalled();
   });
 });
@@ -147,18 +94,16 @@ describe("updatePasswordAction (reset completion)", () => {
 describe("password-reset completion source contracts", () => {
   const root = process.cwd();
 
-  it("binds auth callback cookies to the redirect response via middleware client", () => {
+  it("retired auth callback does not exchange a Supabase session", () => {
     const source = readFileSync(
       path.join(root, "src/app/auth/callback/route.ts"),
       "utf8"
     );
-    expect(source).toContain("createSupabaseMiddlewareClient");
-    expect(source).not.toContain("createSupabaseServerComponentClient");
-    expect(source).toContain("successResponse");
-    expect(source).toMatch(
-      /createSupabaseMiddlewareClient\(\s*request,\s*successResponse\s*\)/
-    );
-    expect(source).toContain("/login/reset-password/complete");
+    expect(source).toContain("password-login-retired");
+    expect(source).not.toContain("createSupabaseMiddlewareClient");
+    expect(source).not.toContain("exchangeCodeForSession");
+    expect(source).not.toContain("verifyOtp");
+    expect(source).not.toContain("/login/reset-password/complete");
   });
 
   it("scopes middleware auth-route exception to /login/reset-password only", () => {
@@ -174,25 +119,19 @@ describe("password-reset completion source contracts", () => {
     );
   });
 
-  it("completion hydrator clears hash tokens from the final browser URL", () => {
+  it("retired reset pages do not establish a Supabase session", () => {
     const source = readFileSync(
       path.join(root, "src/app/(auth)/login/reset-password/complete/page.tsx"),
       "utf8"
     );
-    expect(source).toContain("window.location.replace");
-    expect(source).toContain('buildResetPasswordPath');
-    expect(source).toContain("access_token");
-    expect(source).toContain("refresh_token");
-    expect(source).toContain("setSession");
-    expect(source).toContain("getSession");
-    // Final navigation must be path+search only (no hash re-attachment).
-    expect(source).toContain("`${url.pathname}${url.search}`");
-    expect(source).not.toMatch(/location\.replace\([^)]*hash/);
+    expect(source).toContain("password-login-retired");
+    expect(source).not.toContain("setSession");
+    expect(source).not.toContain("access_token");
     expect(source).not.toMatch(/resetPasswordForEmail/);
     expect(source).not.toMatch(/profiles|team_athletes|invitations/);
   });
 
-  it("denies completion without session and does not mutate roster/profile/team", () => {
+  it("denies completion without establishing a legacy session", () => {
     const complete = readFileSync(
       path.join(root, "src/app/(auth)/login/reset-password/complete/page.tsx"),
       "utf8"
@@ -201,12 +140,13 @@ describe("password-reset completion source contracts", () => {
       path.join(root, "src/app/(auth)/actions.ts"),
       "utf8"
     );
-    expect(complete).toContain('redirectToReset("session-expired")');
+    expect(complete).toContain("password-login-retired");
     const updateBlock = actions.slice(
       actions.indexOf("export async function updatePasswordAction"),
       actions.indexOf("function roleHome")
     );
-    expect(updateBlock).toContain("updateUser({ password })");
+    expect(updateBlock).toContain("password-login-retired");
+    expect(updateBlock).not.toContain("updateUser");
     expect(updateBlock).not.toMatch(/from\(["']profiles["']\)/);
     expect(updateBlock).not.toMatch(/team_athletes|invitations/);
     expect(updateBlock).not.toMatch(/resetPasswordForEmail/);
@@ -224,16 +164,13 @@ describe("password-reset completion source contracts", () => {
     expect(source).not.toMatch(/path:\s*["']\/\/["']/);
   });
 
-  it("forgot-password redirect targets callback next=/login/reset-password (no external host)", () => {
+  it("password reset does not call Supabase or build an email redirect", () => {
     const actions = readFileSync(
       path.join(root, "src/app/(auth)/actions.ts"),
       "utf8"
     );
-    expect(actions).toContain(
-      "redirectTo: `${appOrigin}/auth/callback?next=/login/reset-password`"
-    );
-    expect(actions).not.toMatch(
-      /resetPasswordForEmail\([\s\S]*redirectTo:\s*["']https?:\/\/(?!\$\{)/
-    );
+    expect(actions).toContain('redirect("/login?error=password-login-retired")');
+    expect(actions).not.toContain("resetPasswordForEmail");
+    expect(actions).not.toContain("redirectTo:");
   });
 });

@@ -251,6 +251,25 @@ export async function resolveEnrollmentInvitation(
  * Find the latest pending invitation for an Auth session email + role.
  * Used when acceptance arrives via Supabase Auth invite link (no app token in URL).
  */
+/** Latest pending invitation for a verified Clerk email. Role comes from the row. */
+export async function findPendingInvitationForVerifiedEmail(
+  admin: AdminClient,
+  email: string
+): Promise<EnrollmentInvitationRow | null> {
+  const normalized = normalizeInviteEmail(email);
+  const { data } = await admin
+    .from("enrollment_invitations")
+    .select("*")
+    .eq("email", normalized)
+    .eq("status", "pending")
+    .gt("expires_at", new Date().toISOString())
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return data ?? null;
+}
+
 export async function findPendingInvitationForEmail(
   admin: AdminClient,
   email: string,

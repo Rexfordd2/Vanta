@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -20,6 +21,7 @@ import {
   revokeEnrollmentInvitation,
   type EnrollmentInvitationRole,
 } from "@/lib/auth/enrollment-invitations";
+import { deliverClerkEnrollmentInvite } from "@/lib/auth/clerk-invite-delivery";
 
 /**
  * POST /api/internal/enrollment-invite
@@ -49,7 +51,7 @@ export async function POST(request: NextRequest) {
     const {
       data: { user },
       error: authError,
-    } = await supabase.auth.getUser();
+    } = await readSupabaseUser(supabase);
 
     if (authError || !user || !sessionHasAdminRole(user)) {
       return NextResponse.json(
@@ -154,7 +156,6 @@ export async function POST(request: NextRequest) {
 
     const admin = getSupabaseAdminClient();
     let teamId: string | null = null;
-    let invitedByCoachId: string | null = null;
 
     const { data: adminProfile } = await admin
       .from("profiles")
@@ -175,7 +176,6 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      invitedByCoachId = coachId;
       const { data: coachTeam } = await admin
         .from("team_coaches")
         .select("team_id")
@@ -213,41 +213,20 @@ export async function POST(request: NextRequest) {
 
     void invitation.rawToken;
 
-    const redirectTo =
-      role === "athlete" && invitedByCoachId
-        ? `${appUrl}/invite/complete?coach=${invitedByCoachId}`
-        : `${appUrl}/invite/complete`;
+    const delivery = await deliverClerkEnrollmentInvite({
+      email: validation.email,
+      redirectUrl: `${appUrl}/auth/clerk/continue?next=${encodeURIComponent("/invite")}`,
+    });
 
-    const { data: inviteData, error: inviteError } =
-      await admin.auth.admin.inviteUserByEmail(validation.email, {
-        redirectTo,
-        data: {
-          role,
-          ...(invitedByCoachId
-            ? { invited_by_coach_id: invitedByCoachId }
-            : {}),
-          enrollment_invitation_id: invitation.invitation.id,
-        },
-      });
-
-    if (inviteError) {
-      const lowerMessage = inviteError.message.toLowerCase();
-      const errorCode = lowerMessage.includes("already")
-        ? "already_registered"
-        : lowerMessage.includes("rate")
-          ? "rate_limited"
-          : "provider_failure";
-
+    if (!delivery.ok) {
       await markInvitationDelivery(admin, invitation.invitation.id, {
         status: "provider_failure",
-        errorCode,
+        errorCode: delivery.code,
       });
-
       console.error(
-        "[api/internal/enrollment-invite] inviteUserByEmail error:",
-        inviteError.message
+        "[api/internal/enrollment-invite] Clerk invitation error:",
+        delivery.code
       );
-
       return NextResponse.json(
         {
           ok: false,
@@ -260,48 +239,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (inviteData?.user?.id) {
-      const { error: trustedRoleError } = await admin.auth.admin.updateUserById(inviteData.user.id, {
-        app_metadata: {
-          role,
-          ...(invitedByCoachId
-            ? { invited_by_coach_id: invitedByCoachId }
-            : {}),
-          enrollment_invitation_id: invitation.invitation.id,
-        },
-      });
-      if (trustedRoleError) {
-        console.error("[api/internal/enrollment-invite] trusted Auth role stamp failed");
-        await markInvitationDelivery(admin, invitation.invitation.id, {
-          status: "provider_failure",
-          errorCode: "trusted_role_stamp_failed",
-          authUserId: inviteData.user.id,
-        });
-        return NextResponse.json({
-          ok: false,
-          state: "provider_failure",
-          invited: false,
-          invitationId: invitation.invitation.id,
-          error: "Invitation sent, but trusted enrollment is awaiting operator verification.",
-        }, { status: 502 });
-      }
-      await markInvitationDelivery(admin, invitation.invitation.id, {
-        status: "sent",
-        authUserId: inviteData.user.id,
-      });
-    } else {
-      await markInvitationDelivery(admin, invitation.invitation.id, {
-        status: "provider_failure",
-        errorCode: "auth_user_not_confirmed",
-      });
-      return NextResponse.json({
-        ok: false,
-        state: "provider_failure",
-        invited: false,
-        invitationId: invitation.invitation.id,
-        error: "Auth enrollment could not be verified.",
-      }, { status: 502 });
-    }
+    await markInvitationDelivery(admin, invitation.invitation.id, {
+      status: "sent",
+    });
 
     return NextResponse.json({
       ok: true,
@@ -310,7 +250,9 @@ export async function POST(request: NextRequest) {
       invitationId: invitation.invitation.id,
       deliveryStatus: "sent",
       expiresAt: invitation.invitation.expires_at,
-      message: "Invitation sent through the production Auth email path.",
+      message: delivery.alreadyHadClerkAccount
+        ? "This person already has a Clerk sign-in. They can accept after signing in."
+        : "Invitation sent.",
     });
   } catch (error) {
     console.error("[api/internal/enrollment-invite] unexpected:", error);

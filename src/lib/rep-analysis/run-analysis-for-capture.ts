@@ -289,15 +289,26 @@ export async function runAnalysisForCaptureId(
     };
 
     const captureStatus = deriveRepCaptureAnalysisStatus(contracted);
-    await writer
+    const capturePatch = {
+      analysis_status: captureStatus,
+      primary_score: payload.analysis.primary_score,
+      rep_band: payload.analysis.rep_band,
+    };
+    let { error: statusError } = await writer
       .from("rep_captures")
-      .update({
-        analysis_status: captureStatus,
-        primary_score: payload.analysis.primary_score,
-        rep_band: payload.analysis.rep_band,
-      })
+      .update(capturePatch)
       .eq("id", captureId)
       .eq("athlete_id", userId);
+    if (statusError && /timeout/i.test(statusError.message ?? "")) {
+      ({ error: statusError } = await writer
+        .from("rep_captures")
+        .update(capturePatch)
+        .eq("id", captureId)
+        .eq("athlete_id", userId));
+    }
+    if (statusError) {
+      throw new Error(`Could not save the capture result: ${statusError.message}`);
+    }
 
     const activeMissions = await listAthleteMissions(supabase, userId);
     const activeMovementMission = activeMissions.find(
@@ -390,7 +401,21 @@ export async function runAnalysisForCaptureId(
       .maybeSingle();
 
     if (cap?.analysis_status === "grading") {
-      await markRepCaptureGradingFailed(supabase, captureId, msg);
+      const { data: written } = await supabase
+        .from("rep_analyses")
+        .select("status")
+        .eq("rep_capture_id", captureId)
+        .maybeSingle();
+      const writtenStatus = written?.status;
+      if (writtenStatus === "needs_review" || writtenStatus === "graded" || writtenStatus === "completed") {
+        const nextStatus = writtenStatus === "needs_review" ? "needs_review" : "graded";
+        await supabase
+          .from("rep_captures")
+          .update({ analysis_status: nextStatus })
+          .eq("id", captureId);
+      } else {
+        await markRepCaptureGradingFailed(supabase, captureId, msg);
+      }
     }
     throw err;
   }

@@ -8,7 +8,18 @@ export function getSupabaseBrowserClient() {
   if (!browserClient) {
     browserClient = createBrowserClient<Database>(
       getSupabaseUrl(),
-      getSupabaseAnonKey()
+      getSupabaseAnonKey(),
+      {
+        accessToken: async () => {
+          const clerk = (
+            globalThis as {
+              Clerk?: { session?: { getToken: () => Promise<string | null> } };
+            }
+          ).Clerk;
+          if (!clerk?.session) return null;
+          return (await clerk.session.getToken()) ?? null;
+        },
+      }
     );
   }
 

@@ -75,6 +75,8 @@ function makeRequest(pathname: string): NextRequest {
 
 function setDemoMode(enabled: boolean) {
   process.env.NEXT_PUBLIC_DEMO_MODE = enabled ? "true" : "false";
+  if (enabled) process.env.VANTA_ALLOW_DEMO_MODE = "true";
+  else delete process.env.VANTA_ALLOW_DEMO_MODE;
 }
 
 function mockUser(
@@ -455,6 +457,15 @@ describe("middleware — demo mode", () => {
     const req = makeRequest("/demo");
     const res = await middleware(req);
     expect(res.status).not.toBe(307);
+  });
+
+  it("does not bypass protected routes when demo mode is only a public flag", async () => {
+    delete process.env.VANTA_ALLOW_DEMO_MODE;
+    mockNoUser();
+    const req = makeRequest("/app/capture");
+    const res = await middleware(req);
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location") ?? "").toContain("/login");
   });
 });
 

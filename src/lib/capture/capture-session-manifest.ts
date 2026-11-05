@@ -360,7 +360,7 @@ export function finalizeManifestForSubmit(
     beatMarkers: input.beatMarkers ?? manifest.beatMarkers,
     metronomeStartTimestampMs:
       input.metronomeStartTimestampMs ?? manifest.metronomeStartTimestampMs,
-    submittedAnyway: input.submittedAnyway,
+    submittedAnyway: input.submittedAnyway ?? manifest.submittedAnyway,
     videoWidth: input.videoWidth,
     videoHeight: input.videoHeight,
     fps: input.fps,

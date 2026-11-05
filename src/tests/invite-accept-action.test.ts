@@ -37,6 +37,7 @@ vi.mock("@/lib/server/durable-rate-limit", () => ({
 
 vi.mock("@/lib/auth/enrollment-invitations", () => ({
   findPendingInvitationForEmail: mockFindPendingInvitationForEmail,
+  findPendingInvitationForVerifiedEmail: mockFindPendingInvitationForEmail,
   finalizeEnrollmentInvitationAcceptance:
     mockFinalizeEnrollmentInvitationAcceptance,
 }));
@@ -138,24 +139,14 @@ describe("acceptInviteAction", () => {
     mockAdminUpdateUserById.mockResolvedValue({ error: null });
   });
 
-  it("sets password, finalizes enrollment atomically, and redirects to /app", async () => {
+  it("finalizes the verified invitation and redirects to /app", async () => {
     const { acceptInviteAction } = await import("@/app/(auth)/actions");
 
     await expectRedirect(acceptInviteAction(makeInviteForm()), "/app");
 
-    expect(mockUpdateUser).toHaveBeenCalledOnce();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockAdminUpdateUserById).not.toHaveBeenCalled();
     expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
-    expect(mockAdminUpdateUserById).toHaveBeenCalledWith(
-      "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
-      expect.objectContaining({
-        app_metadata: expect.objectContaining({
-          role: "athlete",
-          enrollment_complete: true,
-          invited_by_coach_id: "c7e0f1fb-2362-4898-8e77-53e6b5ef33f3",
-          preserved_key: "keep-me",
-        }),
-      })
-    );
   });
 
   it("accepts coach invitation and redirects to /coach", async () => {
@@ -191,25 +182,14 @@ describe("acceptInviteAction", () => {
     expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
   });
 
-  it("treats same-password Auth errors as credentials already set", async () => {
-    mockUpdateUser.mockResolvedValueOnce({
-      error: { message: "New password should be different from the old password." },
-    });
-    const { acceptInviteAction } = await import("@/app/(auth)/actions");
-    await expectRedirect(acceptInviteAction(makeInviteForm()), "/app");
-    expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
-  });
-
-  it("does not finalize when password policy fails", async () => {
-    mockUpdateUser.mockResolvedValueOnce({
-      error: { message: "Password should contain at least 8 characters." },
-    });
+  it("does not treat a password field as enrollment authority", async () => {
     const { acceptInviteAction } = await import("@/app/(auth)/actions");
     await expectRedirect(
-      acceptInviteAction(makeInviteForm()),
-      "/invite?error=password-invalid"
+      acceptInviteAction(makeInviteForm({ password: "not-used" })),
+      "/app"
     );
-    expect(mockFinalizeEnrollmentInvitationAcceptance).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
   });
 
   it("maps finalize expired to invitation-expired without false update-failed", async () => {
@@ -291,15 +271,13 @@ describe("acceptInviteAction", () => {
     expect(mockFinalizeEnrollmentInvitationAcceptance).not.toHaveBeenCalled();
   });
 
-  it("redirects to session-expired when role is admin (not inviteable)", async () => {
+  it("uses the invitation role instead of a browser or session role claim", async () => {
     mockGetUser.mockResolvedValueOnce({
       data: {
         user: {
           id: "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
           email: "invitee@example.com",
-          app_metadata: {
-            role: "admin",
-          },
+          app_metadata: { role: "admin" },
         },
       },
       error: null,
@@ -308,32 +286,25 @@ describe("acceptInviteAction", () => {
     const { acceptInviteAction } = await import("@/app/(auth)/actions");
 
     await expectRedirect(
-      acceptInviteAction(makeInviteForm({ fullName: "Wrong Role" })),
-      "/invite?error=session-expired"
+      acceptInviteAction(makeInviteForm({ fullName: "Verified Athlete" })),
+      "/app"
     );
-    expect(mockUpdateUser).not.toHaveBeenCalled();
-    expect(mockFinalizeEnrollmentInvitationAcceptance).not.toHaveBeenCalled();
+    expect(mockAdminUpdateUserById).not.toHaveBeenCalled();
+    expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
   });
 
-  it("redirects to session-expired when invited_by_coach_id is missing for athlete", async () => {
-    mockGetUser.mockResolvedValueOnce({
-      data: {
-        user: {
-          id: "60af2ac3-e54f-40cf-9cf7-1ee8bb2f0f6f",
-          email: "invitee@example.com",
-          app_metadata: {
-            role: "athlete",
-          },
-        },
-      },
+  it("rejects a session with no pending invitation and no matching profile", async () => {
+    mockFindPendingInvitationForEmail.mockResolvedValueOnce(null);
+    mockProfilesSelectMaybeSingle.mockResolvedValueOnce({
+      data: { role: "coach" },
       error: null,
     });
 
     const { acceptInviteAction } = await import("@/app/(auth)/actions");
 
     await expectRedirect(
-      acceptInviteAction(makeInviteForm({ fullName: "Missing Coach Id" })),
-      "/invite?error=session-expired"
+      acceptInviteAction(makeInviteForm({ fullName: "Missing Invitation" })),
+      "/invite?error=invitation-invalid"
     );
     expect(mockUpdateUser).not.toHaveBeenCalled();
     expect(mockFinalizeEnrollmentInvitationAcceptance).not.toHaveBeenCalled();
@@ -343,7 +314,7 @@ describe("acceptInviteAction", () => {
     const { acceptInviteAction } = await import("@/app/(auth)/actions");
     await expectRedirect(acceptInviteAction(makeInviteForm()), "/app");
     expect(mockFinalizeEnrollmentInvitationAcceptance).toHaveBeenCalledOnce();
-    // Admin client only used for invitation lookup, profile readback, and metadata stamp.
-    expect(mockAdminUpdateUserById).toHaveBeenCalledOnce();
+    expect(mockAdminUpdateUserById).not.toHaveBeenCalled();
+    expect(mockUpdateUser).not.toHaveBeenCalled();
   });
 });

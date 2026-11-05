@@ -140,6 +140,9 @@ export function computeCaptureQualityScore(input: {
   if (durationMs != null && durationMs < 3000) {
     warnings.push("Clip may be too short for analysis.");
   }
+  if (!readinessSnapshot) {
+    warnings.push("Setup quality was not measured before upload.");
+  }
 
   const band = captureQualityBand(score);
   return {

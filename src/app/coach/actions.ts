@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Coach — Server Actions
  *
@@ -43,7 +45,7 @@ async function getAuthenticatedCoach() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (error || !user) {
     throw new Error("Not authenticated");

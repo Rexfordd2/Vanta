@@ -69,30 +69,25 @@ describe("invitation acceptance atomicity contract", () => {
     expect(migration).toMatch(/Does not restore authenticated INSERT/i);
   });
 
-  it("accept action sets password before finalize and never sequences service-role roster upserts", () => {
-    expect(acceptAction).toMatch(/updateUser\(\{\s*[\r\n\s]*password/);
-    expect(acceptAction).toMatch(/finalizeEnrollmentInvitationAcceptance/);
-    // Ordering inside acceptInviteAction body (ignore imports/comments).
+  it("accept action finalizes the verified session and does not set a password", () => {
     const actionBody = acceptAction.slice(
       acceptAction.indexOf("export async function acceptInviteAction")
     );
-    const passwordIdx = actionBody.indexOf("supabase.auth.updateUser");
-    const finalizeIdx = actionBody.indexOf(
-      "await finalizeEnrollmentInvitationAcceptance"
-    );
-    expect(passwordIdx).toBeGreaterThan(-1);
-    expect(finalizeIdx).toBeGreaterThan(passwordIdx);
+    expect(actionBody).toMatch(/findPendingInvitationForVerifiedEmail/);
+    expect(actionBody).toMatch(/await finalizeEnrollmentInvitationAcceptance/);
+    expect(actionBody).not.toMatch(/updateUser/);
+    expect(actionBody).not.toMatch(/signInWithPassword/);
     expect(acceptAction).not.toMatch(/from\("team_athletes"\)\.(insert|upsert)/);
     expect(acceptAction).not.toMatch(/from\("profiles"\)\.upsert/);
     expect(actionBody).not.toMatch(/consumeEnrollmentInvitation/);
   });
 
-  it("maps password and finalize failures to distinct safe error categories", () => {
-    expect(acceptAction).toMatch(/password-invalid/);
-    expect(acceptAction).toMatch(/password-update-failed/);
+  it("maps finalize failures to safe error categories", () => {
     expect(acceptAction).toMatch(/invitation-expired/);
     expect(acceptAction).toMatch(/invitation-revoked/);
+    expect(acceptAction).toMatch(/invitation-invalid/);
     expect(acceptAction).toMatch(/enrollment-retry/);
+    expect(acceptAction).not.toMatch(/password-invalid/);
   });
 
   it("enrollment helper exposes finalize RPC wrapper", () => {

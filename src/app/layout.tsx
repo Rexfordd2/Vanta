@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { ClerkProvider } from "@clerk/nextjs";
 import { Barlow_Semi_Condensed, Inter } from "next/font/google";
 import "./globals.css";
 import { BRAND, BRAND_COLORS } from "@/config/brand";
@@ -76,10 +77,17 @@ export default function RootLayout({
 }>) {
   validateEnv();
 
+  const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "";
+  const clerkReady = clerkKey.startsWith("pk_test_") || clerkKey.startsWith("pk_live_");
+
   return (
     <html lang="en" className={`dark ${inter.variable} ${barlowDisplay.variable}`}>
       <body className="min-h-screen bg-vanta-black text-vanta-white font-sans antialiased">
-        {children}
+        {clerkReady ? (
+          <ClerkProvider publishableKey={clerkKey}>{children}</ClerkProvider>
+        ) : (
+          children
+        )}
       </body>
     </html>
   );

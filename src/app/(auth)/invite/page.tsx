@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import Link from "next/link";
 import { BRAND, COPY } from "@/config/brand";
 import { linkButtonClasses } from "@/components/ui/button";
@@ -36,7 +37,7 @@ export default async function InvitePage({ searchParams }: Props) {
     const supabase = await createSupabaseServerComponentClient();
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await readSupabaseUser(supabase);
     hasSession = !!user;
     userId = user?.id ?? null;
     userEmail = user?.email ?? null;
@@ -93,14 +94,8 @@ export default async function InvitePage({ searchParams }: Props) {
             {error === "session-expired"
               ? "Your invite link has expired. Ask your coach or operator to resend it."
               : error === "fields-required"
-                ? "Name and password are required."
-                : error === "password-too-short"
-                  ? "Password must be at least 8 characters."
-                  : error === "password-invalid"
-                    ? "That password does not meet requirements. Choose a stronger password and try again."
-                    : error === "password-update-failed"
-                      ? "We could not save your password. Check your connection and try again."
-                      : error === "invitation-expired"
+                ? "Your name is required."
+                : error === "invitation-expired"
                         ? "This invitation has expired. Ask your coach or operator to resend it."
                         : error === "invitation-revoked"
                           ? "This invitation is no longer valid. Ask your coach or operator for a new invite."
@@ -129,17 +124,6 @@ export default async function InvitePage({ searchParams }: Props) {
             autoComplete="name"
             required
             placeholder="First Last"
-          />
-
-          <FormField
-            id="password"
-            name="password"
-            label="Set a password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            placeholder="Min. 8 characters"
           />
 
           <InviteAcceptSubmitButton />

@@ -150,6 +150,11 @@ function useRepResult(repId: string) {
 // ─── Loading / not-found shells ───────────────────────────────────────────────
 
 function Loading({ title }: { title: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 30_000);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
     <>
       <AthleteHeader title={title} />
@@ -157,13 +162,20 @@ function Loading({ title }: { title: string }) {
         className="flex-1 px-4 py-8 flex flex-col items-center justify-center gap-4"
         role="status"
         aria-live="polite"
-        aria-busy="true"
+        aria-busy={slow ? "false" : "true"}
       >
         <div
           className="w-8 h-8 rounded-full bg-signal-red/20 animate-pulse"
           aria-hidden="true"
         />
-        <p className="text-vanta-smoke text-sm">Loading scored rep…</p>
+        <p className="text-vanta-smoke text-sm">
+          {slow ? "Loading the result is taking longer than usual." : "Loading scored rep…"}
+        </p>
+        {slow ? (
+          <button className="text-sm underline" type="button" onClick={() => window.location.reload()}>
+            Try loading again
+          </button>
+        ) : null}
       </main>
     </>
   );

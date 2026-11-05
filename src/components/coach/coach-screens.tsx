@@ -345,7 +345,7 @@ function CoachInviteAthleteCard({
       <div className="p-4 flex flex-col gap-3" aria-busy={isBusy}>
         <p className="label">Add athlete</p>
         <p className="text-xs text-fg-muted">
-          Send an invite to their email. They will set a password, then appear as an active roster member automatically.
+          Send an invite to their email. They sign in with Clerk, then appear as an active roster member after enrollment.
         </p>
         <input
           type="text"

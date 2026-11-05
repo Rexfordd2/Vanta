@@ -3,13 +3,11 @@
 /**
  * CoachSettingsScreen
  *
- * Profile and password management for authenticated coaches.
- * Sections:
- *   1. Profile — full name, organization, title
- *   2. Password — change with current-password confirmation
+ * Profile management for authenticated coaches.
+ * Sign-in is managed by Clerk.
  */
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import type { Route } from "next";
 import { CoachTopBar } from "@/components/nav/coach-nav";
@@ -21,11 +19,10 @@ import { FormField, formReadOnlyValueClasses } from "@/components/ui/form-field"
 import {
   getCoachProfileAction,
   updateCoachProfileAction,
-  changeCoachPasswordAction,
   type CoachProfileData,
   type SettingsActionResult,
 } from "@/app/coach/settings/actions";
-import { logoutAction } from "@/app/(auth)/actions";
+import { SignOutControl } from "@/components/auth/sign-out-control";
 import { BRAND } from "@/config/brand";
 
 // ─── Shared ───────────────────────────────────────────────────────────────────
@@ -132,75 +129,13 @@ function ProfileForm({ profile }: { profile: CoachProfileData }) {
 // ─── Password form ────────────────────────────────────────────────────────────
 
 function PasswordForm() {
-  const [result, setResult] = useState<SettingsActionResult | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
-
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    setResult(null);
-    startTransition(async () => {
-      const res = await changeCoachPasswordAction(formData);
-      setResult(res);
-      if (res.ok) formRef.current?.reset();
-    });
-  }
-
   return (
     <Card flush>
-      <div className="p-5 flex flex-col gap-4">
-        <div>
-          <h2 className="label">Change password</h2>
-          <p className="text-vanta-smoke text-xs mt-0.5">Minimum 8 characters. Current password required.</p>
-        </div>
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <FormField
-            id="currentPassword"
-            label="Current password"
-            name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Your existing password"
-            required
-            labelRequiredIndicator
-          />
-          <FormField
-            id="newPassword"
-            label="New password"
-            name="newPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Min. 8 characters"
-            required
-            labelRequiredIndicator
-          />
-          <FormField
-            id="confirmPassword"
-            label="Confirm new password"
-            name="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Repeat new password"
-            required
-            labelRequiredIndicator
-          />
-          <InlineFeedback result={result} />
-          <Button
-            type="submit"
-            variant="coach"
-            fullWidth
-            disabled={isPending}
-            aria-busy={isPending}
-          >
-            {isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
-                Updating…
-              </span>
-            ) : "Update password"}
-          </Button>
-        </form>
+      <div className="p-5">
+        <h2 className="label">Account access</h2>
+        <p className="text-vanta-smoke text-xs mt-0.5">
+          Sign-in is managed by Clerk. Vanta does not store a password for this account.
+        </p>
       </div>
     </Card>
   );
@@ -274,11 +209,7 @@ export function CoachSettingsScreen() {
         <ProfileForm profile={profile} />
         <PasswordForm />
         <div className="flex flex-col items-center gap-3 pb-4">
-          <form action={logoutAction} className="w-full">
-            <Button type="submit" variant="ghost" fullWidth>
-              Sign out
-            </Button>
-          </form>
+          <SignOutControl />
           <p className="text-vanta-smoke text-xs text-center">
             To delete your account, contact support.
           </p>

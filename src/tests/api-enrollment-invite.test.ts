@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockAuthGetUser,
-  mockInviteUserByEmail,
+  mockDeliver,
   mockUpdateUserById,
   mockCreateEnrollmentInvitation,
   mockMarkInvitationDelivery,
@@ -10,7 +10,7 @@ const {
   mockTeamCoachesMaybeSingle,
 } = vi.hoisted(() => ({
   mockAuthGetUser: vi.fn(),
-  mockInviteUserByEmail: vi.fn(),
+  mockDeliver: vi.fn(),
   mockUpdateUserById: vi.fn(),
   mockCreateEnrollmentInvitation: vi.fn(),
   mockMarkInvitationDelivery: vi.fn(),
@@ -31,6 +31,10 @@ vi.mock("@/lib/auth/enrollment-invitations", () => ({
   revokeEnrollmentInvitation: vi.fn(),
 }));
 
+vi.mock("@/lib/auth/clerk-invite-delivery", () => ({
+  deliverClerkEnrollmentInvite: mockDeliver,
+}));
+
 vi.mock("@/lib/supabase/ssr", () => ({
   createSupabaseServerComponentClient: vi.fn(async () => ({
     auth: {
@@ -43,7 +47,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdminClient: vi.fn(() => ({
     auth: {
       admin: {
-        inviteUserByEmail: mockInviteUserByEmail,
+        inviteUserByEmail: mockDeliver,
         updateUserById: mockUpdateUserById,
       },
     },
@@ -111,9 +115,9 @@ describe("POST /api/internal/enrollment-invite", () => {
       },
       rawToken: "b".repeat(64),
     });
-    mockInviteUserByEmail.mockResolvedValue({
-      data: { user: { id: "invited-user-1" } },
-      error: null,
+    mockDeliver.mockResolvedValue({
+      ok: true,
+      alreadyHadClerkAccount: false,
     });
     mockUpdateUserById.mockResolvedValue({ data: null, error: null });
     mockMarkInvitationDelivery.mockResolvedValue(undefined);
@@ -143,10 +147,10 @@ describe("POST /api/internal/enrollment-invite", () => {
     );
     const response = await POST(request as never);
     expect(response.status).toBe(403);
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
-  it("allows admin coach invitation through inviteUserByEmail with server role binding", async () => {
+  it("allows admin coach invitation through Clerk with the server role", async () => {
     const request = new Request(
       "http://localhost:3000/api/internal/enrollment-invite",
       {
@@ -166,17 +170,14 @@ describe("POST /api/internal/enrollment-invite", () => {
     expect(response.status).toBe(200);
     expect(body.ok).toBe(true);
     expect(body.role).toBe("coach");
-    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
-      "coach@example.com",
-      expect.objectContaining({
-        data: expect.objectContaining({ role: "coach" }),
-      })
+    expect(mockCreateEnrollmentInvitation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ role: "coach", email: "coach@example.com" })
     );
-    const payload = mockInviteUserByEmail.mock.calls[0]?.[1]?.data as {
-      role?: string;
-    };
-    expect(payload?.role).toBe("coach");
-    expect(payload?.role).not.toBe("admin");
+    expect(mockDeliver).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "coach@example.com" })
+    );
+    expect(JSON.stringify(mockDeliver.mock.calls[0]?.[0])).not.toMatch(/"role"/);
   });
 
   it("binds athlete invitation email and roster coach server-side", async () => {
@@ -217,21 +218,16 @@ describe("POST /api/internal/enrollment-invite", () => {
         teamId: "team-1",
       })
     );
-    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
-      "athlete@example.com",
-      expect.objectContaining({
-        data: expect.objectContaining({
-          role: "athlete",
-          invited_by_coach_id: "11111111-1111-4111-8111-111111111111",
-        }),
-      })
+    expect(mockDeliver).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "athlete@example.com" })
     );
   });
 
-  it("reports operator invite incomplete when trusted Auth update fails", async () => {
-    mockUpdateUserById.mockResolvedValueOnce({
-      data: null,
-      error: new Error("synthetic failure"),
+  it("reports operator invite incomplete when Clerk delivery fails", async () => {
+    mockDeliver.mockResolvedValueOnce({
+      ok: false,
+      code: "provider_failure",
+      message: "synthetic failure",
     });
     const request = new Request("http://localhost:3000/api/internal/enrollment-invite", {
       method: "POST",
@@ -254,6 +250,6 @@ describe("POST /api/internal/enrollment-invite", () => {
     );
     const response = await POST(request as never);
     expect(response.status).toBe(400);
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 });

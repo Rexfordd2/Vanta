@@ -1,3 +1,4 @@
+import { readSupabaseUser } from "@/lib/auth/request-user";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
 import {
@@ -44,7 +45,7 @@ async function resolveProfileId(): Promise<string | null> {
     const supabase = await createSupabaseServerComponentClient();
     const {
       data: { user },
-    } = await supabase.auth.getUser();
+    } = await readSupabaseUser(supabase);
     return user?.id ?? null;
   } catch {
     return null;

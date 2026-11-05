@@ -24,7 +24,6 @@ import { FormField, formReadOnlyValueClasses } from "@/components/ui/form-field"
 import {
   getProfileAction,
   updateProfileAction,
-  changePasswordAction,
   type ProfileData,
   type SettingsActionResult,
 } from "@/app/app/settings/actions";
@@ -33,7 +32,7 @@ import {
   requestDataExportAction,
   type PrivacyActionResult,
 } from "@/app/app/privacy-actions";
-import { logoutAction } from "@/app/(auth)/actions";
+import { SignOutControl } from "@/components/auth/sign-out-control";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -174,87 +173,13 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
 // ─── Password form ────────────────────────────────────────────────────────────
 
 function PasswordForm() {
-  const [result, setResult] = useState<SettingsActionResult | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const formRef = useRef<HTMLFormElement>(null);
-
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    setResult(null);
-
-    startTransition(async () => {
-      const res = await changePasswordAction(formData);
-      setResult(res);
-      if (res.ok) {
-        formRef.current?.reset();
-      }
-    });
-  }
-
   return (
     <Card flush>
-      <div className="p-4 flex flex-col gap-4">
-        <div>
-          <h2 className="label">Change password</h2>
-          <p className="text-vanta-smoke text-xs mt-0.5">
-            Minimum 8 characters. You must confirm your current password.
-          </p>
-        </div>
-
-        <form ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <FormField
-            id="currentPassword"
-            label="Current password"
-            name="currentPassword"
-            type="password"
-            autoComplete="current-password"
-            placeholder="Your existing password"
-            required
-            labelRequiredIndicator
-          />
-
-          <FormField
-            id="newPassword"
-            label="New password"
-            name="newPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Min. 8 characters"
-            required
-            labelRequiredIndicator
-          />
-
-          <FormField
-            id="confirmPassword"
-            label="Confirm new password"
-            name="confirmPassword"
-            type="password"
-            autoComplete="new-password"
-            placeholder="Repeat new password"
-            required
-            labelRequiredIndicator
-          />
-
-          <InlineFeedback result={result} />
-
-          <Button
-            type="submit"
-            variant="primary"
-            fullWidth
-            disabled={isPending}
-            aria-busy={isPending}
-          >
-            {isPending ? (
-              <span className="flex items-center gap-2">
-                <span className="inline-block h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent animate-spin" aria-hidden="true" />
-                Updating…
-              </span>
-            ) : (
-              "Update password"
-            )}
-          </Button>
-        </form>
+      <div className="p-4">
+        <h2 className="label">Account access</h2>
+        <p className="text-vanta-smoke text-xs mt-0.5">
+          Sign-in is managed by Clerk. Vanta does not store a password for this account.
+        </p>
       </div>
     </Card>
   );
@@ -353,8 +278,12 @@ export function RealSettingsScreen() {
   const [profile, setProfile] = useState<ProfileData | null | "loading">("loading");
 
   const load = useCallback(async () => {
-    const data = await getProfileAction();
-    setProfile(data);
+    try {
+      const data = await getProfileAction();
+      setProfile(data);
+    } catch {
+      setProfile(null);
+    }
   }, []);
 
   useEffect(() => {
@@ -415,11 +344,7 @@ export function RealSettingsScreen() {
         <PrivacyAndDataForms />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
-          <form action={logoutAction} className="w-full">
-            <Button type="submit" variant="ghost" fullWidth>
-              Sign out
-            </Button>
-          </form>
+          <SignOutControl />
           <p className="text-vanta-smoke text-xs text-center">
             Account deletion and data export requests are submitted above and
             processed by operators. Support:{" "}

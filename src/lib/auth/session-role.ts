@@ -2,13 +2,9 @@ import type { User } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 
 /**
- * Supabase user_metadata is editable by the signed-in user and is NEVER
- * sufficient authorization for athlete/coach/admin routes or actions.
- * Role must be asserted by the trusted Auth Admin API in app_metadata.
- *
- * Existing accounts that only have user_metadata.role need an operator-
- * reviewed, separately tested migration before this is released. Do not
- * copy user-supplied roles blindly into app_metadata.
+ * user_metadata is editable by the signed-in user and never grants a role.
+ * readSupabaseUser copies vanta_identity.app_role() into app_metadata.role
+ * after a verified Clerk session is accepted. A browser-supplied role is ignored.
  */
 export function getSessionRole(user: User | null): UserRole | null {
   const role = user?.app_metadata?.role;

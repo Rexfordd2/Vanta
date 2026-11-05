@@ -36,7 +36,12 @@ describe("Supabase browser client auth storage", () => {
     expect(mocks.createBrowserClient).toHaveBeenCalledTimes(1);
     expect(mocks.createBrowserClient).toHaveBeenCalledWith(
       "https://example.supabase.co",
-      "public-anon-key"
+      "public-anon-key",
+      expect.objectContaining({ accessToken: expect.any(Function) })
     );
+    const options = mocks.createBrowserClient.mock.calls[0]?.[2] as {
+      accessToken: () => Promise<string | null>;
+    };
+    expect(options.accessToken.toString()).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
   });
 });

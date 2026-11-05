@@ -1,7 +1,10 @@
+import { clerkMiddleware } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { createSupabaseMiddlewareClient } from "@/lib/supabase/ssr";
 import type { UserRole } from "@/lib/supabase/database.types";
+import { demoAuthBypassAllowed } from "@/lib/auth/demo-mode";
+import { readClerkTokenUser, readSupabaseUser } from "@/lib/auth/request-user";
 import { getSessionRole, sessionHasAdminRole } from "@/lib/auth/session-role";
 import {
   buildCanonicalRedirectUrl,
@@ -42,7 +45,13 @@ import {
  * Role-mismatched users (e.g. coach visiting /app) are redirected to their
  * own home rather than login so they are not locked in a redirect loop.
  */
-export async function middleware(request: NextRequest) {
+type ClerkMiddlewareSession = {
+  userId: string | null;
+  getToken: () => Promise<string | null>;
+  sessionClaims?: Record<string, unknown> | null;
+};
+
+export async function routeGuard(request: NextRequest, clerkSession?: ClerkMiddlewareSession) {
   const { pathname } = request.nextUrl;
 
   const requestHost = resolveRequestHost(request);
@@ -61,7 +70,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // ─── Demo mode: fully isolated bypass ───────────────────────────────────
-  const isDemoMode = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
+  const isDemoMode = demoAuthBypassAllowed(process.env);
 
   if (isDemoMode) {
     return NextResponse.next();
@@ -83,11 +92,20 @@ export async function middleware(request: NextRequest) {
   // It also silently refreshes an expiring access token and writes the new
   // token back via setAll().
   const supabase = createSupabaseMiddlewareClient(request, response);
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const clerkResult = clerkSession
+    ? await readClerkTokenUser(
+        clerkSession.userId ? await clerkSession.getToken() : null,
+        clerkSession.sessionClaims ?? null,
+      )
+    : null;
+  const user = clerkResult
+    ? clerkResult.data.user
+    : (await readSupabaseUser(supabase)).data.user;
 
   const role = getSessionRole(user);
+  const clerkLinked = Boolean(clerkSession && user);
+  const enrollmentComplete = async () =>
+    clerkLinked || isEnrollmentComplete(supabase, user!.id, user!);
 
   // ─── Auth routes: redirect already-logged-in users to their home ─────────
   // Recovery must keep an authenticated session on /login/reset-password* so
@@ -101,7 +119,7 @@ export async function middleware(request: NextRequest) {
   if (isAuthRoute && user) {
     const origin = resolveRequestOrigin(request);
     const safeNext = parseSafeReturnPath(request.nextUrl.searchParams.get("next"));
-    const enrolled = await isEnrollmentComplete(supabase, user.id, user);
+    const enrolled = await enrollmentComplete();
     if (!enrolled && (role === "athlete" || role === "coach")) {
       return NextResponse.redirect(new URL(withSafeReturnQuery("/invite", safeNext), origin));
     }
@@ -114,15 +132,20 @@ export async function middleware(request: NextRequest) {
       return redirectToLogin(request, pathname);
     }
     if (role !== "athlete") {
-      // Logged-in but wrong role (e.g. a coach visiting /app)
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
-    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
-      return NextResponse.redirect(
+    if (!(await enrollmentComplete())) {
+      return redirectDocumentOrDenyAction(
+        request,
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
-          resolveRequestOrigin(request)
-        )
+          resolveRequestOrigin(request),
+        ),
+        403,
       );
     }
     return response;
@@ -134,14 +157,20 @@ export async function middleware(request: NextRequest) {
       return redirectToLogin(request, pathname);
     }
     if (role !== "coach") {
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
-    if (!(await isEnrollmentComplete(supabase, user.id, user))) {
-      return NextResponse.redirect(
+    if (!(await enrollmentComplete())) {
+      return redirectDocumentOrDenyAction(
+        request,
         new URL(
           withSafeReturnQuery("/invite", `${pathname}${request.nextUrl.search}`),
-          resolveRequestOrigin(request)
-        )
+          resolveRequestOrigin(request),
+        ),
+        403,
       );
     }
     return response;
@@ -153,7 +182,11 @@ export async function middleware(request: NextRequest) {
       return redirectToLogin(request, pathname);
     }
     if (!sessionHasAdminRole(user)) {
-      return NextResponse.redirect(new URL(roleHome(role), resolveRequestOrigin(request)));
+      return redirectDocumentOrDenyAction(
+        request,
+        new URL(roleHome(role), resolveRequestOrigin(request)),
+        403,
+      );
     }
     return response;
   }
@@ -162,15 +195,70 @@ export async function middleware(request: NextRequest) {
   return response;
 }
 
+// Tests call routeGuard directly. Next.js calls clerkMiddleware so auth() can
+// see the request. Without that wrapper, a configured Clerk key makes every
+// matched page throw before the route renders.
+const clerkGuard = clerkMiddleware(async (auth, request) => {
+  const session = await auth();
+  return routeGuard(request, {
+    userId: session.userId,
+    getToken: () => session.getToken(),
+    sessionClaims: (session.sessionClaims ?? null) as Record<string, unknown> | null,
+  });
+});
+
+export function middleware(
+  request: NextRequest,
+  event?: NextFetchEvent,
+): Promise<NextResponse> {
+  const clerkConfigured = Boolean(
+    process.env.CLERK_SECRET_KEY && process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
+  );
+  if (process.env.VITEST === "true" || !clerkConfigured) {
+    return routeGuard(request);
+  }
+  return clerkGuard(request, event as NextFetchEvent) as Promise<NextResponse>;
+}
+
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
+function isServerActionRequest(request: NextRequest): boolean {
+  return request.headers.has("next-action");
+}
+
+/**
+ * Document navigations redirect. Server-action posts must not.
+ * A redirect to an HTML page leaves the action promise pending, so the
+ * capture screen stays on "Uploading 0%" with no error and no retry.
+ */
+function denyServerAction(status: 401 | 403): NextResponse {
+  return new NextResponse(null, {
+    status,
+    headers: { "cache-control": "no-store" },
+  });
+}
+
 function redirectToLogin(request: NextRequest, intendedPath: string) {
+  if (isServerActionRequest(request)) return denyServerAction(401);
   const origin = resolveRequestOrigin(request);
   const url = new URL("/login", origin);
   const safeNext = parseSafeReturnPath(intendedPath);
   if (safeNext) {
     url.searchParams.set("next", safeNext);
   }
+  return NextResponse.redirect(url);
+}
+
+function redirectDocumentOrDenyAction(
+  request: NextRequest,
+  destination: string | URL,
+  status: 401 | 403,
+) {
+  if (isServerActionRequest(request)) return denyServerAction(status);
+  const url =
+    destination instanceof URL
+      ? destination
+      : new URL(destination, resolveRequestOrigin(request));
   return NextResponse.redirect(url);
 }
 

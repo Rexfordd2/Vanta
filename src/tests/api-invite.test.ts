@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   mockAuthGetUser,
-  mockInviteUserByEmail,
+  mockDeliver,
   mockUpdateUserById,
   mockTeamCoachesResult,
   mockExistingProfile,
@@ -11,7 +11,7 @@ const {
   mockMarkInvitationDelivery,
 } = vi.hoisted(() => ({
   mockAuthGetUser: vi.fn(),
-  mockInviteUserByEmail: vi.fn(),
+  mockDeliver: vi.fn(),
   mockUpdateUserById: vi.fn(),
   mockTeamCoachesResult: vi.fn(),
   mockExistingProfile: vi.fn(),
@@ -30,6 +30,10 @@ vi.mock("@/lib/server/durable-rate-limit", () => ({
 vi.mock("@/lib/auth/enrollment-invitations", () => ({
   createEnrollmentInvitation: mockCreateEnrollmentInvitation,
   markInvitationDelivery: mockMarkInvitationDelivery,
+}));
+
+vi.mock("@/lib/auth/clerk-invite-delivery", () => ({
+  deliverClerkEnrollmentInvite: mockDeliver,
 }));
 
 vi.mock("@/lib/supabase/ssr", () => ({
@@ -58,7 +62,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   getSupabaseAdminClient: vi.fn(() => ({
     auth: {
       admin: {
-        inviteUserByEmail: mockInviteUserByEmail,
+        inviteUserByEmail: mockDeliver,
         updateUserById: mockUpdateUserById,
       },
     },
@@ -116,9 +120,9 @@ describe("POST /api/invite", () => {
     });
     mockExistingProfile.mockReturnValue(null);
     mockExistingMembership.mockReturnValue(null);
-    mockInviteUserByEmail.mockResolvedValue({
-      data: { user: { id: "athlete-user-1" } },
-      error: null,
+    mockDeliver.mockResolvedValue({
+      ok: true,
+      alreadyHadClerkAccount: false,
     });
     mockUpdateUserById.mockResolvedValue({ data: null, error: null });
     mockCreateEnrollmentInvitation.mockResolvedValue({
@@ -149,7 +153,7 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(400);
     expect(body.state).toBe("invalid_email");
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("ignores client-supplied role escalation attempts", async () => {
@@ -160,12 +164,14 @@ describe("POST /api/invite", () => {
     });
     const response = await POST(request as never);
     expect(response.status).toBe(200);
-    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
-      "athlete@example.com",
-      expect.objectContaining({
-        data: expect.objectContaining({ role: "athlete" }),
-      })
+    expect(mockCreateEnrollmentInvitation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ role: "athlete", email: "athlete@example.com" })
     );
+    expect(mockDeliver).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "athlete@example.com" })
+    );
+    expect(JSON.stringify(mockDeliver.mock.calls[0]?.[0])).not.toMatch(/admin/);
   });
 
   it("denies athlete callers from creating invitations", async () => {
@@ -191,7 +197,7 @@ describe("POST /api/invite", () => {
     expect(response.status).toBe(403);
     expect(body.invited).toBe(false);
     expect(String(body.message)).toMatch(/only coaches/i);
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("denies coach-to-coach invitation attempts (server binds athlete role)", async () => {
@@ -202,17 +208,13 @@ describe("POST /api/invite", () => {
     });
     const response = await POST(request as never);
     expect(response.status).toBe(200);
-    expect(mockInviteUserByEmail).toHaveBeenCalledWith(
-      "coach.peer@example.com",
-      expect.objectContaining({
-        data: expect.objectContaining({ role: "athlete" }),
-      })
+    expect(mockCreateEnrollmentInvitation).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ role: "athlete", email: "coach.peer@example.com" })
     );
-    const inviteData = mockInviteUserByEmail.mock.calls[0]?.[1]?.data as {
-      role?: string;
-    };
-    expect(inviteData?.role).toBe("athlete");
-    expect(inviteData?.role).not.toBe("coach");
+    expect(mockDeliver).toHaveBeenCalledWith(
+      expect.objectContaining({ email: "coach.peer@example.com" })
+    );
   });
 
   it("returns already_connected when athlete is already on the coach roster", async () => {
@@ -229,7 +231,7 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(409);
     expect(body.state).toBe("already_connected");
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("returns 403 when coach has no active team (roster gate)", async () => {
@@ -249,7 +251,7 @@ describe("POST /api/invite", () => {
     expect(response.status).toBe(403);
     expect(body.invited).toBe(false);
     expect(String(body.message)).toMatch(/active team/i);
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("denies forged coach user_metadata when trusted role is absent", async () => {
@@ -274,7 +276,7 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(403);
     expect(body.invited).toBe(false);
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("returns success when invite is sent", async () => {
@@ -290,28 +292,19 @@ describe("POST /api/invite", () => {
     expect(body.state).toBe("success");
     expect(body.invited).toBe(true);
     expect(mockCreateEnrollmentInvitation).toHaveBeenCalledOnce();
-    expect(mockInviteUserByEmail).toHaveBeenCalledOnce();
-    expect(mockInviteUserByEmail).toHaveBeenCalledWith("athlete@example.com", {
-      redirectTo: "http://localhost:3000/invite/complete?coach=coach-1",
-      data: {
-        role: "athlete",
-        invited_by_coach_id: "coach-1",
-        enrollment_invitation_id: "enrollment-1",
-      },
+    expect(mockDeliver).toHaveBeenCalledOnce();
+    expect(mockDeliver).toHaveBeenCalledWith({
+      email: "athlete@example.com",
+      redirectUrl: "http://localhost:3000/auth/clerk/continue?next=%2Finvite",
     });
-    expect(mockUpdateUserById).toHaveBeenCalledWith("athlete-user-1", {
-      app_metadata: {
-        role: "athlete",
-        invited_by_coach_id: "coach-1",
-        enrollment_invitation_id: "enrollment-1",
-      },
-    });
+    expect(mockUpdateUserById).not.toHaveBeenCalled();
   });
 
-  it("fails closed when the trusted Auth role stamp fails after sending", async () => {
-    mockUpdateUserById.mockResolvedValueOnce({
-      data: null,
-      error: new Error("synthetic-auth-stamp-rejected"),
+  it("fails closed when Clerk delivery fails", async () => {
+    mockDeliver.mockResolvedValueOnce({
+      ok: false,
+      code: "provider_failure",
+      message: "down",
     });
     const request = new Request("http://localhost:3000/api/invite", {
       method: "POST",
@@ -328,15 +321,15 @@ describe("POST /api/invite", () => {
       "enrollment-1",
       expect.objectContaining({
         status: "provider_failure",
-        errorCode: "trusted_role_stamp_failed",
+        errorCode: "provider_failure",
       })
     );
   });
 
-  it("does not report a verified invitation without an Auth user subject", async () => {
-    mockInviteUserByEmail.mockResolvedValueOnce({
-      data: { user: null },
-      error: null,
+  it("keeps an existing Clerk account and does not require a GoTrue user", async () => {
+    mockDeliver.mockResolvedValueOnce({
+      ok: true,
+      alreadyHadClerkAccount: true,
     });
     const request = new Request("http://localhost:3000/api/invite", {
       method: "POST",
@@ -345,16 +338,13 @@ describe("POST /api/invite", () => {
     });
     const response = await POST(request as never);
     const body = await response.json();
-    expect(response.status).toBe(502);
-    expect(body.state).toBe("provider_failure");
+    expect(response.status).toBe(200);
+    expect(body.state).toBe("success");
     expect(mockUpdateUserById).not.toHaveBeenCalled();
     expect(mockMarkInvitationDelivery).toHaveBeenCalledWith(
       expect.anything(),
       "enrollment-1",
-      expect.objectContaining({
-        status: "provider_failure",
-        errorCode: "auth_user_not_confirmed",
-      })
+      expect.objectContaining({ status: "sent" })
     );
   });
 
@@ -373,7 +363,7 @@ describe("POST /api/invite", () => {
 
     expect(response.status).toBe(503);
     expect(body.state).toBe("provider_failure");
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 
   it("refuses malformed NEXT_PUBLIC_APP_URL with label prefix", async () => {
@@ -394,6 +384,6 @@ describe("POST /api/invite", () => {
     expect(String(body.message)).toMatch(
       /trusted application origin|NEXT_PUBLIC_APP_URL/i
     );
-    expect(mockInviteUserByEmail).not.toHaveBeenCalled();
+    expect(mockDeliver).not.toHaveBeenCalled();
   });
 });

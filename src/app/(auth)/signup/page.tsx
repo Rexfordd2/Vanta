@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { BRAND } from "@/config/brand";
-import { focusRingClass, linkButtonClasses } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { linkButtonClasses } from "@/components/ui/button";
 import { signupAction } from "../actions";
 
 export const metadata = { title: "Invite Required" };
@@ -71,30 +70,15 @@ export default async function SignupPage({ searchParams }: Props) {
       </div>
 
       <div className="mt-8 border-t border-vanta-steel pt-6">
-        <p className="text-vanta-smoke text-xs mb-3">
-          Already received an invitation? Open the link in that email. It will
-          bring you back here to set your password and finish enrollment.
-        </p>
         <p className="text-vanta-smoke text-xs">
-          Forgot your password?{" "}
-          <Link
-            href="/forgot-password"
-            className={cn(
-              focusRingClass,
-              "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white"
-            )}
-          >
-            Reset it here
-          </Link>
-          .
+          Already received an invitation? Sign in with Clerk and finish enrollment.
+          Account access is not a Vanta password.
         </p>
       </div>
 
       {/* Hidden form posts to signupAction so direct API/form posts are denied server-side. */}
       <form action={signupAction} className="hidden" aria-hidden="true">
         <input type="hidden" name="email" value="" />
-        <input type="hidden" name="password" value="" />
-        <input type="hidden" name="role" value="athlete" />
         <button type="submit" tabIndex={-1}>
           Denied
         </button>

@@ -1,13 +1,13 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Settings — Server Actions
  *
- * Handles profile field updates and password changes for authenticated athletes.
- * Profile data is split across two tables:
- *   - Supabase auth.users  → email, password  (managed via supabase.auth.updateUser)
- *   - public.profiles      → full_name, avatar_url
- *   - public.athlete_profiles → display_name, first_name, last_name
+ * Handles profile field updates for authenticated athletes.
+ * Sign-in is Clerk. This module does not change passwords.
+ * Profile data lives in public.profiles and public.athlete_profiles.
  */
 
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
@@ -38,7 +38,7 @@ export async function getProfileAction(): Promise<ProfileData | null> {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (error || !user) return null;
 
@@ -91,7 +91,7 @@ export async function updateProfileAction(
   const {
     data: { user },
     error: authError,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
 
   if (authError || !user) {
     return { ok: false, error: "Session expired. Please sign in again." };
@@ -133,65 +133,12 @@ export async function updateProfileAction(
   return { ok: true, message: "Profile updated." };
 }
 
-// ─── Change password ──────────────────────────────────────────────────────────
-
-/**
- * Changes the password for the currently authenticated user (from inside the
- * app, not via the password-reset email flow). Unlike the email-reset variant
- * in (auth)/actions.ts, this never calls redirect() — it returns a result so
- * the settings page can show inline feedback.
- */
 export async function changePasswordAction(
   formData: FormData
 ): Promise<SettingsActionResult> {
-  const current = String(formData.get("currentPassword") ?? "");
-  const next = String(formData.get("newPassword") ?? "");
-  const confirm = String(formData.get("confirmPassword") ?? "");
-
-  if (!current || !next || !confirm) {
-    return { ok: false, error: "All three password fields are required." };
-  }
-  if (next.length < 8) {
-    return { ok: false, error: "New password must be at least 8 characters." };
-  }
-  if (next !== confirm) {
-    return { ok: false, error: "New passwords do not match." };
-  }
-  if (current === next) {
-    return { ok: false, error: "New password must be different from the current one." };
-  }
-
-  const supabase = await createSupabaseServerComponentClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { ok: false, error: "Session expired. Please sign in again." };
-  }
-
-  // Re-authenticate with the current password to confirm identity before change
-  const { error: signInError } = await supabase.auth.signInWithPassword({
-    email: user.email ?? "",
-    password: current,
-  });
-
-  if (signInError) {
-    return {
-      ok: false,
-      error: "Current password is incorrect.",
-    };
-  }
-
-  const { error: updateError } = await supabase.auth.updateUser({ password: next });
-
-  if (updateError) {
-    return {
-      ok: false,
-      error: "Failed to update password. Please try again.",
-    };
-  }
-
-  return { ok: true, message: "Password updated." };
+  void formData;
+  return {
+    ok: false,
+    error: "Password sign-in is retired. Account access is managed by Clerk.",
+  };
 }

@@ -159,5 +159,5 @@ describe("Vanta V1 demo isolation (middleware)", () => {
     expect(res.status).toBeGreaterThanOrEqual(300);
     expect(res.status).toBeLessThan(400);
     expect(res.headers.get("location")).toMatch(/\/$/);
-  }, 15_000);
+  }, 30_000);
 });

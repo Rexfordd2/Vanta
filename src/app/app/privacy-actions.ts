@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 /**
  * Privacy / DSAR request actions and athlete-owned video deletion.
  *
@@ -44,7 +46,7 @@ async function requireUser() {
   const {
     data: { user },
     error,
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   if (error || !user) {
     return { ok: false as const, error: "Session expired. Please sign in again." };
   }

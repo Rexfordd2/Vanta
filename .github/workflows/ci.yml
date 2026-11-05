@@ -1,5 +1,6 @@
-# Minimal merge gate: type-check, unit tests, lint, production build.
-# Keeps SHIP_CHECKLIST §1 (code verified) enforced on every push/PR to main.
+# Merge gate: type-check, unit tests, RLS audit, lint, production build.
+# Clerk browser acceptance stays local. It needs the Development secret and
+# the disposable Supabase stack, which this workflow does not receive.
 
 name: CI
 
@@ -36,6 +37,9 @@ jobs:
 
       - name: Unit tests
         run: npm run test
+
+      - name: RLS audit
+        run: npm run audit:rls
 
       - name: ESLint
         run: npm run lint

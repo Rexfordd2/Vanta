@@ -1,5 +1,7 @@
 "use server";
 
+import { readSupabaseUser } from "@/lib/auth/request-user";
+
 import { FLAGS } from "@/config/feature-flags";
 import { listPersonalChallengeAttemptsAction } from "@/app/app/actions";
 import {
@@ -67,7 +69,7 @@ async function getOptionalUser() {
   const supabase = await createSupabaseServerComponentClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await readSupabaseUser(supabase);
   return { supabase, user };
 }
 

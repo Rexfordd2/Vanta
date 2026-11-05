@@ -308,83 +308,12 @@ describe("updateProfileAction", () => {
 // ─── C. Athlete — changePasswordAction ───────────────────────────────────────
 
 describe("changePasswordAction", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("returns error when any field is missing", async () => {
+  it("refuses password changes", async () => {
     const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({ currentPassword: "", newPassword: "newpass123", confirmPassword: "newpass123" });
-    const result = await changePasswordAction(fd);
+    const result = await changePasswordAction(makeFormData({}));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/required/i);
-  });
-
-  it("returns error when new password is < 8 chars", async () => {
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({ currentPassword: "old12345", newPassword: "short", confirmPassword: "short" });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/8/);
-  });
-
-  it("returns error when new passwords do not match", async () => {
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({ currentPassword: "old12345", newPassword: "newpass123", confirmPassword: "different1" });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/match/i);
-  });
-
-  it("returns error when new password equals current", async () => {
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({ currentPassword: "same12345", newPassword: "same12345", confirmPassword: "same12345" });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/different/i);
-  });
-
-  it("returns error when current password is incorrect", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: mockUser }, error: null });
-    mockSignInWithPassword.mockResolvedValueOnce({ error: new Error("Invalid credentials") });
-
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "wrongpass1",
-      newPassword: "newpass123",
-      confirmPassword: "newpass123",
-    });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/incorrect/i);
-  });
-
-  it("returns success when all fields valid and re-auth passes", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: mockUser }, error: null });
-    mockSignInWithPassword.mockResolvedValueOnce({ error: null });
-    mockUpdateUser.mockResolvedValueOnce({ error: null });
-
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "oldpass12",
-      newPassword: "newpass99",
-      confirmPassword: "newpass99",
-    });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(true);
-  });
-
-  it("returns error when updateUser fails", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: mockUser }, error: null });
-    mockSignInWithPassword.mockResolvedValueOnce({ error: null });
-    mockUpdateUser.mockResolvedValueOnce({ error: new Error("DB error") });
-
-    const { changePasswordAction } = await import("@/app/app/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "oldpass12",
-      newPassword: "newpass99",
-      confirmPassword: "newpass99",
-    });
-    const result = await changePasswordAction(fd);
-    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/Clerk/i);
+    expect(mockSignInWithPassword).not.toHaveBeenCalled();
   });
 });
 
@@ -474,43 +403,11 @@ describe("updateCoachProfileAction", () => {
 // ─── E. Coach — changeCoachPasswordAction ────────────────────────────────────
 
 describe("changeCoachPasswordAction", () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it("returns error when passwords do not match", async () => {
+  it("refuses password changes", async () => {
     const { changeCoachPasswordAction } = await import("@/app/coach/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "old12345",
-      newPassword: "newpass11",
-      confirmPassword: "different",
-    });
-    const result = await changeCoachPasswordAction(fd);
+    const result = await changeCoachPasswordAction(makeFormData({}));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toMatch(/match/i);
-  });
-
-  it("returns error when new password differs from confirm", async () => {
-    const { changeCoachPasswordAction } = await import("@/app/coach/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "old12345",
-      newPassword: "newpass99",
-      confirmPassword: "newpass00",
-    });
-    const result = await changeCoachPasswordAction(fd);
-    expect(result.ok).toBe(false);
-  });
-
-  it("returns success when all valid", async () => {
-    mockGetUser.mockResolvedValueOnce({ data: { user: mockCoachUser }, error: null });
-    mockSignInWithPassword.mockResolvedValueOnce({ error: null });
-    mockUpdateUser.mockResolvedValueOnce({ error: null });
-
-    const { changeCoachPasswordAction } = await import("@/app/coach/settings/actions");
-    const fd = makeFormData({
-      currentPassword: "oldpass12",
-      newPassword: "newpass99",
-      confirmPassword: "newpass99",
-    });
-    const result = await changeCoachPasswordAction(fd);
-    expect(result.ok).toBe(true);
+    if (!result.ok) expect(result.error).toMatch(/Clerk/i);
+    expect(mockSignInWithPassword).not.toHaveBeenCalled();
   });
 });

@@ -30,6 +30,18 @@ describe("middleware route authorization", () => {
     const req = new NextRequest("http://localhost:3000/app");
     const res = await middleware(req);
     expect(res.headers.get("location")).toContain("/login");
+  }, 45_000);
+
+  it("rejects an unauthenticated server action instead of redirecting it", async () => {
+    mockGetUser.mockResolvedValue({ data: { user: null }, error: null });
+    const { middleware } = await import("@/middleware");
+    const req = new NextRequest("http://localhost:3000/app/grade", {
+      method: "POST",
+      headers: { "next-action": "capture" },
+    });
+    const res = await middleware(req);
+    expect(res.status).toBe(401);
+    expect(res.headers.get("location")).toBeNull();
   });
 
   it("blocks athlete JWT from /coach", async () => {
