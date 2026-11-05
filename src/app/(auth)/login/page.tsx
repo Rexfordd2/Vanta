@@ -31,6 +31,18 @@ export default async function LoginPage({ searchParams }: Props) {
         </p>
       )}
 
+      {error === "verified-email-required" && (
+        <p className="mb-4 text-sm text-vanta-ash" role="alert">
+          This account needs a verified email address before Vanta can open a profile.
+        </p>
+      )}
+
+      {error === "profile-provision-failed" && (
+        <p className="mb-4 text-sm text-vanta-ash" role="alert">
+          Vanta could not save the verified email on this profile. Sign in again.
+        </p>
+      )}
+
       {clerkReady ? (
         <SignIn forceRedirectUrl={continueUrl} signUpUrl="/signup" />
       ) : (

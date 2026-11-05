@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { getSupabaseServiceRoleKey, getSupabaseUrl } from "@/lib/supabase/env-server";
 import { allowedClerkIssuer } from "@/lib/identity/clerk-issuer";
+import { clerkProvisionPayload, verifiedProfileWrite } from "@/lib/identity/clerk-profile-provision";
 import { verifiedClerkPrimaryEmail } from "@/lib/identity/clerk-verified-email";
 import { VANTA_PRODUCTION_SUPABASE_PROJECT_REF } from "@/lib/identity/nonproduction-environment-guard.mjs";
 import { parseSafeReturnPath } from "@/lib/trust/safe-redirect";
@@ -26,53 +27,60 @@ export async function GET(request: NextRequest) {
   const clerkUser = await client.users.getUser(session.userId);
   const email = verifiedClerkPrimaryEmail(clerkUser);
   if (!email) {
-    return NextResponse.json({ ok: false, error: "verified email missing" }, { status: 403 });
+    return provisionFailure(request, "verified-email-required");
   }
   const fullName =
     [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ").trim() ||
     claimString(session.sessionClaims, "name") ||
     "Vanta athlete";
+  const payload = clerkProvisionPayload({
+    issuer,
+    clerkSub: session.userId,
+    email,
+    fullName,
+  });
+  const serviceKey = getSupabaseServiceRoleKey();
   const response = await fetch(`${getSupabaseUrl()}/rest/v1/rpc/provision_clerk_profile`, {
     method: "POST",
     headers: {
-      apikey: getSupabaseServiceRoleKey(),
-      Authorization: `Bearer ${getSupabaseServiceRoleKey()}`,
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
       "content-type": "application/json",
     },
-    body: JSON.stringify({
-      p_issuer: issuer,
-      p_clerk_sub: session.userId,
-      p_email: email,
-      p_full_name: fullName,
-    }),
+    body: JSON.stringify(payload),
   });
 
   if (!response.ok) {
-    return NextResponse.json({ ok: false, error: "profile provisioning failed" }, { status: 403 });
+    return provisionFailure(request, "profile-provision-failed");
   }
 
   const profileId = await response.json();
-  if (typeof profileId === "string") {
-    const synced = await fetch(
-      `${getSupabaseUrl()}/rest/v1/profiles?id=eq.${profileId}`,
-      {
-        method: "PATCH",
-        headers: {
-          apikey: getSupabaseServiceRoleKey(),
-          Authorization: `Bearer ${getSupabaseServiceRoleKey()}`,
-          "content-type": "application/json",
-          Prefer: "return=minimal",
-        },
-        body: JSON.stringify({ email }),
+  if (typeof profileId !== "string") {
+    return provisionFailure(request, "profile-provision-failed");
+  }
+  const readback = await fetch(
+    `${getSupabaseUrl()}/rest/v1/profiles?id=eq.${profileId}&select=email`,
+    {
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
       },
-    );
-    if (!synced.ok) {
-      return NextResponse.json({ ok: false, error: "profile provisioning failed" }, { status: 403 });
-    }
+    },
+  );
+  const rows = readback.ok ? await readback.json() : null;
+  const stored = Array.isArray(rows) ? rows[0]?.email : null;
+  if (!verifiedProfileWrite({ profileId, storedEmail: stored, expectedEmail: email }).ok) {
+    return provisionFailure(request, "profile-provision-failed");
   }
 
   const next = parseSafeReturnPath(request.nextUrl.searchParams.get("next")) ?? "/app";
   return NextResponse.redirect(new URL(next, request.url));
+}
+
+function provisionFailure(request: NextRequest, error: "verified-email-required" | "profile-provision-failed") {
+  const url = new URL("/login", request.url);
+  url.searchParams.set("error", error);
+  return NextResponse.redirect(url);
 }
 
 function issuerFromClaims(claims: Record<string, unknown> | null | undefined): string | null {
