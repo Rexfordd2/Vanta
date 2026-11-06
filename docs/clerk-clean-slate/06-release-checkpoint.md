@@ -170,15 +170,61 @@ Procedure, without exposing the application:
 3. Engineering and acceptance use the protected Preview deployment URL. Deployment protection stays on.
 4. A later production canary still does not disable this route. If a separate approval attaches the domain, every path on that host continues to receive 503 until a distinct decision changes the route. This checkpoint does not attach the domain.
 
+## Verified execution candidate
+
+Checked against GitHub and the Vercel API on 2026-11-06. No deployment was created for this documentation commit.
+
+| Item | Value |
+| --- | --- |
+| Tested execution SHA | `7cd81655084ce46cf886063a26b26208294acb5c` |
+| Branch | `release/vanta-clerk-clean-slate` |
+| Remote | `origin/release/vanta-clerk-clean-slate` is that SHA. `main` was not pushed. |
+| Documentation commit | `docs/vanta-7cd8165-evidence` records this page. It is not the execution checkout. |
+| Preview deployment | `dpl_Aknwj4KqVHCVw58PYtqxCY1jTVcm` |
+| Preview URL | `https://vanta-jziaz38cf-athleteledger.vercel.app` |
+| Deployment check | Ready, target unset, `githubCommitSha` equals the tested SHA. Branch alias `vanta-git-release-vanta-clerk-clean-slate-athleteledger.vercel.app`. |
+| Prior accepted candidate | `7feef642c82f59c603222a7caf10ece746beac6b`, `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb`, 13 passed, 0 failed, 0 skipped, 3.6m |
+| Earlier accepted application | `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`, `dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV`, second full run 13/13 |
+
+## Test evidence kept with this record
+
+| Check | Result | Run |
+| --- | --- | --- |
+| `node --test scripts/identity/legacy-write-freeze.test.mjs` | 14 passed | With `7cd81655084ce46cf886063a26b26208294acb5c`. Not rerun for this page. |
+| `node --test scripts/identity/cutover-entrypoints.test.mjs` | 10 passed | Same commit. Not rerun. |
+| Disposable rehearsal | 17 passed, `sessionsRestored` false | `127.0.0.1:54421`. Not rerun. |
+| Hosted suite | 13 passed, 0 failed, 0 skipped, 4.3m | `dpl_Aknwj4KqVHCVw58PYtqxCY1jTVcm`. Files in `evidence/7cd8165/`. |
+| `clean-slate-reset-plan.test.ts` | 7 passed | Earlier run. Not rerun. |
+| Canary cleanup | 2 passed | Disposable `canary_proof` for `7feef642`. Not rerun. |
+
+The earlier Studio health-check failure did not invalidate the later rehearsal. Docker and the suite were not started again for this record.
+
+## Freeze recovery
+
+Restoring configuration does not restore revoked sessions. Users must authenticate again. Rolling the application back does not recover deleted rows, Storage objects, or Auth users. Direct Postgres, through the `postgres` role and the operator's Supabase access token, and `vanta_internal.operator_storage_remove`, limited to `postgres` and `supabase_admin`, remain privileged. The details and the controls that stop every other writer are in [`07-legacy-write-freeze.md`](07-legacy-write-freeze.md).
+
+## Canary protection
+
+Prepared and not activated. The live project is Pro, `ssoProtection.deploymentType` is `all_except_custom_domains`, and `passwordProtection` is absent. All Deployments is the proposed later scope and was not applied. Its effect on `vanta-beta.vercel.app`, custom domains, aliases, and direct deployment URLs, and the separate public-launch scope, are in [`08-production-canary-access.md`](08-production-canary-access.md).
+
 ## Cloudflare
 
-Owner action. Public DNS was read only. `athletehouze.com` is served by `naomi.ns.cloudflare.com` and `keenan.ns.cloudflare.com`. `vanta.athletehouze.com` has no resolvable A or CNAME. Zone records, wildcard and Worker routes, Redirect Rules, Bulk Redirects, and Page Rules were not opened. No DNS record was written. Athlete Houze, Clerk, and email routing were not changed.
+Public DNS was read from `naomi.ns.cloudflare.com` and `keenan.ns.cloudflare.com`. No record was written.
+
+| Name | Authoritative answer |
+| --- | --- |
+| `athletehouze.com` | A records present. Nameservers are the two Cloudflare hosts above. |
+| `vanta.athletehouze.com` | No A, AAAA, CNAME, MX, or NS data (`NODATA`). It does not resolve to an address. |
+| `vanta-canary.athletehouze.com` | `SERVFAIL` |
+| `zz-vanta-absent.athletehouze.com` | `SERVFAIL` |
+
+`www.athletehouze.com` and `clerk.athletehouze.com` answer. Unmatched names do not return `NXDOMAIN`. The zone contents, wildcard, Worker routes, and redirect rules were not opened. That dashboard read remains an owner action.
 
 ## Owner actions
 
 1. **Clerk secret.** The dedicated Production `CLERK_SECRET_KEY` is still absent. In Clerk Dashboard → Athlete Houze → Production → API keys, create one new secret key named `vanta-production`. In Vercel → team `athleteledger` → project `vanta` → Environment Variables, add `CLERK_SECRET_KEY`, environment Production only, type Sensitive. Do not paste the value into chat, a file, or a screenshot. Do not use the key whose fingerprint is `cb156b2308`. The role claim already passed on a token from the existing Athlete Houze key. After this field is saved, engineering checks the new fingerprint and repeats the claim check with the dedicated key. Public HTTP 200 is not that check.
 2. **Athlete Houze continuity.** No authorized production session was available. While signed in to production Athlete Houze, open the existing account and report only whether it still loads. Do not send a token. Shared users and roles were not changed.
-3. **Cloudflare evidence.** In the authenticated dashboard, record DNS for `vanta` and any wildcard, matching Worker routes and custom domains, Redirect Rules, Bulk Redirects and their list entries, and Page Rules. Include pattern, target, enabled state, proxy status, and the inspection time. Change nothing.
+3. **Cloudflare evidence.** In the authenticated dashboard, record DNS for `vanta`, `vanta-canary`, and any wildcard. Include matching Worker routes and custom domains, Redirect Rules, Bulk Redirects and their list entries, and Page Rules. Include pattern, target, enabled state, proxy status, and the inspection time. Public DNS already shows `NODATA` for `vanta.athletehouze.com` and `SERVFAIL` for `vanta-canary.athletehouze.com` and for an unrelated absent name. Explain that `SERVFAIL` from the zone records. Change nothing.
 4. **Retention.** All 126 Auth accounts are unresolved under the pattern above. State whether any of those accounts, the 5 admin profiles, or the 110 videos is under a contract, notice, privacy request, or legal hold, and whether missing age data blocks deletion. Do not certify the set from email shape, missing age, or inactivity.
 
 The deletion approval phrase is not requested. It waits on this cleanup proof, acceptance of the gate SHA, the dedicated key and continuity check, verified domain protection, resolved retention exceptions, and a fresh deletion manifest.

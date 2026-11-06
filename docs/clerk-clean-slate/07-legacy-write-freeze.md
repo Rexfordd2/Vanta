@@ -34,7 +34,20 @@ These remain available for the separately approved cutover:
 
 Restore replays the captured grants, policies, default privileges of the acting role, cron jobs, authenticator role settings, auth provider booleans, PostgREST schema, and legacy-key flag. It drops the freeze trigger and `vanta_legacy_write_freeze_delete` before restoring the captured policies.
 
-**Irreversible:** deleted `auth.sessions` and `auth.refresh_tokens` are not recreated. Restore does not delete `auth.users`. An access token that was already issued stays valid until it expires; the grant and trigger cover that interval, which is up to 3600 seconds.
+## Recovery limitations
+
+Restoring configuration does not restore revoked sessions. `auth.sessions` and `auth.refresh_tokens` are deleted by the freeze and are not recreated. The rehearsal reported `sessionsRestored: false`, and the refresh token captured before the freeze was still rejected after restore.
+
+Users must authenticate again. A browser that still holds the old refresh token cannot mint a new session. An access token that was already issued stays valid until it expires, up to 3600 seconds. During that interval the revoke and the trigger reject its writes. Restore does not delete `auth.users`.
+
+Application rollback cannot recover deleted data. Returning Vercel to `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` returns the previous application code only. The Supabase organization has no point-in-time recovery. The encrypted copy at `C:\Users\13109\AppData\Local\VantaSecurityBackup` is not a recovery source and must not be restored. Freeze restore returns captured API and grant settings. It does not return rows, Storage objects, or Auth users deleted by a later reset.
+
+## Privileged paths that remain
+
+| Path | Who can use it | How every other writer is stopped |
+| --- | --- | --- |
+| Direct Postgres | The `postgres` role, through the Supabase SQL editor or `POST /v1/projects/puwjpnmlfwaxtrjtxxsj/database/query` with the operator's Supabase personal access token. The platform role `supabase_admin` is also allowed by the trigger. Application roles cannot assume it. | `anon`, `authenticated`, and `service_role` lose insert, update, delete, and truncate. The trigger `vanta_legacy_write_freeze` raises `42501` for every other role. |
+| `vanta_internal.operator_storage_remove(text, text)` | The same two roles. The function is `SECURITY DEFINER`. `EXECUTE` is revoked from `public`, `anon`, `authenticated`, and `service_role`. The function rejects any other `current_user`. | Storage insert and update policies are removed. The only delete policy forces the delete through the trigger, which allows `postgres` and `supabase_admin` and rejects everyone else. The service-role key used by `src/lib/supabase/admin.ts`, `src/lib/supabase/server-writer.ts`, and the listed POST routes still exists in built deployments, and those calls receive the same denial. Removing a Vercel environment variable does not change an existing deployment. |
 
 **Residual:** the local and hosted database role used by this tool cannot `ALTER DEFAULT PRIVILEGES` for `supabase_admin`. The planner records that residual and does not invent a superuser statement. Existing tables are still covered by the revoke and the trigger. A table created by `supabase_admin` during the window can inherit that role's default grants.
 

@@ -17,23 +17,50 @@ This is not `vanta.athletehouze.com` and not `vanta-beta.vercel.app`.
 | `https://vanta-beta.vercel.app` | Stays the public production alias for `f5e2b4029c9c1fa4429239edc3fd42442601a602`, deployment `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`. |
 | `https://vanta-gcvv6bihv-athleteledger.vercel.app` | Prior protected preview. Development Clerk. Not the production canary. |
 
-## Access control available on the current plan
+## Access control on this account
 
-The project now has `ssoProtection.deploymentType` `all_except_custom_domains`. Vercel's current documentation calls that family Standard Protection: preview URLs and generated deployment URLs require Vercel Authentication, and production domains stay public. A custom domain attached under the current setting would be public. That setting is not the canary control, and it is not changed here.
+Read on 2026-11-06 from team `team_3afvMrd9BHXAk9ULFIuSRIfo`, project `prj_Qd449WdKWObCAZZlOScQgmzeIFGl`. Nothing was changed.
 
-The supported mechanism is Vercel Authentication with All Deployments, `ssoProtection.deploymentType` `all`. The [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication) and [Deployment Protection](https://vercel.com/docs/deployment-protection) documents say this scope is available on every plan and covers preview, production, custom domains, and generated deployment URLs. Password Protection is a paid per-project add-on. Passport and Trusted IPs are Enterprise. Neither is proposed.
+| Fact | Live value |
+| --- | --- |
+| Team plan | `pro` |
+| `ssoProtection.deploymentType` | `all_except_custom_domains` |
+| `passwordProtection` | absent |
+| Attached domains | `vanta-beta.vercel.app` only |
+| `autoAssignCustomDomains` | true |
 
-All Deployments also covers `vanta-beta.vercel.app`. Applying it now would change public production traffic, so it stays unapplied. A later approval has to accept that effect, or stop serving the public alias first. This document does not do either.
+Vercel Authentication is already enabled. [Deployment Protection](https://vercel.com/docs/deployment-protection) says All Deployments (`ssoProtection.deploymentType` `all`) is available on every plan, including this Pro team, and that it covers preview URLs, production domains, custom domains, and generated deployment URLs. Password Protection is a separate paid add-on and is not installed. Passport and Trusted IPs are Enterprise and are not available on this account. The canary proposal uses the `all` value of the protection that is already on the project. That value was not sent.
 
-When that scope is on, an unauthorized request is denied by Vercel Authentication before Next.js for:
+Current `all_except_custom_domains` protects `*.vercel.app` deployment URLs and branch aliases. It leaves production domains public. The only attached production domain is `vanta-beta.vercel.app`, so that alias stays public. A custom domain attached while this scope remains would also be public.
 
-- pages on `vanta-canary.athletehouze.com`
-- static assets, including paths the middleware matcher skips
-- `/api/*`
-- any other alias of that deployment
-- direct `*.vercel.app` deployment URLs
+## Protected-canary configuration, not activated
 
-An authorized Vercel team member passes that wall in the browser. Clerk sign-in, the callback, uploads, and playback are then same-origin browser requests and are not a second public entry.
+Set `ssoProtection.deploymentType` to `all` before attaching `vanta-canary.athletehouze.com`. Set `NEXT_PUBLIC_APP_URL` to `https://vanta-canary.athletehouze.com` on that deployment only. Leave route `vanta-launch-hold` enabled.
+
+While `all` is selected, Vercel Authentication denies unauthorized requests before Next.js on:
+
+| Surface | Effect |
+| --- | --- |
+| `vanta-canary.athletehouze.com` pages, static assets, and `/api/*` | Vercel login required. The middleware matcher does not cover static files, `auth/callback`, or `api/`; this scope does. |
+| `vanta.athletehouze.com` | Still the 503 hold if the route remains. The protection wall applies as well once the domain is attached. The hold is not removed. |
+| `vanta-beta.vercel.app` | Stops being public. Visitors need a Vercel team login. This is a traffic change and is why the scope stays unapplied. |
+| Branch aliases such as `vanta-git-release-vanta-clerk-clean-slate-athleteledger.vercel.app` | Remain behind Vercel Authentication. |
+| Direct deployment URLs such as `vanta-jziaz38cf-athleteledger.vercel.app` | Remain behind Vercel Authentication. The tested preview already returned 302 without the protection bypass. |
+
+An authorized Vercel team member passes that wall in the browser. Clerk sign-in, the callback, uploads, and playback are then same-origin browser requests.
+
+## Eventual public-launch configuration, not activated
+
+Public launch is a later decision. It is not the canary setting.
+
+Return `ssoProtection.deploymentType` to `all_except_custom_domains` before the public hostname is served. Under that scope:
+
+- `vanta-beta.vercel.app` and any attached custom domain are public again.
+- Branch aliases and direct `*.vercel.app` deployment URLs stay behind Vercel Authentication.
+- `vanta.athletehouze.com` still returns 503 from route `vanta-launch-hold` until a separate decision changes that route. Removing the hold is not part of the protection change.
+- `NEXT_PUBLIC_APP_URL` for that later public deployment is the public origin, not `vanta-canary.athletehouze.com`.
+
+Do not leave All Deployments in place for the public launch. Visitors would otherwise need a Vercel team login. Do not publish with `vercel --prod` while `autoAssignCustomDomains` is true unless that public alias change is the intended launch.
 
 ## Clerk and canonical redirects
 
