@@ -207,6 +207,8 @@ Restoring configuration does not restore revoked sessions. Users must authentica
 
 Prepared and not activated. The live project is Pro, `ssoProtection.deploymentType` is `all_except_custom_domains`, and `passwordProtection` is absent. All Deployments is the proposed later scope and was not applied. Its effect on `vanta-beta.vercel.app`, custom domains, aliases, and direct deployment URLs, and the separate public-launch scope, are in [`08-production-canary-access.md`](08-production-canary-access.md).
 
+**Launch gate.** Before changing Vercel Authentication from `all` back to `all_except_custom_domains`, detach `vanta-canary.athletehouze.com` or verify independent protection. Do not leave the production canary publicly accessible. The approval packet waits on the four owner-gate results. No production mutation is authorized by this record.
+
 ## Cloudflare
 
 Public DNS was read from `naomi.ns.cloudflare.com` and `keenan.ns.cloudflare.com`. No record was written.

@@ -53,7 +53,9 @@ An authorized Vercel team member passes that wall in the browser. Clerk sign-in,
 
 Public launch is a later decision. It is not the canary setting.
 
-Return `ssoProtection.deploymentType` to `all_except_custom_domains` before the public hostname is served. Under that scope:
+**Launch gate.** Before changing Vercel Authentication from `all` back to `all_except_custom_domains`, detach `vanta-canary.athletehouze.com` or verify a separate control that still denies the public. `all_except_custom_domains` leaves custom domains public. Do not leave the production canary publicly accessible.
+
+Return `ssoProtection.deploymentType` to `all_except_custom_domains` only after that gate passes, and before the public hostname is served. Under that scope:
 
 - `vanta-beta.vercel.app` and any attached custom domain are public again.
 - Branch aliases and direct `*.vercel.app` deployment URLs stay behind Vercel Authentication.
