@@ -7,6 +7,8 @@ const cases = [
   ["clean-slate-reset.mjs", ["--target", "invalid"], "STOP unknown target"],
   ["apply-clerk-migrations.mjs", ["--target", "invalid", "--mode", "dry-run"], "STOP target must be local or production"],
   ["clerk-production-config.mjs", ["--mode", "invalid"], "STOP mode must be check-key, claims, store-vercel, or register-issuer"],
+  ["data-api-freeze.mjs", ["--target", "production", "--action", "freeze"], "STOP PostgREST-only freeze is retired"],
+  ["legacy-write-freeze.mjs", ["--target", "preview", "--action", "freeze"], "STOP acceptance preview is not a freeze target"],
 ];
 
 for (const [script, args, expected] of cases) {

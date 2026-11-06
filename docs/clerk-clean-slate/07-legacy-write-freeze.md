@@ -1,43 +1,55 @@
-# Legacy write freeze — design only
+# Legacy write freeze — implemented, not activated
 
-**Not activated.** Do not run `data-api-freeze.mjs` against production, and do not apply the controls below, until a separate approval. This document does not change execution candidate `7feef642c82f59c603222a7caf10ece746beac6b`.
+**Not activated.** Production `puwjpnmlfwaxtrjtxxsj` and the acceptance Preview `nbwzzvqxrfsmoyzpkzua` were not frozen. Preparing and testing this code is authorized. Running it against either hosted project is not.
 
-No rehearsal was run. The acceptance Preview `nbwzzvqxrfsmoyzpkzua` and production `puwjpnmlfwaxtrjtxxsj` are not disposable targets for a freeze.
+The prior accepted candidate remains `7feef642c82f59c603222a7caf10ece746beac6b`. The execution checkout is the commit that adds `scripts/identity/legacy-write-freeze.mjs`. This file does not contain that commit's own SHA.
 
-## What the current script does
+`scripts/identity/data-api-freeze.mjs` is retired. Invoking it exits 2 and names `legacy-write-freeze.mjs`. A PostgREST schema change by itself is not the freeze.
 
-`scripts/identity/data-api-freeze.mjs` `freeze` patches PostgREST `db_schema` from `public,graphql_public` to `graphql_public`. Anon and authenticated PostgREST calls then lose the `public` schema. The script checks that an anonymous read of `movement_profiles` returns a status of 400 or higher.
+## Controls
 
-It does not freeze Storage, GoTrue, existing sessions, service-role jobs, or old deployment URLs. SQL, the Storage API, and the Auth Admin API keep working, including for ordinary clients that call those APIs directly.
+The tool refuses the acceptance Preview and any project ref other than `puwjpnmlfwaxtrjtxxsj`. Hosted `inspect` and `dry-run` print `activation: not performed` and do not call Supabase. Hosted `freeze` and `restore` run only when `HEAD` equals `--sha` and `VANTA_FREEZE_APPROVAL` is `APPROVE VANTA LEGACY WRITE FREEZE puwjpnmlfwaxtrjtxxsj <sha>`. The clean-slate cutover phrase does not activate this tool.
 
-## Writers that remain
-
-| Writer | What still works after the PostgREST patch | Scoped control, not activated |
+| Writer | Control | Proof that is accepted |
 | --- | --- | --- |
-| Browser and legacy-app table writes | Stopped for `public` once the patch is confirmed. `graphql_public` stays exposed. | Confirm an anonymous GraphQL mutation cannot insert or update a `public` row. If it can, remove `graphql_public` from the exposed schemas in the same window. |
-| Direct Storage uploads | `storage.objects` policies `rep_videos_insert`, `rep_videos_update`, `rep_videos_delete`, and the matching thumbnail and music policies, are `TO authenticated` and use `auth.uid()` today (`20260513130000_rep_video_rls_storage_hardening.sql`). The browser upload in `src/lib/supabase/upload-client.ts` calls `storage.from(bucket).upload` with the user session, not PostgREST. | For `rep-videos`, `rep-thumbnails`, and `music-tracks`, revoke insert, update, and delete from `anon` and `authenticated`. Leave `service_role`. Do not delete objects and do not change `protect_delete()`. |
-| Auth signup | GoTrue `/auth/v1/signup` and the password grant do not read `db_schema`. The live legacy deployment can still create users even where the current source marks public signup closed. | Disable new signups in the Auth configuration. A probe signup must be rejected. Do not delete the 126 existing users. |
-| Existing sessions | `auth.sessions` were 186 at the last census. A session can refresh and call Storage until it expires or is revoked. Access tokens can remain valid for up to 3600 seconds. | Revoke refresh sessions for the legacy project. Afterward, `auth.sessions` stays flat at the post-revocation count. Operator work uses the service role and the management API, not a user session. |
-| Service-role jobs | Server routes on the deployed app use `SUPABASE_SERVICE_ROLE_KEY` and bypass row security. `POST /api/internal/rep-video-pipeline` runs only with `INTERNAL_REP_VIDEO_PIPELINE_SECRET`. No `vercel.json` cron and no `pg_cron` jobs were found. | Confirm the secret is unset or that nothing calls the route. Do not rotate the service role in this design. Keep it for the operator. |
-| Old deployment URLs | `https://vanta-beta.vercel.app` is the public production alias for `f5e2b4029c9c1fa4429239edc3fd42442601a602` (`dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`). Its client bundle holds the anon key and talks to Supabase directly. Historical `*.vercel.app` deployment URLs for that project can do the same. | Stop serving the writable legacy app from those URLs for the window. This is a traffic control and is not part of the PostgREST patch. Do not do it now. |
+| PostgREST | `authenticator` exposes only `vanta_freeze`. Hosted activation sends `PATCH /v1/projects/puwjpnmlfwaxtrjtxxsj/postgrest` with `db_schema` `vanta_freeze`. Prior `db_schema` and `db_extra_search_path` are captured. | After the schema reload, a write returns `PGRST205` or `PGRST106`. That marker proves the schema control. It is not the access-token proof. |
+| Still-valid access tokens | `REVOKE` insert, update, delete, and truncate from `anon`, `authenticated`, and `service_role`, plus `BEFORE` trigger `vanta_legacy_write_freeze`. | `42501`, `permission denied`, `legacy write freeze`, or `row-level security`, and the row count is unchanged. `PGRST301`, `invalid JWT`, and an expired token are not proof. |
+| Anonymous and authenticated GraphQL | The same revoke. pg_graphql then has no `Mutation` type. | `Unknown type Mutation` with an unchanged count. A generic HTTP status is not proof. |
+| Storage insert, update, and delete | Drop existing insert, update, delete, and all policies on `storage.objects` and `storage.buckets`. Recreate only `vanta_legacy_write_freeze_delete` (`FOR DELETE TO public USING (true)`) so a delete reaches the trigger. Insert and update have no policy, so they fail row security. | Upload, overwrite, and delete return `legacy write freeze` or another permission marker above. Storage's generic `Access denied` is not proof. |
+| Signup | `disable_signup` true. | `signup_disabled`. This does not block password sign-in. |
+| Password sign-in | `external_email_enabled`, phone, anonymous, and every other captured `external_*_enabled` provider set false. The auth patch contains only those booleans. | `email_provider_disabled` or the matching provider marker. |
+| Refresh | Delete `auth.refresh_tokens` and `auth.sessions`. Do not delete `auth.users`. | `refresh_token_not_found` or `invalid_grant`, and the session count does not increase. |
+| Service-role routes and jobs | The revoke and trigger cover `src/lib/supabase/admin.ts`, `src/lib/supabase/server-writer.ts`, `POST /api/internal/rep-video-pipeline`, `POST /api/webhooks/stripe`, `POST /api/events`, `POST /api/invite`, and `POST /api/internal/enrollment-invite`. `pg_cron` jobs are unscheduled only after the catalog query returns rows. An event-log `supabase_functions.hooks` table is state `log` and is allowed. An unknown hook shape is `error` and fails closed. An empty cron result counts only after a successful catalog query. Hosted edge functions must be a successful list; an empty list is then acceptable. | The service-role token receives the same permission marker as a user token. Absence of a `vercel.json` cron is not evidence. |
+| Legacy deployment URLs | Data-plane controls above, plus `PUT /v1/projects/puwjpnmlfwaxtrjtxxsj/api-keys/legacy?enabled=false` for `https://vanta-beta.vercel.app`. | A disabled legacy key does not prove an already issued user access token is dead. Removing a Vercel environment variable is not a control. |
 
-Operator access that must remain: Supabase management SQL, the service role for a later approved Storage and Auth Admin call, and the approval-gated cutover scripts. A user JWT is not an operator credential.
+The plan fails closed if any required writer is uncontrolled. `approvedFrozenTarget` in `clean-slate-reset.mjs` requires the frozen schema, signup disabled, password providers disabled, legacy keys disabled, the trigger, no `service_role` insert grants, no storage write policies other than the delete-reach policy, that delete-reach policy, and no privileged jobs.
 
-## Verification, when a later approval activates the freeze
+## Operator access and restoration
 
-Run these reads only. Do not treat a single HTTP 200 as success or failure.
+These remain available for the separately approved cutover:
 
-1. PostgREST `db_schema` is `graphql_public` and does not list `public`.
-2. Anonymous `GET /rest/v1/movement_profiles?select=id&limit=1` is 400 or higher.
-3. An authenticated Storage upload to `rep-videos` fails, and the object count stays at 110.
-4. `POST /auth/v1/signup` is rejected. `auth.users` stays 126.
-5. `auth.sessions` does not increase after revocation.
-6. The service role can still list bucket names. It is not used to delete objects in this check.
-7. `https://vanta-beta.vercel.app` is not serving the writable legacy application.
-8. An anonymous GraphQL mutation does not change a `public` count.
+- `postgres` and `supabase_admin` SQL. The trigger returns the row for those roles.
+- `vanta_internal.operator_storage_remove(text, text)`, executable only by those roles. It sets `storage.allow_delete_query` for its own delete.
+- The Supabase management API.
 
-Restore is the reverse of the PostgREST schema change only. It does not restore sessions, signup settings, or storage grants, and it is not data recovery.
+Restore replays the captured grants, policies, default privileges of the acting role, cron jobs, authenticator role settings, auth provider booleans, PostgREST schema, and legacy-key flag. It drops the freeze trigger and `vanta_legacy_write_freeze_delete` before restoring the captured policies.
 
-## Implementation still required before the freeze is activated
+**Irreversible:** deleted `auth.sessions` and `auth.refresh_tokens` are not recreated. Restore does not delete `auth.users`. An access token that was already issued stays valid until it expires; the grant and trigger cover that interval, which is up to 3600 seconds.
 
-`7feef642` does not contain controls for Storage, GoTrue, sessions, or legacy URLs. Those controls need a later commit, reviewed and accepted on its own, before anyone runs the freeze. That commit is not authorized now, and it is not this candidate.
+**Residual:** the local and hosted database role used by this tool cannot `ALTER DEFAULT PRIVILEGES` for `supabase_admin`. The planner records that residual and does not invent a superuser statement. Existing tables are still covered by the revoke and the trigger. A table created by `supabase_admin` during the window can inherit that role's default grants.
+
+## Disposable rehearsal
+
+The rehearsal ran on a separate local Supabase stack at `127.0.0.1:54421` (API) and `127.0.0.1:54422` (database), project directory `vanta-freeze-stack`. It used GoTrue, Storage, PostgREST, and pg_graphql. It did not target either hosted project. All 17 checks passed, and `sessionsRestored` was false:
+
+- Signup disable rejected a new account (`signup_disabled`) and left password sign-in working.
+- Disabling the email provider rejected password sign-in (`email_provider_disabled`).
+- A still-valid access token could not insert (`42501`), upload, overwrite, or delete an object (`legacy write freeze`).
+- The service role could not insert (`42501`) or upload (`legacy write freeze`).
+- The revoked refresh token could not mint a session (`refresh_token_not_found`).
+- Anonymous and authenticated GraphQL could not insert (`Unknown type Mutation`).
+- After the schema hide, the same access token could not insert (`PGRST205`).
+- `postgres` could insert, and `operator_storage_remove` could delete.
+- After restore and an auth reopen, a new signup, insert, and upload succeeded. The old refresh token was still rejected.
+
+`node --test scripts/identity/legacy-write-freeze.test.mjs` passed 14 tests after the restore-request coverage. Hosted freeze and hosted restore were not executed.

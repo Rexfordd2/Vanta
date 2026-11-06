@@ -6,9 +6,11 @@
 
 This checkpoint is evidence. It is not cutover approval and it does not request the deletion phrase.
 
-**Execution checkout and approval SHA:** `7feef642c82f59c603222a7caf10ece746beac6b`
+**Prior accepted candidate:** `7feef642c82f59c603222a7caf10ece746beac6b`
 
-Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`. That SHA is the previous accepted application. It does not contain the scoped canary cleanup. Cutover commands use `7feef642c82f59c603222a7caf10ece746beac6b` as `$sha`. A documentation commit after that SHA is a record of it, not a replacement checkout.
+**Execution checkout:** the commit on `release/vanta-clerk-clean-slate` that adds `scripts/identity/legacy-write-freeze.mjs`. Its literal SHA is recorded with the protected Preview evidence after this commit. This file cannot contain its own SHA. A later documentation branch is a record, not a replacement checkout.
+
+Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` or treat `7feef642c82f59c603222a7caf10ece746beac6b` as the execution checkout. Both remain accepted evidence for the builds they name. Cutover and freeze commands use the execution SHA as `$sha`. The cutover phrase does not activate the freeze. The freeze phrase is `APPROVE VANTA LEGACY WRITE FREEZE puwjpnmlfwaxtrjtxxsj <execution SHA>`. Neither phrase is requested while retention is unresolved.
 
 No production rows, Storage objects, Auth users, schema migrations, Clerk keys, Vercel Production variables, DNS records, domains, or project routes were changed. The launch-hold route was read and left in place.
 
@@ -17,9 +19,9 @@ No production rows, Storage objects, Auth users, schema migrations, Clerk keys, 
 | Item | Value |
 | --- | --- |
 | Branch | `release/vanta-clerk-clean-slate` |
-| Repair commit | `7feef642c82f59c603222a7caf10ece746beac6b` |
-| Push status | That commit is on `origin/release/vanta-clerk-clean-slate`. `main` was not pushed. |
-| Protected Preview deployment | `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb` |
+| Prior accepted repair commit | `7feef642c82f59c603222a7caf10ece746beac6b` |
+| Push status | `7feef642c82f59c603222a7caf10ece746beac6b` is the prior `origin/release/vanta-clerk-clean-slate` tip. `main` was not pushed. |
+| Prior protected Preview deployment | `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb` |
 | Preview URL | `https://vanta-gcvv6bihv-athleteledger.vercel.app` |
 | Repair preview health | HTTP 200, `appVersion` equals `7feef642c82f59c603222a7caf10ece746beac6b`, `dataBinding.binding` is `isolated-preview`, violations empty. An unprotected request returned 302 and did not serve that version. |
 | Previous accepted application SHA | `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` |
@@ -141,7 +143,7 @@ The two tests already cover the required assertions. No extra test was added.
 | Retry safety | The first apply deletes one canary object and stops on the second. The canary profile and athlete B remain. The next plan's only storage key is the remaining canary object. A forced pose-frame failure stops with that frame still present. The following plan has no storage deletions and no B ids. The empty replan after success does not grow the scope. |
 | Full reset and Auth deletion excluded | `canaryCleanupCallsFullReset()` is false. The canary branch returns before `removeStorage`, and that branch does not mention `removeStorage`, `resetBlock`, or `removeAuthUsers`. Apply SQL does not mention `auth.users`. The Auth user count stays 1. Athlete B's Clerk link stays. |
 
-`npx vitest run src/tests/clean-slate-reset-plan.test.ts` passed 7 tests. `node --test scripts/identity/cutover-entrypoints.test.mjs` passed 6 tests. Those regression counts were not rerun for this consolidation.
+`npx vitest run src/tests/clean-slate-reset-plan.test.ts` passed 7 tests and was not rerun for the freeze tooling. `node --test scripts/identity/legacy-write-freeze.test.mjs` passed 14 tests. `node --test scripts/identity/cutover-entrypoints.test.mjs` passed 10 tests. The disposable freeze rehearsal passed 17 of 17 checks. Details are in [`07-legacy-write-freeze.md`](07-legacy-write-freeze.md).
 
 ## Canary access
 
@@ -175,4 +177,4 @@ Owner action. Public DNS was read only. `athletehouze.com` is served by `naomi.n
 
 The deletion approval phrase is not requested. It waits on this cleanup proof, acceptance of the gate SHA, the dedicated key and continuity check, verified domain protection, resolved retention exceptions, and a fresh deletion manifest.
 
-The PostgREST-only freeze and the production canary address are specified in `07-legacy-write-freeze.md` and `08-production-canary-access.md`. Neither is activated. This documentation branch publishes the record. It is not the execution checkout.
+The legacy write freeze is implemented in `scripts/identity/legacy-write-freeze.mjs` and rehearsed on the disposable stack. It is not activated on production or the acceptance Preview. The proposed private canary is `https://vanta-canary.athletehouze.com`, documented in [`08-production-canary-access.md`](08-production-canary-access.md). No domain, DNS record, Clerk setting, deployment-protection scope, or production deployment was changed. Route `vanta-launch-hold` stays in place.

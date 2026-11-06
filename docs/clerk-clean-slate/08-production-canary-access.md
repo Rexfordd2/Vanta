@@ -1,40 +1,52 @@
-# Production canary access — specified, not provisioned
+# Production canary access — proposed, not provisioned
 
-**Not provisioned.** Do not attach `vanta.athletehouze.com`, do not edit route `vanta-launch-hold`, and do not promote traffic. Preview acceptance is not production canary acceptance.
+**Not provisioned.** Do not attach a domain, change DNS, change Clerk, change deployment protection, deploy production, or edit route `vanta-launch-hold`. Preview acceptance is not production canary acceptance.
 
-Execution candidate `7feef642c82f59c603222a7caf10ece746beac6b` stays the checkout. Its preview deployment `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb` uses the isolated preview database `nbwzzvqxrfsmoyzpkzua` and the Clerk development instance. That run does not prove a production Clerk sign-in.
+The prior accepted candidate remains `7feef642c82f59c603222a7caf10ece746beac6b`, deployment `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb`. That preview uses the isolated database `nbwzzvqxrfsmoyzpkzua` and the Clerk development instance.
 
-## Addresses that are not the production canary
+## Proposed hostname
 
-| Address | Why it is not the canary |
+`https://vanta-canary.athletehouze.com`
+
+This is not `vanta.athletehouze.com` and not `vanta-beta.vercel.app`.
+
+| Address | Decision |
 | --- | --- |
-| `https://vanta-gcvv6bihv-athleteledger.vercel.app` | Protected preview of `7feef642`. Development Clerk key, development issuer, preview database. |
-| `https://vanta-beta.vercel.app` | Public production alias. Serves `f5e2b402`, deployment `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`. |
-| `https://vanta.athletehouze.com` | Not attached and not resolving. Project route `vanta-launch-hold` returns 503 for `^/.*$` when the host is exactly `vanta.athletehouze.com`. The route has no operator exception. |
+| `https://vanta-canary.athletehouze.com` | Proposed private canary. Not attached. No DNS record is created by this change. |
+| `https://vanta.athletehouze.com` | Stays unattached. Route `vanta-launch-hold` stays enabled, unstaged, host `vanta.athletehouze.com`, path `^/.*$`, status 503, version `9eb6a48c-9355-48a0-bc8e-088b91c1d3ef`. |
+| `https://vanta-beta.vercel.app` | Stays the public production alias for `f5e2b4029c9c1fa4429239edc3fd42442601a602`, deployment `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`. |
+| `https://vanta-gcvv6bihv-athleteledger.vercel.app` | Prior protected preview. Development Clerk. Not the production canary. |
 
-## Clerk origin and redirect
+## Access control available on the current plan
 
-The production Clerk instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` uses issuer `https://clerk.athletehouze.com`, primary domain `athletehouze.com`, and no satellite domains. The instance accepts subdomains of that primary domain. A `*.vercel.app` host is not one of those subdomains, and a production Clerk key does not sign in on a `vercel.app` host.
+The project now has `ssoProtection.deploymentType` `all_except_custom_domains`. Vercel's current documentation calls that family Standard Protection: preview URLs and generated deployment URLs require Vercel Authentication, and production domains stay public. A custom domain attached under the current setting would be public. That setting is not the canary control, and it is not changed here.
 
-`src/app/(auth)/login/page.tsx` sends Clerk `forceRedirectUrl` to the relative path `/auth/clerk/continue`. The browser stays on the origin that served `/login`. `authorizedParties` is not set. That does not add `vercel.app` to the Clerk production allowlist.
+The supported mechanism is Vercel Authentication with All Deployments, `ssoProtection.deploymentType` `all`. The [Vercel Authentication](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication) and [Deployment Protection](https://vercel.com/docs/deployment-protection) documents say this scope is available on every plan and covers preview, production, custom domains, and generated deployment URLs. Password Protection is a paid per-project add-on. Passport and Trusted IPs are Enterprise. Neither is proposed.
 
-On a production deployment, `shouldEnforceCanonicalHost` redirects a `vanta-*.vercel.app` host to `NEXT_PUBLIC_APP_URL` when that variable is `https://vanta.athletehouze.com`. The redirect target is the hostname covered by the 503 route. Preview deployments skip that redirect because `VERCEL_ENV` is `preview`.
+All Deployments also covers `vanta-beta.vercel.app`. Applying it now would change public production traffic, so it stays unapplied. A later approval has to accept that effect, or stop serving the public alias first. This document does not do either.
 
-## The canary that preserves the hold
+When that scope is on, an unauthorized request is denied by Vercel Authentication before Next.js for:
 
-No private production canary address exists yet. Creating one would require a hostname Clerk accepts that is not `vanta.athletehouze.com` and is not a public production alias. The current route cannot express that exception without being changed, and changing it is not authorized.
+- pages on `vanta-canary.athletehouze.com`
+- static assets, including paths the middleware matcher skips
+- `/api/*`
+- any other alias of that deployment
+- direct `*.vercel.app` deployment URLs
 
-When a later approval creates that hostname, the canary deployment is a production-environment deployment of `7feef642c82f59c603222a7caf10ece746beac6b` with:
+An authorized Vercel team member passes that wall in the browser. Clerk sign-in, the callback, uploads, and playback are then same-origin browser requests and are not a second public entry.
 
-- Production Supabase `puwjpnmlfwaxtrjtxxsj` only after the freeze and reset are separately approved. Until then it must not be pointed at production data.
-- The dedicated Vanta production Clerk secret, not the Athlete Houze key `cb156b2308`.
-- `NEXT_PUBLIC_APP_URL` set to the private canary hostname, so canonical redirects do not send the browser to the held public host.
-- Clerk `forceRedirectUrl` remaining `/auth/clerk/continue` on that private hostname.
-- No alias on `vanta-beta.vercel.app` and no attachment of `vanta.athletehouze.com`.
-- Route `vanta-launch-hold` still enabled and unstaged.
+## Clerk and canonical redirects
 
-Until that hostname is chosen, production canary acceptance has not started.
+Clerk's [production deployment](https://clerk.com/docs/deployments/overview) document says that after a root domain is set, authentication works across subdomains of that domain, and that satellite domains are the mechanism for two different registrable domains. The production instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` uses issuer `https://clerk.athletehouze.com`, primary domain `athletehouze.com`, and no satellites. `vanta-canary.athletehouze.com` is a subdomain of that primary domain. No satellite configuration is required. The application does not set `isSatellite`.
 
-## Code change
+`src/app/(auth)/login/page.tsx` sets `forceRedirectUrl` to the relative path `/auth/clerk/continue?next=...`. The browser stays on the origin that served `/login`. `authorizedParties` is not set. Clerk recommends it as a later allowlist. Adding it is not required for this subdomain and is not part of this change. A `*.vercel.app` host is still not a subdomain of `athletehouze.com`, so a production Clerk key is not proposed for a `vercel.app` canary.
 
-No application change is required to keep this boundary. A private hostname and a Clerk origin entry for it are configuration, and they are not authorized now. Adding `authorizedParties` would be a later code change and would need its own SHA and acceptance run.
+`shouldEnforceCanonicalHost` redirects other hosts to `NEXT_PUBLIC_APP_URL` on a production deployment. The middleware matcher excludes `_next/static`, `_next/image`, static files, `auth/callback`, and `api/`. Those excluded paths are covered by All Deployments, not by the redirect. The future canary deployment, and only that deployment, needs `NEXT_PUBLIC_APP_URL=https://vanta-canary.athletehouze.com` so the redirect does not send the browser to the 503 host. Preview deployments skip the redirect because `VERCEL_ENV` is `preview`.
+
+Do not publish with `vercel --prod` or a production deployment target. `autoAssignCustomDomains` is true, and a production deployment replaces the alias that serves `vanta-beta.vercel.app`.
+
+## What remains untouched
+
+- Route `vanta-launch-hold` stays enabled and unstaged.
+- No DNS change, domain attachment, shared Clerk change, public exposure, paid upgrade, or production deployment.
+- The 13/13 preview result is not production canary acceptance.

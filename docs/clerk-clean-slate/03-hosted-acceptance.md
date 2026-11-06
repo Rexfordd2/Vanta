@@ -2,7 +2,7 @@
 
 Decision: **PASS** for the isolated preview.
 
-The execution candidate is `7feef642c82f59c603222a7caf10ece746beac6b`, recorded in [`06-release-checkpoint.md`](06-release-checkpoint.md). The sections below are earlier runs. They are not the acceptance result for that SHA or for `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`.
+The prior accepted candidate is `7feef642c82f59c603222a7caf10ece746beac6b`, recorded in [`06-release-checkpoint.md`](06-release-checkpoint.md). The execution checkout is the later commit that adds the legacy write freeze. The sections below are earlier runs. They are not the acceptance result for `7feef642c82f59c603222a7caf10ece746beac6b` or for `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`.
 
 Production was not changed. This result does not authorize a production reset.
 

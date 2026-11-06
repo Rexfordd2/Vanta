@@ -286,8 +286,26 @@ export async function approvedFrozenTarget(db, args) {
   if (process.env.VANTA_CUTOVER_APPROVAL !== approvalPhrase(sha)) stop("founder approval phrase missing or different");
   const project = await managementGet(db.token, `/v1/projects/${db.ref}`);
   if (project.name !== "Vanta" || project.status !== "ACTIVE_HEALTHY") stop("target project identity changed");
+  const { assertProductionFreezeReady, authFreezeFields, readLocalCapture, FREEZE_STATUS_SQL, truthy } = await import("./legacy-write-freeze.mjs");
   const rest = await managementGet(db.token, `/v1/projects/${db.ref}/postgrest`);
-  if (String(rest.db_schema).split(",").map((item) => item.trim()).includes("public")) stop("Data API freeze is not active");
+  const auth = await managementGet(db.token, `/v1/projects/${db.ref}/config/auth`);
+  const legacy = await managementGet(db.token, `/v1/projects/${db.ref}/api-keys/legacy`);
+  const status = (await db.query(FREEZE_STATUS_SQL))[0] ?? {};
+  const capture = await readLocalCapture((sql) => db.query(sql));
+  try {
+    assertProductionFreezeReady({
+      dbSchema: rest.db_schema,
+      auth: authFreezeFields(auth),
+      legacyKeysEnabled: legacy.enabled === true,
+      freezeTriggerInstalled: truthy(status.freeze_trigger),
+      serviceRoleInsertsRemain: truthy(status.service_role_inserts),
+      storageWritePoliciesRemain: truthy(status.storage_write_policies),
+      storageDeleteReachesTrigger: truthy(status.storage_delete_policy) && truthy(status.freeze_trigger),
+      privilegedJobsRemain: capture.cronState === "jobs" || capture.hookState === "enabled",
+    });
+  } catch (error) {
+    stop(error.message);
+  }
 }
 
 export function canarySubjects(value) {

@@ -16,14 +16,14 @@ The release candidate, the guarded tooling, and the data manifest are ready. The
 
 ## Release candidate
 
-The execution checkout is `7feef642c82f59c603222a7caf10ece746beac6b` on `release/vanta-clerk-clean-slate`. Set `$sha` to that value. Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`: that commit passed an earlier hosted acceptance and does not contain the scoped canary cleanup. The guarded scripts refuse a different checkout. The current packet is [`06-release-checkpoint.md`](06-release-checkpoint.md).
+The execution checkout is the commit on `release/vanta-clerk-clean-slate` that adds `scripts/identity/legacy-write-freeze.mjs`. Set `$sha` to that commit. `7feef642c82f59c603222a7caf10ece746beac6b` is the prior accepted candidate, and `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` is the earlier accepted application. The guarded scripts refuse a different checkout. The current packet is [`06-release-checkpoint.md`](06-release-checkpoint.md).
 
 Application source is unchanged since the tested commit `b7abdda84739e24e49cd1caa50eb6f4f8d16e272`. Commits after it change only these:
 
 - documentation and evidence under `docs/clerk-clean-slate/`
 - `e2e/clerk-hosted-acceptance.spec.ts`
 - `supabase/migrations/20261105194917_clerk_session_expiry.sql`, which was applied to the preview database before the passing `b7abdda` run
-- operator tooling under `scripts/identity/` that is not bundled into the app: `clean-slate-reset.mjs`, `data-api-freeze.mjs`, `apply-clerk-migrations.mjs`, and `clerk-production-config.mjs`
+- operator tooling under `scripts/identity/` that is not bundled into the app: `clean-slate-reset.mjs`, `legacy-write-freeze.mjs`, `apply-clerk-migrations.mjs`, and `clerk-production-config.mjs`. `data-api-freeze.mjs` is retired and exits 2.
 - `src/tests/clean-slate-reset-plan.test.ts` and `src/tests/production-cutover-config.test.ts`
 
 Migrations on the branch after the production head `20261104173740`, in apply order:
@@ -87,7 +87,7 @@ Vanta links Clerk accounts only by issuer and Clerk subject. A matching email ad
 | vanta | `prj_Qd449WdKWObCAZZlOScQgmzeIFGl` | `vanta-beta.vercel.app` | Preview branch `release/vanta-clerk-clean-slate` only. None in Production. |
 | athlete-houze | `prj_LaLBookIyWM346GsKzDqYb670bfT` | `athlete-houze.vercel.app` | `CLERK_SECRET_KEY` (Production), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` (Preview, Production) |
 
-The team is on the Vercel Pro plan. Deployment protection covers every deployment except the production domains. The vanta project has no Firewall rules yet.
+The team is on the Vercel Pro plan. Deployment protection is `all_except_custom_domains`: it covers preview and generated deployment URLs, and production domains stay public. The private canary proposal in [`08-production-canary-access.md`](08-production-canary-access.md) uses All Deployments and is not applied. The vanta project has no Firewall rules yet.
 
 The vanta project builds Production from the `main` branch of `Rexfordd2/Vanta`. Custom domains are assigned automatically to new production builds. The live production deployment is `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` for `f5e2b4029c9c1fa4429239edc3fd42442601a602`, which is also `origin/main`. The release branch fast-forwards from `main` with no conflicts. Any push to `main` therefore publishes to `vanta-beta.vercel.app`.
 
@@ -271,9 +271,12 @@ Run each step from a clean checkout of the approved SHA. Keep the founder approv
 
 ```powershell
 $env:VANTA_CUTOVER_APPROVAL = "APPROVE VANTA CLEAN-SLATE CUTOVER puwjpnmlfwaxtrjtxxsj <approved SHA>"
+$env:VANTA_FREEZE_APPROVAL = "APPROVE VANTA LEGACY WRITE FREEZE puwjpnmlfwaxtrjtxxsj <approved SHA>"
 $env:SUPABASE_ACCESS_TOKEN = "<operator's Supabase personal access token>"
 $sha = "<approved SHA>"
 ```
+
+The cutover phrase does not activate the freeze. The freeze phrase does not authorize deletion. Neither phrase is requested while retention is unresolved.
 
 Every step stops on the first unexpected value. A `STOP` line means do not continue; return to the founder with the printed reason.
 
@@ -282,38 +285,37 @@ Every step stops on the first unexpected value. A `STOP` line means do not conti
 1. Owner prerequisites. None of them changes Vanta data:
    - The Clerk Supabase integration is on, and `--mode claims` printed `VERIFIED role claim`.
    - The `vanta-production` secret key exists, and `--mode check-key` passed in this session.
-   - The zone owner has confirmed that `vanta.athletehouze.com` holds no record.
-2. Add the vanta Firewall rule `vanta-canary-only` in Vercel → vanta → Firewall → Configure:
-   - If the hostname equals `vanta.athletehouze.com` and the IP address is not the operator's public IP, deny.
-   - Publish the rule.
-3. Attach the domain:
-
-   ```powershell
-   npx vercel domains add vanta.athletehouze.com vanta
-   ```
-
-   The owner then adds, in Cloudflare → `athletehouze.com` → DNS → Records, the record the vanta domain page shows: `CNAME` `vanta` → `cname.vercel-dns.com`, set to DNS only, with TTL Auto. No other record is edited. Wait until Vercel shows the domain as valid with a certificate. From a non-allowlisted network the hostname must return the Firewall deny page. Until Phase 7 it serves the current build only to the operator.
-4. Confirm `git rev-parse HEAD` equals `$sha`, and `git status` shows no tracked changes.
-5. Confirm `origin/main` is still `f5e2b4029c9c1fa4429239edc3fd42442601a602` and production health returns that SHA.
-6. Run the read-only census and compare it with the manifest:
+   - The zone owner has confirmed that `vanta.athletehouze.com` and `vanta-canary.athletehouze.com` hold no record.
+2. Leave route `vanta-launch-hold` enabled and unstaged. Do not attach `vanta.athletehouze.com` or `vanta-canary.athletehouze.com`. Do not add a firewall rule. Do not change `ssoProtection.deploymentType` from `all_except_custom_domains`. The private canary proposal is [`08-production-canary-access.md`](08-production-canary-access.md).
+3. Confirm `git rev-parse HEAD` equals `$sha`, and `git status` shows no tracked changes.
+4. Confirm `origin/main` is still `f5e2b4029c9c1fa4429239edc3fd42442601a602` and production health returns that SHA.
+5. Run the read-only census and compare it with the manifest:
 
    ```powershell
    node scripts/identity/clean-slate-reset.mjs --target production --mode census
    ```
 
-7. Announce the maintenance window. During it, Vanta sign-in, uploads, and coach work are unavailable.
+6. Announce the maintenance window. During it, Vanta sign-in, uploads, and coach work are unavailable.
 
 ### Phase 1: write freeze
 
 ```powershell
-node scripts/identity/data-api-freeze.mjs --target production --action freeze --sha $sha
+node scripts/identity/legacy-write-freeze.mjs --target production --action inspect --sha $sha
+node scripts/identity/legacy-write-freeze.mjs --target production --action dry-run --sha $sha
+node scripts/identity/legacy-write-freeze.mjs --target production --action freeze --sha $sha --state freeze-state.json
 ```
 
-This removes `public` from the PostgREST exposed schemas. Every table read and write by the old app, anonymous or signed in, returns an error. The command proves the freeze with an anonymous table read that must fail. It refuses unless the exposed schemas are exactly `public,graphql_public`.
+`inspect` and `dry-run` do not call Supabase. `freeze` reads the live catalogs first and fails closed if any writer is uncontrolled. It then applies the controls in [`07-legacy-write-freeze.md`](07-legacy-write-freeze.md): empty exposed schema `vanta_freeze`, grant revoke, storage trigger, signup and password-provider disable, session and refresh-token deletion, and legacy API keys disabled. It writes the captured prior settings to `freeze-state.json`.
 
-Storage and the old Supabase Auth sign-in stay reachable. The phases below cover them.
+Session and refresh-token deletion is irreversible. An already issued access token stays valid until it expires; the revoke and trigger cover that window. Do not treat a generic HTTP error as proof.
 
-**Pre-deletion rollback.** Up to this point no data has been deleted. To abort, run `--action restore`. The anonymous read returns 200 and the old app works again on `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`.
+**Pre-deletion rollback.** Up to this point no application rows, Storage objects, or Auth users have been deleted. To abort:
+
+```powershell
+node scripts/identity/legacy-write-freeze.mjs --target production --action restore --sha $sha --state freeze-state.json
+```
+
+Restore returns the captured schema, grants, policies, provider booleans, and legacy-key flag. It does not recreate sessions. The old app on `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` can write again only after restore, and existing browsers must sign in again.
 
 ### Phase 2: clean the legacy dataset (irreversible)
 
@@ -413,7 +415,7 @@ If the build fails, `main` and production still serve `f5e2b40`, with the data a
 ### Phase 8: open the Data API and run canaries
 
 ```powershell
-node scripts/identity/data-api-freeze.mjs --target production --action restore --sha $sha
+node scripts/identity/legacy-write-freeze.mjs --target production --action restore --sha $sha --state freeze-state.json
 ```
 
 Do not disable `vanta-launch-hold`. The custom domain is not the canary entry while that route is the public control. From the protected deployment URL, using founder-authorized canary Clerk accounts on the production instance, verify each of these:
@@ -461,8 +463,8 @@ After that, with founder approval, disable the Supabase Auth email provider and 
 
 **Before Phase 2.** Rollback is complete. Restore the Data API, and production stays on `f5e2b40` / `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv` with its data intact. The Phase 0 configuration can stay in place or be removed without affecting data:
 
-- the Firewall rule
-- the `vanta.athletehouze.com` domain and its CNAME
+- deployment protection, which this runbook does not change in Phase 0
+- route `vanta-launch-hold`, which stays enabled
 - the dedicated Clerk key, which can be revoked in the Clerk Dashboard
 - the Clerk Supabase integration, whose only effect is the `role` claim
 
@@ -513,7 +515,7 @@ Forward fixes by phase:
    > - the production issuer `https://clerk.athletehouze.com`
    > - Supabase third-party auth for it
    > - the Vercel Production Clerk variables from instance `ins_3HYmt6ZkQLTZKxfI33I50KzFc66` using the dedicated `vanta-production` key (fingerprint \<fp\>), and removal of `SUPABASE_JWT_SECRET`
-   > - the `vanta-canary-only` Firewall rule, attaching `vanta.athletehouze.com` to the vanta project, and redirecting `vanta-beta.vercel.app` to it
+   > - no attachment of `vanta.athletehouze.com` or `vanta-canary.athletehouze.com`, and no change to route `vanta-launch-hold`
    > - fast-forwarding `main`
    >
    > I understand that deleted data cannot be restored.
