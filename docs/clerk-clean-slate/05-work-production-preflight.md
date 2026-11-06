@@ -1,6 +1,6 @@
 # Vanta production preflight — 2026-11-05
 
-Status: NO-GO. No production data, migrations, Clerk configuration, environment variables, DNS, domains, or public deployment changed during this review.
+Status: NO-GO. The later checkpoint is [`06-release-checkpoint.md`](06-release-checkpoint.md). No production data, migrations, Clerk configuration, environment variables, DNS, domains, or public deployment changed during this review.
 
 This addendum governs the release order where it differs from 04-production-cutover.md. It does not authorize a reset.
 

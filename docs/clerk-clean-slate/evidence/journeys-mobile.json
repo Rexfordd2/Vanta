@@ -1,0 +1,15 @@
+{
+  "appVersion": "ee965454307a63020bcf9fc1fba54b8cb2d76f1a",
+  "baseURL": "https://vanta-l8yinexky-athleteledger.vercel.app",
+  "project": "mobile",
+  "journeys": [
+    {
+      "name": "mobile layout",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    }
+  ],
+  "screenshots": [
+    "docs/clerk-clean-slate/evidence/mobile-home.png"
+  ]
+}

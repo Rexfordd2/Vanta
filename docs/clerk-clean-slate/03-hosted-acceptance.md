@@ -2,6 +2,8 @@
 
 Decision: **PASS** for the isolated preview.
 
+The current candidate is recorded in [`06-release-checkpoint.md`](06-release-checkpoint.md). The sections below are earlier runs. They are not the acceptance result for `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`.
+
 Production was not changed. This result does not authorize a production reset.
 
 ## Tested deployment
