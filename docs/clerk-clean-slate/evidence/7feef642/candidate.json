@@ -1,0 +1,13 @@
+{
+  "previousAcceptedSha": "ee965454307a63020bcf9fc1fba54b8cb2d76f1a",
+  "previousDeployment": "dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV",
+  "previousAcceptance": "second full run 13 passed; first full run 10 passed, 1 network failure, 2 not run",
+  "gateSha": "7feef642c82f59c603222a7caf10ece746beac6b",
+  "deploymentId": "dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb",
+  "previewUrl": "https://vanta-gcvv6bihv-athleteledger.vercel.app",
+  "health": "200, appVersion matches gateSha, binding isolated-preview, violations none",
+  "unprotectedHealth": "302 and did not return the app version",
+  "hostedAcceptance": "13 passed, 0 failed, 3.6m, first full run",
+  "productionVersion": "f5e2b4029c9c1fa4429239edc3fd42442601a602",
+  "note": "Untracked so the tested commit stays the gate SHA. The ee965 journey files remain the committed historical record."
+}

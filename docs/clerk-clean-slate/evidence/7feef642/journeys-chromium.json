@@ -1,0 +1,75 @@
+{
+  "appVersion": "7feef642c82f59c603222a7caf10ece746beac6b",
+  "baseURL": "https://vanta-gcvv6bihv-athleteledger.vercel.app",
+  "project": "chromium",
+  "journeys": [
+    {
+      "name": "anonymous protected routes and retired password signup",
+      "status": "PASS",
+      "detail": "https://vanta-gcvv6bihv-athleteledger.vercel.app/login?error=password-login-retired"
+    },
+    {
+      "name": "athlete A sign-in, return, sign-out, sign-in",
+      "status": "PASS",
+      "detail": "https://vanta-gcvv6bihv-athleteledger.vercel.app/app"
+    },
+    {
+      "name": "athlete A and athlete B profiles",
+      "status": "PASS",
+      "detail": "both profiles saved"
+    },
+    {
+      "name": "coach and administrator provisioning",
+      "status": "PASS",
+      "detail": "verified email saved and an authenticated home opened"
+    },
+    {
+      "name": "trusted server role grant",
+      "status": "PASS",
+      "detail": "coach and admin roles stored"
+    },
+    {
+      "name": "coach and administrator boundaries",
+      "status": "PASS",
+      "detail": "coach internal 200; admin https://vanta-gcvv6bihv-athleteledger.vercel.app/internal/dashboard"
+    },
+    {
+      "name": "ownership, guardian families, guessed id, and role change",
+      "status": "PASS",
+      "detail": "cross status 200; grant status 404; anon 200"
+    },
+    {
+      "name": "keyboard, settings error, upload cancellation",
+      "status": "PASS",
+      "detail": "no storage request"
+    },
+    {
+      "name": "no-person assessment",
+      "status": "PASS",
+      "detail": "storage 200; Awaiting coach review. This page updates automatically when your coach publishes your result. COULD NOT CONFIDENTLY GRAD"
+    },
+    {
+      "name": "human movement, coach-private storage, expired playback",
+      "status": "PASS",
+      "detail": "storage 200; result 949a399a-ae09-4987-a285-1a54f05d5155; public 400; expired 400; buckets [{\"id\":\"music-tracks\",\"public\":false},{\"id\":\"rep-thumbnails\",\"public\":false},{\"id\":\"rep-videos\",\"public\":false}]"
+    },
+    {
+      "name": "revoked link and expired token",
+      "status": "PASS",
+      "detail": "revoked profile null; expired HTTP 200; profile null"
+    },
+    {
+      "name": "verified email persisted",
+      "status": "PASS",
+      "detail": "profile email matches the Clerk primary address"
+    }
+  ],
+  "screenshots": [
+    "docs/clerk-clean-slate/evidence/retired-password.png",
+    "docs/clerk-clean-slate/evidence/athlete-a-home.png",
+    "docs/clerk-clean-slate/evidence/coach-boundary.png",
+    "docs/clerk-clean-slate/evidence/administrator-home.png",
+    "docs/clerk-clean-slate/evidence/no-person-ungraded.png",
+    "docs/clerk-clean-slate/evidence/human-result.png"
+  ]
+}

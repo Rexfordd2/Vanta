@@ -16,7 +16,7 @@ The release candidate, the guarded tooling, and the data manifest are ready. The
 
 ## Release candidate
 
-The candidate is the commit on `release/vanta-clerk-clean-slate` that adds this file. Its full SHA is reported with the preflight result, and it must equal `git rev-parse HEAD` on the machine that runs the cutover. The guarded scripts refuse any other checkout.
+The execution checkout is `7feef642c82f59c603222a7caf10ece746beac6b` on `release/vanta-clerk-clean-slate`. Set `$sha` to that value. Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`: that commit passed an earlier hosted acceptance and does not contain the scoped canary cleanup. The guarded scripts refuse a different checkout. The current packet is [`06-release-checkpoint.md`](06-release-checkpoint.md).
 
 Application source is unchanged since the tested commit `b7abdda84739e24e49cd1caa50eb6f4f8d16e272`. Commits after it change only these:
 
@@ -41,7 +41,7 @@ Hosted acceptance on the isolated preview. Each deployment returned `/api/health
 | `961a716057a505cd1bb2160853828c5020e7f35b` | `dpl_EPFNmGgU2cME1vGKVY6Vx9jR6tsU` | 13 passed, 0 skipped |
 | `b4660579a6af1434157cd81d575051c892324c69` | `dpl_EWmeHonMky6kQiUzKMvBs8atBSgL` | 13 passed, 0 skipped |
 
-The final candidate is checked again the same way. A file cannot name the commit that contains it, so that deployment, its health, and its Playwright result are reported with the preflight result.
+The repair candidate `7feef642c82f59c603222a7caf10ece746beac6b` was checked the same way. Its deployment, health, and 13/13 Playwright result are in the checkpoint. The rows above are earlier runs.
 
 ## Production Clerk configuration
 
@@ -133,9 +133,9 @@ Checked on 2026-11-05. Only reads were made, apart from minting one 60-second se
 - **Credentials.** No credential here can read or edit the zone's records. The wrangler login expired on 2026-10-30 and had only `zone:read`. The Cloudflare value in the Athlete Houze preview env is not a valid API token.
 - **Clerk compatibility.** The instance accepts every subdomain of its primary domain. `vanta.athletehouze.com` therefore uses the same publishable key and Frontend API, with no satellite domain and no Clerk domain change.
 - **Protected first deployment.** Nobody should reach a half-configured sign-in:
-  - Before the domain is attached, add a vanta project Firewall rule named `vanta-canary-only`. It denies every request whose hostname is `vanta.athletehouze.com` unless it comes from the operator's IP address.
+  - The public hold that exists today is project route `vanta-launch-hold` on `GET /v1/projects/prj_Qd449WdKWObCAZZlOScQgmzeIFGl/routes`, not a firewall rule. Leave it enabled. Do not add or remove a rule as part of this runbook until a separate decision attaches the domain. Live DNS, TLS, and request routing for that hostname are unverified.
   - When the Clerk build is published, set `vanta-beta.vercel.app` to redirect (308) to `https://vanta.athletehouze.com`. Production Clerk keys cannot work on the `vercel.app` host.
-  - Until the canaries pass, the public sees a Vercel deny page, and the operator sees the app. The rule is removed when Vanta opens.
+  - Do not disable `vanta-launch-hold` when canaries finish. Opening the hostname is a separate decision. Live DNS, TLS, and routed requests are still unverified, so this runbook does not claim the public already sees a deny page.
 
 ### Shared Clerk
 

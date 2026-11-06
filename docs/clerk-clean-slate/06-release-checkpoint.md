@@ -6,9 +6,9 @@
 
 This checkpoint is evidence. It is not cutover approval and it does not request the deletion phrase.
 
-Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` for execution. That SHA is the previous accepted application. It does not contain the scoped canary cleanup. Checking it out would discard the repair.
+**Execution checkout and approval SHA:** `7feef642c82f59c603222a7caf10ece746beac6b`
 
-The cutover gate is the commit that contains `scripts/identity/canary-cleanup.mjs` and this corrected checkpoint. Read that SHA with `git rev-parse HEAD` on that commit, and require the same value from the protected Preview `/api/health` `appVersion`. This file cannot name its own commit. A later uncommitted evidence note may record the deployed SHA; that note is not a different application commit.
+Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`. That SHA is the previous accepted application. It does not contain the scoped canary cleanup. Cutover commands use `7feef642c82f59c603222a7caf10ece746beac6b` as `$sha`. A documentation commit after that SHA is a record of it, not a replacement checkout.
 
 No production rows, Storage objects, Auth users, schema migrations, Clerk keys, Vercel Production variables, DNS records, domains, or project routes were changed. The launch-hold route was read and left in place.
 
@@ -17,17 +17,20 @@ No production rows, Storage objects, Auth users, schema migrations, Clerk keys, 
 | Item | Value |
 | --- | --- |
 | Branch | `release/vanta-clerk-clean-slate` |
+| Repair commit | `7feef642c82f59c603222a7caf10ece746beac6b` |
+| Push status | That commit is on `origin/release/vanta-clerk-clean-slate`. `main` was not pushed. |
+| Protected Preview deployment | `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb` |
+| Preview URL | `https://vanta-gcvv6bihv-athleteledger.vercel.app` |
+| Repair preview health | HTTP 200, `appVersion` equals `7feef642c82f59c603222a7caf10ece746beac6b`, `dataBinding.binding` is `isolated-preview`, violations empty. An unprotected request returned 302 and did not serve that version. |
 | Previous accepted application SHA | `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` |
-| Previous preview deployment | `dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV` |
-| Cutover gate SHA | The commit containing this checkpoint and `scripts/identity/canary-cleanup.mjs`. Not `ee965454`. |
-| Preview URL | `https://vanta-l8yinexky-athleteledger.vercel.app` |
+| Previous preview deployment | `dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV` at `https://vanta-l8yinexky-athleteledger.vercel.app` |
 | Previous preview health | HTTP 200, `appVersion` equals `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`, `dataBinding.binding` is `isolated-preview`, violations empty |
 | Preview database | `nbwzzvqxrfsmoyzpkzua`, migration head `20261105194917`, 0 `auth.users`, 0 public buckets |
 | Preview Clerk | Development `ins_3GYAK6bsIe9UcGNKQcTJZyABKox`, issuer `outgoing-mite-62.clerk.accounts.dev` |
 | Production app | `https://vanta-beta.vercel.app`, HTTP 200, SHA `f5e2b4029c9c1fa4429239edc3fd42442601a602`, deployment `dpl_4AWgAyrEJipaM4N7WdXkmkbcVeiv`, no preview binding |
 | Production project | `puwjpnmlfwaxtrjtxxsj`, name Vanta, `us-east-2` |
 
-The local branch was one commit behind origin. It was fast-forwarded to `ee965454`. That commit makes the cutover CLIs executable on Linux and counts only the two enabled `storage.protect_delete()` triggers. It does not change application source.
+`ee965454` is the earlier tooling commit that was fast-forwarded onto this branch. It makes the cutover CLIs executable on Linux and counts only the two enabled `storage.protect_delete()` triggers. It is not the execution checkout.
 
 ## Hosted acceptance
 
@@ -44,7 +47,15 @@ Fixtures already on this machine, unchanged: `tmp/e2e-no-person.mp4` (2.0s, 640x
 | First full run | 10 passed, 1 failed, 2 did not run, 0 skipped. The failure was `net::ERR_NETWORK_IO_SUSPENDED` during navigation, before an assertion. This is not acceptance. |
 | Second full run | **13 passed, 0 failed, 0 blocked, 0 skipped** (3.9m). Exit 0. |
 
-The second run is the preserved 13/13 acceptance record for `ee965454`. It is not the acceptance record for the repair commit. Journey files: `evidence/journeys-chromium.json`, `evidence/journeys-mobile.json`. Mobile overflow was 0px. The first run stays in this table so it is not collapsed into the pass.
+The second run is the preserved 13/13 acceptance record for `ee965454`. Journey files: `evidence/journeys-chromium.json`, `evidence/journeys-mobile.json`. Mobile overflow was 0px. The first run stays in this table so it is not collapsed into the pass.
+
+The repair commit received its own complete run, once, against `https://vanta-gcvv6bihv-athleteledger.vercel.app`:
+
+| Run | Result |
+| --- | --- |
+| `7feef642` full hosted suite | **13 passed, 0 failed, 0 skipped** (3.6m). Exit 0. |
+
+Evidence: `evidence/7feef642/journeys-chromium.json`, `evidence/7feef642/journeys-mobile.json`, `evidence/7feef642/candidate.json`. Mobile overflow was 0px. That run was not repeated after the background jobs finished.
 
 ## Clerk
 
@@ -81,7 +92,7 @@ Exception list: `evidence/retention-exceptions.json`, SHA-256 `4584F1E79A586BBA7
 Do not send the deletion approval phrase. These facts are the packet.
 
 1. **Project.** `puwjpnmlfwaxtrjtxxsj` only.
-2. **Release SHA.** The gate is the repair commit, not `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`. The previous accepted application remains that SHA, deployment `dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV`, second full run 13/13. The first full run (10 passed, 1 network failure, 2 not run) is not acceptance.
+2. **Release SHA.** `7feef642c82f59c603222a7caf10ece746beac6b`, deployment `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb`, 13/13. The previous accepted application remains `ee965454307a63020bcf9fc1fba54b8cb2d76f1a`, deployment `dpl_6yuHw5fUUuWm5BhTaqg4t2yTK9YV`, second full run 13/13. Its first full run (10 passed, 1 network failure, 2 not run) is not acceptance.
 3. **Manifest.** The file and hash above. The 2026-11-06 recount matches it. The reset stops unless a fresh recount still matches, except the two drift tables.
 4. **Retention.** Unresolved. The exception file is the whole Auth population.
 5. **Recovery.** Point-in-time recovery is off. The backup list is empty. WAL-G is enabled. Supabase CLI on this machine is 2.75.0. The encrypted copy at `%LOCALAPPDATA%\VantaSecurityBackup` was not opened and must not be restored. An application rollback does not restore deleted rows, objects, or Auth users.
@@ -118,18 +129,31 @@ Re-read on 2026-11-06: point-in-time recovery is off, WAL-G is enabled, and the 
 
 ## Scoped cleanup proof
 
-`node --test scripts/identity/canary-cleanup.test.mjs` passed on disposable Postgres at `127.0.0.1:5434`, database `canary_proof`. That database is not production and not `nbwzzvqxrfsmoyzpkzua`. The canary profile, its session, capture, pose frame, music row, Clerk link, and role grant were removed. An unrelated athlete's profile, session, capture, frame, music row, and Clerk link stayed. An unrelated storage object and an orphan object stayed. The movement catalog, allowed issuer, migration row, database role, and row-security policy stayed. An `auth.users` row stayed, and no cleanup statement referenced `auth.users`. A malformed subject, a missing subject, and an extra canary frame were rejected before any cleanup mutation. An injected storage failure and an injected row failure stopped without deleting the unrelated athlete; the retry deleted only the remaining canary keys and rows. `npx vitest run src/tests/clean-slate-reset-plan.test.ts` passed 7 tests. `node --test scripts/identity/cutover-entrypoints.test.mjs` passed 6 tests.
+`node --test scripts/identity/canary-cleanup.test.mjs`: **2 passed, 0 failed**. Database `canary_proof` on `127.0.0.1:5434` only. Production `puwjpnmlfwaxtrjtxxsj` and preview `nbwzzvqxrfsmoyzpkzua` were not used. The cluster was stopped afterward and its data directory removed. Port 5434 is closed. The Postgres processes still listening are the installed service on port 5433, which these tests did not contact. No canary-test process remains.
+
+The two tests already cover the required assertions. No extra test was added.
+
+| Required assertion | Where it is exercised |
+| --- | --- |
+| Scoped deletion | The successful plan lists two canary storage keys. After the final apply, canary profile count is 0 and a replan has no remaining row or storage deletions. |
+| Unrelated athlete and Storage preservation | Athlete B's profile, session, capture, frame, music row, and Clerk link stay at 1. B's object and the orphan object stay at 1. Apply SQL must not contain B's id or the orphan key. The app music preset stays. |
+| Invalid-scope rejection | Subject `none` is rejected. A missing subject is rejected, and applying that plan throws before the remover runs. An extra canary pose frame is rejected while that row is still present; the fingerprint matches the pre-mutation snapshot. A CLI canary cleanup with no inventory exits 2 with `canary inventory is required`. An uncovered foreign key is rejected by `uncoveredForeignKeys`. |
+| Retry safety | The first apply deletes one canary object and stops on the second. The canary profile and athlete B remain. The next plan's only storage key is the remaining canary object. A forced pose-frame failure stops with that frame still present. The following plan has no storage deletions and no B ids. The empty replan after success does not grow the scope. |
+| Full reset and Auth deletion excluded | `canaryCleanupCallsFullReset()` is false. The canary branch returns before `removeStorage`, and that branch does not mention `removeStorage`, `resetBlock`, or `removeAuthUsers`. Apply SQL does not mention `auth.users`. The Auth user count stays 1. Athlete B's Clerk link stays. |
+
+`npx vitest run src/tests/clean-slate-reset-plan.test.ts` passed 7 tests. `node --test scripts/identity/cutover-entrypoints.test.mjs` passed 6 tests. Those regression counts were not rerun for this consolidation.
 
 ## Canary access
 
-Configured protection, inspected and preserved:
+Configured route, found on the project routes API and left unchanged:
 
-- Project `prj_Qd449WdKWObCAZZlOScQgmzeIFGl`, route id `vanta-launch-hold`, name "Vanta launch hold".
+- `GET /v1/projects/prj_Qd449WdKWObCAZZlOScQgmzeIFGl/routes?teamId=team_3afvMrd9BHXAk9ULFIuSRIfo` returned route id `vanta-launch-hold`.
 - `enabled: true`, `staged: false`, `src: ^/.*$`, host condition type `host` and value `vanta.athletehouze.com`.
 - Status 503, `Cache-Control: no-store`, `Retry-After: 3600`.
 - Route version `9eb6a48c-9355-48a0-bc8e-088b91c1d3ef`.
+- `routing-rules`, `routing`, `security/config`, and `protection` returned 404. The firewall active config is not this hold.
 
-This is not live DNS or TLS proof. `vanta.athletehouze.com` does not resolve. The project domain list contains only `vanta-beta.vercel.app`. Vercel reports the hostname misconfigured, with no A or CNAME. No public request reaches the 503 until the name resolves and the domain is attached. The Vercel firewall active-config request remains 404. SSO is `all_except_custom_domains`, so deployment protection would not cover that custom domain after it is attached.
+Live domain protection is unverified. `vanta.athletehouze.com` does not resolve, it is not an attached project domain, and no DNS, TLS, or routed request to that hostname was tested. The Vercel firewall active-config request remains 404. SSO is `all_except_custom_domains`, so deployment protection would not cover that custom domain after it is attached.
 
 Procedure, without exposing the application:
 

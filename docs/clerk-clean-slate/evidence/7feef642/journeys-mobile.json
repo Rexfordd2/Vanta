@@ -1,0 +1,15 @@
+{
+  "appVersion": "7feef642c82f59c603222a7caf10ece746beac6b",
+  "baseURL": "https://vanta-gcvv6bihv-athleteledger.vercel.app",
+  "project": "mobile",
+  "journeys": [
+    {
+      "name": "mobile layout",
+      "status": "PASS",
+      "detail": "overflow 0px"
+    }
+  ],
+  "screenshots": [
+    "docs/clerk-clean-slate/evidence/mobile-home.png"
+  ]
+}
