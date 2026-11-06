@@ -8,7 +8,9 @@ This checkpoint is evidence. It is not cutover approval and it does not request 
 
 **Prior accepted candidate:** `7feef642c82f59c603222a7caf10ece746beac6b`
 
-**Execution checkout:** the commit on `release/vanta-clerk-clean-slate` that adds `scripts/identity/legacy-write-freeze.mjs`. Its literal SHA is recorded with the protected Preview evidence after this commit. This file cannot contain its own SHA. A later documentation branch is a record, not a replacement checkout.
+**Execution checkout and approval SHA:** `7cd81655084ce46cf886063a26b26208294acb5c`
+
+That commit adds `scripts/identity/legacy-write-freeze.mjs`. This documentation branch records it. It is not a replacement checkout. `origin/release/vanta-clerk-clean-slate` stays on that SHA.
 
 Do not check out `ee965454307a63020bcf9fc1fba54b8cb2d76f1a` or treat `7feef642c82f59c603222a7caf10ece746beac6b` as the execution checkout. Both remain accepted evidence for the builds they name. Cutover and freeze commands use the execution SHA as `$sha`. The cutover phrase does not activate the freeze. The freeze phrase is `APPROVE VANTA LEGACY WRITE FREEZE puwjpnmlfwaxtrjtxxsj <execution SHA>`. Neither phrase is requested while retention is unresolved.
 
@@ -19,8 +21,12 @@ No production rows, Storage objects, Auth users, schema migrations, Clerk keys, 
 | Item | Value |
 | --- | --- |
 | Branch | `release/vanta-clerk-clean-slate` |
+| Execution commit | `7cd81655084ce46cf886063a26b26208294acb5c` |
+| Execution preview | `dpl_Aknwj4KqVHCVw58PYtqxCY1jTVcm` at `https://vanta-jziaz38cf-athleteledger.vercel.app` |
+| Execution preview health | HTTP 200, `appVersion` equals `7cd81655084ce46cf886063a26b26208294acb5c`, `dataBinding.binding` is `isolated-preview`, violations 0. An unprotected request returned 302. |
+| Execution hosted suite | 13 passed, 0 failed, 0 skipped, 4.3m. Evidence: `evidence/7cd8165/`. Mobile overflow was 0px. |
 | Prior accepted repair commit | `7feef642c82f59c603222a7caf10ece746beac6b` |
-| Push status | `7feef642c82f59c603222a7caf10ece746beac6b` is the prior `origin/release/vanta-clerk-clean-slate` tip. `main` was not pushed. |
+| Push status | `origin/release/vanta-clerk-clean-slate` is `7cd81655084ce46cf886063a26b26208294acb5c`. `main` was not pushed. |
 | Prior protected Preview deployment | `dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb` |
 | Preview URL | `https://vanta-gcvv6bihv-athleteledger.vercel.app` |
 | Repair preview health | HTTP 200, `appVersion` equals `7feef642c82f59c603222a7caf10ece746beac6b`, `dataBinding.binding` is `isolated-preview`, violations empty. An unprotected request returned 302 and did not serve that version. |

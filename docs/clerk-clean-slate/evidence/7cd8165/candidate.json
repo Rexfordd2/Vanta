@@ -1,0 +1,17 @@
+{
+  "previousAcceptedSha": "7feef642c82f59c603222a7caf10ece746beac6b",
+  "previousDeployment": "dpl_55oCsvn7xi5vYGXDKAduJvS3E8Sb",
+  "previousAcceptance": "13 passed, 0 failed, 0 skipped, 3.6m",
+  "gateSha": "7cd81655084ce46cf886063a26b26208294acb5c",
+  "deploymentId": "dpl_Aknwj4KqVHCVw58PYtqxCY1jTVcm",
+  "previewUrl": "https://vanta-jziaz38cf-athleteledger.vercel.app",
+  "health": "200, appVersion matches gateSha, binding isolated-preview, violations 0",
+  "unprotectedHealth": "302 and did not return the app version",
+  "hostedAcceptance": "13 passed, 0 failed, 0 skipped, 4.3m",
+  "freezeRehearsal": "17 passed on 127.0.0.1:54421, sessionsRestored false",
+  "freezeUnitTests": "14 passed",
+  "entrypointTests": "10 passed",
+  "cleanupTests": "not rerun; prior disposable proof remains 2 passed for 7feef642",
+  "productionVersion": "f5e2b4029c9c1fa4429239edc3fd42442601a602",
+  "note": "Published on docs/vanta-7cd8165-evidence. The release checkout remains gateSha. 7feef642 evidence stays the prior accepted record."
+}
