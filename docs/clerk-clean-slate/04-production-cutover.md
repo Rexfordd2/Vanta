@@ -258,10 +258,10 @@ Storage objects cannot be deleted with SQL. `storage.protect_delete()` blocks th
 | Data API freeze | Preview | Anon table read went from 200 to 404 when frozen and back to 200 when restored. Health stayed 200. |
 | Production-shaped reset | Local, rebuilt to head `20261104173740` with legacy-shaped rows | The rollback rehearsal deleted all rows inside the transaction and left the counts unchanged. The real SQL reset committed, leaving 0 profiles and 0 captures, and the catalog unchanged. |
 | Clerk migrations after the reset | Local | All three applied to the empty dataset. Head `20261105194917`. 0 policies reference `auth.uid()`, 12 storage policies use the Clerk profile, 3 role-lock triggers and 2 storage delete guards are present, and there are 0 public buckets. |
-| Canary cleanup | Local, Clerk schema | The provisioned canary link, grant, and profile went to 0. The issuer and the catalog were kept. |
+| Canary cleanup | Local, Clerk schema | Historical unscoped rehearsal: the provisioned canary link, grant, and profile went to 0. That path is retired. The scoped proof is `scripts/identity/canary-cleanup.test.mjs`. |
 | Guarded migration runner | Local, rebuilt at head `20261104173740` | It refused a dataset with legacy rows. After the reset, the dry run listed exactly the three migrations, the apply succeeded, and it printed `VERIFIED Clerk schema`. |
 | Key and claim checks | Production Clerk, read-only plus one 60-second token | The Athlete Houze key was identified as the production instance and refused as not dedicated. The claim check reported `role` absent. |
-| Refusals | Production | `execute`, `canary-cleanup`, `freeze`, the migration dry run, `register-issuer`, and `store-vercel` each printed `STOP founder approval phrase missing or different`. Production is unchanged: exposed schemas `public,graphql_public`, anon read 200. |
+| Refusals | Production | `execute`, `canary-cleanup`, `freeze`, the migration dry run, `register-issuer`, and `store-vercel` each printed `STOP founder approval phrase missing or different`. Production is unchanged: exposed schemas `public,graphql_public`. An anonymous table request can return HTTP 200 with an empty body; that status alone is not row exposure. See the checkpoint. |
 
 The local Auth service (CLI 2.75) rejects service tokens, so the Storage and Auth API steps were rehearsed on the preview, not locally. Locally, the script stopped at the Storage API step before deleting any rows.
 
@@ -352,15 +352,15 @@ The runner refuses unless all of these hold:
 
 After the push it must print `VERIFIED Clerk schema`. That covers head `20261105194917`, `vanta_identity` present, 0 policies on `auth.uid()`, the storage identity policies, 3 role-lock triggers, 2 storage delete guards, and 0 public buckets.
 
-### Phase 4: post-migration sweep
+### Phase 4: confirm the dataset is still empty
 
-A legacy Supabase Auth access token can stay valid for up to 3600 seconds after its user is deleted. Until Phase 3 replaced the storage policies, such a token could still upload. Sweep again now that only Clerk profiles can pass the policies:
+A legacy Supabase Auth access token can stay valid for up to 3600 seconds after its user is deleted. Until Phase 3 replaced the storage policies, such a token could still upload. Confirm the dataset is still empty after that window. Do not use canary cleanup as that sweep. Canary cleanup rejects a missing or empty subject list, and it is not a full reset.
 
 ```powershell
-node scripts/identity/clean-slate-reset.mjs --target production --mode canary-cleanup --sha $sha --canary-subs none
+node scripts/identity/clean-slate-reset.mjs --target production --mode census
 ```
 
-The script refuses unless all of these hold: the head is `20261105194917`, the freeze is active, there are 0 auth users, and no Clerk link exists outside the listed subjects. It must print `VERIFIED clean dataset`. This is the clean dataset that the first production Clerk account starts from.
+Census must show head `20261105194917`, 0 auth users, and 0 rows in the reset tables. The first production Clerk account starts from that census.
 
 ### Phase 5: register the production issuer
 
@@ -406,7 +406,7 @@ git push origin "${sha}:refs/heads/main"
 
 This is a fast-forward, not a force push. If Git refuses it, stop. While the build runs, set `vanta-beta.vercel.app` to redirect with 308 to `https://vanta.athletehouze.com`, in Vercel → vanta → Settings → Domains. Old links then reach the protected domain instead of a sign-in that cannot work there.
 
-Wait for the Production deployment to be Ready. Then, from the operator IP, confirm `https://vanta.athletehouze.com/api/health` returns 200 with `appVersion` equal to `$sha` and no preview binding. From any other network the domain must still return the Firewall deny page.
+Wait for the Production deployment to be Ready. Do not attach `vanta.athletehouze.com` as part of this phase. The configured public control is the project route `vanta-launch-hold` (exact host, HTTP 503), not a firewall rule. Leave that route enabled and unstaged. Health for the approved SHA is read from the protected deployment URL until a separate decision attaches the domain. Attaching it while the route remains enabled would return 503 for every path on that host.
 
 If the build fails, `main` and production still serve `f5e2b40`, with the data already deleted. Recovery is forward only, as described under [Recovery limits](#recovery-limits).
 
@@ -416,7 +416,7 @@ If the build fails, `main` and production still serve `f5e2b40`, with the data a
 node scripts/identity/data-api-freeze.mjs --target production --action restore --sha $sha
 ```
 
-The Firewall rule still limits `vanta.athletehouze.com` to the operator IP. From that IP, using founder-authorized canary Clerk accounts on the production instance, verify each of these:
+Do not disable `vanta-launch-hold`. The custom domain is not the canary entry while that route is the public control. From the protected deployment URL, using founder-authorized canary Clerk accounts on the production instance, verify each of these:
 
 - **Onboarding and email.** A new Clerk sign-in creates a new profile UUID with the verified Clerk email stored and an `athlete` grant. Signing in again returns the same UUID. An account with no verified email is refused.
 - **Assessments.** A human clip produces a graded result. A clip with no person returns a no-person, ungraded result.
@@ -431,17 +431,18 @@ The Firewall rule still limits `vanta.athletehouze.com` to the operator IP. From
 
 ### Phase 9: canary cleanup, first administrator, open
 
-1. Freeze the Data API again. Remove only the canary data:
+1. Freeze the Data API again. Remove only the inventoried canary run. This is not authorized until the checkpoint says the cleanup proof, acceptance, credentials, domain protection, and retention exceptions are all in place.
 
    ```powershell
-   node scripts/identity/clean-slate-reset.mjs --target production --mode canary-cleanup --sha $sha --canary-subs <canary user_ IDs, comma-separated>
+   node scripts/identity/clean-slate-reset.mjs --target production --mode canary-dry-run --sha $sha --canary-inventory <inventory.json>
+   node scripts/identity/clean-slate-reset.mjs --target production --mode canary-cleanup --sha $sha --canary-inventory <inventory.json>
    ```
 
-   It refuses if any link belongs to a Clerk subject outside that list. It never deletes the Clerk accounts themselves.
+   The inventory names the production issuer `https://clerk.athletehouze.com`, the exact Clerk subjects from that run, their profile ids, the dependent row ids, and the exact storage keys. Dry-run prints a sanitized manifest and does not delete. Execute deletes only rows and keys the planner proved belong to that inventory. It stops on a missing, ambiguous, malformed, or expanded scope. It does not delete `auth.users`, shared Clerk accounts, catalogs, issuers, or migration history, and it does not call the full reset. A partial failure stops. A retry uses the same inventory.
 
 2. Grant the first production administrator with the operator `grant_application_role` call for the founder's Clerk subject.
 
-3. Restore the Data API. Delete the `vanta-canary-only` Firewall rule. Confirm `https://vanta.athletehouze.com` loads from a non-allowlisted network. Announce the Vanta domain.
+3. Restore the Data API. Opening `https://vanta.athletehouze.com` is a separate decision. The public control is project route `vanta-launch-hold`, not a firewall rule. Do not disable that route as part of canary cleanup.
 
 ### Phase 10: post-cutover verification
 

@@ -4,6 +4,8 @@
  *   --mode census    read-only aggregate counts (default)
  *   --mode rehearse  runs the ordered row deletes inside one transaction and always rolls back
  *   --mode execute   Storage API removal, ordered row deletes, Auth Admin API user removal, verification
+ *   --mode canary-dry-run / canary-cleanup
+ *                    deletes one inventoried canary run; never the full reset or auth.users
  *
  * Targets: local (docker supabase_db_vanta), preview (nbwzzvqxrfsmoyzpkzua), production (puwjpnmlfwaxtrjtxxsj).
  * Production execute requires the founder approval phrase, the approved SHA at HEAD, an active
@@ -298,18 +300,6 @@ export function canarySubjects(value) {
   return subjects;
 }
 
-async function canaryCleanupGates(db, args, before) {
-  await approvedFrozenTarget(db, args);
-  if (before.migration_head !== POST_MIGRATION_HEAD || !before.identity_schema) stop("Clerk schema is not the approved post-cutover state");
-  if (before.auth_users !== 0) stop("Supabase Auth users exist after cutover");
-  const allowed = canarySubjects(args["canary-subs"]);
-  if (!allowed) stop("canary Clerk subjects are required");
-  const links = await db.query("select clerk_sub from vanta_identity.clerk_links");
-  const foreign = links.filter((row) => !allowed.includes(row.clerk_sub));
-  if (foreign.length) stop(`${foreign.length} non-canary Clerk link(s) exist`);
-  if ((before.tables["public.profiles"] ?? 0) !== links.length) stop("profiles exist without a canary Clerk link");
-}
-
 async function productionGates(db, args, before) {
   await approvedFrozenTarget(db, args);
   if (before.migration_head !== PRE_MIGRATION_HEAD || before.identity_schema) stop("migration state is not the approved pre-cutover state");
@@ -357,6 +347,21 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const target = args.target;
   if (!["local", "preview", "production"].includes(target)) stop("unknown target");
+  if (args.mode === "canary-dry-run" || args.mode === "canary-cleanup") {
+    const { runCanaryCleanup } = await import("./canary-cleanup.mjs");
+    const db = backend(target);
+    let storageRemover;
+    if (target === "production" && args.mode === "canary-cleanup") {
+      const client = await serviceClient(target, db);
+      storageRemover = async (object) => {
+        if (!BUCKETS.includes(object.bucket) || !String(object.name).includes("/")) throw new Error("storage key refused");
+        const { error } = await client.storage.from(object.bucket).remove([object.name]);
+        if (error) throw new Error("storage delete failed");
+      };
+    }
+    await runCanaryCleanup(db, { ...args, target }, storageRemover);
+    return;
+  }
   const db = backend(target);
   const before = await census(db);
   for (const name of MUST_BE_EMPTY_BEFORE) {
@@ -416,10 +421,9 @@ async function main() {
     return;
   }
 
-  if (args.mode !== "execute" && args.mode !== "canary-cleanup") stop("unknown mode");
+  if (args.mode !== "execute") stop("unknown mode");
   if (target === "preview") stop("preview keeps acceptance evidence");
-  if (target === "production" && args.mode === "execute") await productionGates(db, args, before);
-  if (target === "production" && args.mode === "canary-cleanup") await canaryCleanupGates(db, args, before);
+  if (target === "production") await productionGates(db, args, before);
 
   const client = await serviceClient(target, db);
   await removeStorage(client, db);

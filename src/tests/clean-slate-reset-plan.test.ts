@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   approvalPhrase,
@@ -111,6 +112,20 @@ describe("clean-slate reset plan", () => {
     const sha = "961a716057a505cd1bb2160853828c5020e7f35b";
     expect(approvalPhrase(sha)).toBe(`APPROVE VANTA CLEAN-SLATE CUTOVER ${PRODUCTION_REF} ${sha}`);
     expect(PRODUCTION_REF).toBe("puwjpnmlfwaxtrjtxxsj");
+  });
+
+  it("returns from canary cleanup before the unscoped reset", () => {
+    const source = readFileSync(new URL("../../scripts/identity/clean-slate-reset.mjs", import.meta.url), "utf8");
+    const canary = source.indexOf('args.mode === "canary-dry-run"');
+    const returned = source.indexOf("return;", canary);
+    const wipe = source.indexOf("await removeStorage");
+    expect(canary).toBeGreaterThan(0);
+    expect(returned).toBeGreaterThan(canary);
+    expect(wipe).toBeGreaterThan(returned);
+    const branch = source.slice(canary, returned);
+    expect(branch).not.toContain("removeAuthUsers");
+    expect(branch).not.toContain("resetBlock");
+    expect(branch).not.toContain("removeStorage");
   });
 
   it("scopes canary cleanup to explicit Clerk subjects", () => {

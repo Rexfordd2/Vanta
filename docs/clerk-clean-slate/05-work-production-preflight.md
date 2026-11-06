@@ -54,7 +54,7 @@ This addendum governs the release order where it differs from 04-production-cuto
 4. Apply only 20261105163538, 20261105192723, 20261105194917 in that order and verify schema/security.
 5. Register the production issuer and native provider, verify Production bindings, stage a production-environment build of the approved SHA without automatic domain assignment.
 6. Run the complete canary matrix on an owned hostname behind verified operator-only access. Do not promote a Preview deployment; use the tested Production build.
-7. Cleanup only explicitly identified synthetic Vanta records before real enrollment. Existing broad canary-cleanup refuses non-canary links, but that guard is not a substitute for an effective enrollment freeze.
+7. Cleanup only an inventoried canary run. The old canary mode fell through to the full reset; the scoped path is the one in the checkpoint. A subject-list gate is not a substitute for an enrollment freeze.
 8. Promote only after every acceptance gate passes. Open the hostname and verify legacy-host redirect, TLS, logs, account creation, isolation, mobile behavior and monitoring.
 9. Recount and preserve evidence. Payments and automatic reporting remain off. Recovery after deletion is forward-only unless a separately reviewed, valid recovery mechanism is approved.
 
