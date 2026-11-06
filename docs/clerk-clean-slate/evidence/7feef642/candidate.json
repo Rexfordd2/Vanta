@@ -9,5 +9,6 @@
   "unprotectedHealth": "302 and did not return the app version",
   "hostedAcceptance": "13 passed, 0 failed, 3.6m, first full run",
   "productionVersion": "f5e2b4029c9c1fa4429239edc3fd42442601a602",
-  "note": "Untracked so the tested commit stays the gate SHA. The ee965 journey files remain the committed historical record."
+  "cleanupTests": "scripts/identity/canary-cleanup.test.mjs 2 passed, 0 failed, disposable database canary_proof on 127.0.0.1:5434",
+  "note": "Published on docs/vanta-7feef642-evidence. Execution checkout remains gateSha. The ee965 journey files remain the earlier acceptance record."
 }

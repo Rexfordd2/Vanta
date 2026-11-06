@@ -174,3 +174,5 @@ Owner action. Public DNS was read only. `athletehouze.com` is served by `naomi.n
 4. **Retention.** All 126 Auth accounts are unresolved under the pattern above. State whether any of those accounts, the 5 admin profiles, or the 110 videos is under a contract, notice, privacy request, or legal hold, and whether missing age data blocks deletion. Do not certify the set from email shape, missing age, or inactivity.
 
 The deletion approval phrase is not requested. It waits on this cleanup proof, acceptance of the gate SHA, the dedicated key and continuity check, verified domain protection, resolved retention exceptions, and a fresh deletion manifest.
+
+The PostgREST-only freeze and the production canary address are specified in `07-legacy-write-freeze.md` and `08-production-canary-access.md`. Neither is activated. This documentation branch publishes the record. It is not the execution checkout.
