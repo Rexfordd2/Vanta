@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BRAND } from "@/config/brand";
 import { SkipToContent } from "@/components/shell/skip-to-content";
 import { MarketingSectionsNav } from "@/components/marketing/marketing-sections-nav";
+import { AthleteHouzeReturnBar } from "@/components/marketing/athlete-houze-return-bar";
 import { cn } from "@/lib/utils";
 import {
   marketingHeaderBetaCtaClasses,
@@ -28,6 +29,7 @@ export default function MarketingLayout({
         ringOffset="canvas"
         className="focus:bg-vanta-charcoal focus:text-vanta-white focus:ring-offset-vanta-black"
       />
+      <AthleteHouzeReturnBar />
       <header
         className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-vanta-steel bg-vanta-black/95 px-4 backdrop-blur-sm sm:px-6"
         aria-label="Marketing header"
