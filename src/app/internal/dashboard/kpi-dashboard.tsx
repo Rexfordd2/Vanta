@@ -191,7 +191,7 @@ function aggregatesCountsAllZero(a: AnalyticsAggregates): boolean {
     a.missionsCompleted === 0 &&
     a.coachReviewsCompleted === 0 &&
     a.checkoutsStarted === 0 &&
-    a.checkoutsCompleted === 0
+    a.checkoutSuccessViewsUnverified === 0
   );
 }
 
@@ -235,12 +235,23 @@ function kpiStatsFromAggregates(
       highlight: a.checkoutsStarted > 0 ? "blue" : "neutral",
     },
     {
-      label: "Checkouts completed",
-      value: a.checkoutsCompleted,
-      note: dataNote,
-      highlight: a.checkoutsCompleted > 0 ? "green" : "neutral",
+      label: "Checkout success views (unverified)",
+      value: a.checkoutSuccessViewsUnverified,
+      note: `${dataNote} · browser-reported, not proof of payment`,
     },
   ];
+}
+
+function verifiedPaidSubscriptionsStat(count: number | null): KpiStat {
+  return {
+    label: "Paid subscriptions (Stripe-verified)",
+    value: count ?? "—",
+    note:
+      count === null
+        ? "billing_customers could not be read"
+        : "Active rows in billing_customers · written only by the signed Stripe webhook",
+    highlight: count !== null && count > 0 ? "green" : "neutral",
+  };
 }
 
 function DatabaseAnalyticsSection({
@@ -369,11 +380,17 @@ function DatabaseAnalyticsSection({
             server-side ingestion.
           </p>
         </div>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <StatCard {...verifiedPaidSubscriptionsStat(result.verifiedPaidSubscriptions)} />
+        </div>
       </section>
     );
   }
 
-  const stats = kpiStatsFromAggregates(result.aggregates, note);
+  const stats = [
+    verifiedPaidSubscriptionsStat(result.verifiedPaidSubscriptions),
+    ...kpiStatsFromAggregates(result.aggregates, note),
+  ];
   const unknownEventMix =
     result.fetchedRows > 0 && aggregatesCountsAllZero(result.aggregates);
 
@@ -571,7 +588,7 @@ function DemoModeDashboard({ ws }: { ws: CoachWorkspaceState }) {
     { label: "Missions Completed", value: analyticsKpis.missionsCompleted, note: "This session" },
     { label: "Coach Reviews", value: analyticsKpis.coachReviewsCompleted, note: "This session" },
     { label: "Checkouts Started", value: analyticsKpis.checkoutsStarted, note: "Stripe checkout opens", highlight: analyticsKpis.checkoutsStarted > 0 ? "blue" : "neutral" },
-    { label: "Checkouts Completed", value: analyticsKpis.checkoutsCompleted, note: "Paid subscriptions via Stripe", highlight: analyticsKpis.checkoutsCompleted > 0 ? "green" : "neutral" },
+    { label: "Checkout Success Views", value: analyticsKpis.checkoutSuccessViewsUnverified, note: "Browser-reported · not proof of payment" },
   ];
 
   return (

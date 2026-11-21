@@ -70,7 +70,7 @@ Canonical list (`REQUIRED_FUNNEL_EVENTS` in `src/lib/analytics.ts`):
 | `trial_assigned` | Trial assignment (game mode) | `movementId`, `source` |
 | `trial_completed` | Trial finished | `movementId`, `finalScore`, `passed`, `targetScore`, `sessionCount` |
 | `checkout_started` | Checkout button click | `planKey`, `planName`, `source` |
-| `checkout_completed` | `/checkout/success` beacon, rendered only after the server retrieves the Stripe session and it is a complete, paid subscription checkout for a known plan | `planKey`, `stripeSessionId` |
+| `checkout_completed` | `/checkout/success` beacon, rendered only after the server retrieves the Stripe session and it is a complete, paid subscription checkout for a known plan. Stored by `/api/events` as `checkout_completed_client_reported` (unverified); see §5 Revenue authority | `planKey`, `stripeSessionId` |
 
 Legacy aliases still accepted for continuity: `clip_upload` (≈ `rep_uploaded`), `routed_to_manual_review` (≈ `manual_review_required`), `signup`, `coach_beta_request`.
 
@@ -130,6 +130,15 @@ SELECT indexname FROM pg_indexes WHERE tablename = 'analytics_events';
 ```
 
 RLS enabled; no end-user policies — only service role writes.
+
+### Revenue authority
+
+Anything posted to `/api/events` is browser-reported, so it is never proof of payment.
+
+- Names in `SERVER_AUTHORITATIVE_EVENT_NAMES` (`src/lib/analytics-trust.ts`), currently `checkout_completed`, are stored as `<name>_client_reported` with `verified: false` and `reportedName`. The success-page beacon keeps working as a funnel signal.
+- Dashboards show those rows, and any historical `checkout_completed` rows, as **Checkout success views (unverified)**.
+- **Paid subscriptions (Stripe-verified)** come only from `billing_customers` rows with `provider = 'stripe'`, `subscription_status = 'active'`, and an `external_customer_id`. Only the signature-verified Stripe webhook (`/api/webhooks/stripe`) writes them, using the service role.
+- Do not compute revenue, paid conversions or MRR from `analytics_events`.
 
 ---
 

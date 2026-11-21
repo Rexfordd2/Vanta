@@ -8,6 +8,7 @@ import {
   getIngestClientIp,
 } from "@/lib/server/analytics-ingest-rate-limit";
 import { sanitizeAnalyticsEvents } from "@/lib/server/analytics-sanitize";
+import { reclassifyUntrustedClientEvent } from "@/lib/analytics-trust";
 
 const QueuedEventSchema = z.object({
   name: z.string().min(1).max(100),
@@ -31,7 +32,9 @@ const BatchSchema = z.object({
  * Ingests batched analytics events from the client-side queue.
  * Used as NEXT_PUBLIC_ANALYTICS_ENDPOINT.
  *
- * No auth required — events are anonymous by design.
+ * No auth required — events are anonymous by design, so they are never proof of
+ * payment. Revenue event names are stored as client-reported (see
+ * `src/lib/analytics-trust.ts`).
  * Returns 503 with a clear message when SUPABASE_SERVICE_ROLE_KEY is unset (avoids
  * a generic 500 from getSupabaseAdminClient).
  * Best-effort per-IP rate limit (in-memory, per serverless instance) — see
@@ -76,7 +79,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const events = sanitizeAnalyticsEvents(parsed.data.events);
+  const events = sanitizeAnalyticsEvents(parsed.data.events).map(reclassifyUntrustedClientEvent);
 
   try {
     const admin = getSupabaseAdminClient();
