@@ -56,7 +56,7 @@ Rules:
 |-------|--------|
 | Advisory | **GHSA-f88m-g3jw-g9cj** (sharp &lt; 0.35.0 / libvips) |
 | Installed version | **sharp@0.34.5** |
-| Dependency path | `next@15.5.22` → optionalDependency `sharp@0.34.5` |
+| Dependency path | `next@15.5.29` → optionalDependency `sharp@0.34.5` |
 | Direct or transitive | **Transitive only** (not in root `dependencies` / `devDependencies`) |
 | Vercel build presence | May be installed during `next build` as Next optional native dep |
 | Vercel server runtime presence | Package may remain in the function trace graph; **image optimization decode path disabled** via `images.unoptimized: true` |
@@ -101,7 +101,7 @@ See §4. Accepted only because the vulnerable runtime path is **proven disabled*
 
 ### next (inherited postcss — remediated)
 
-Nested postcss under next is forced to ≥8.5.18 via overrides. Residual `next` high severity after postcss fix is expected to be the **sharp** advisory only (accepted above as unreachable/disabled).
+Nested postcss under next is forced to ≥8.5.18 via overrides. `next` is not allowlisted: on 15.5.29 `npm audit` reports no `next` advisory, so any new Next.js advisory blocks `audit:deps` again.
 
 ---
 
