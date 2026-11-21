@@ -16,7 +16,10 @@ export function LandingViewBeacon({ path = "/" }: { path?: string }) {
   return null;
 }
 
-/** Fires checkout_completed once on the success page. */
+/**
+ * Fires checkout_completed once. Render it only after the server has confirmed
+ * the Stripe session; an unverified success-page visit is not a conversion.
+ */
 export function CheckoutCompletedBeacon({
   planKey,
   stripeSessionId,

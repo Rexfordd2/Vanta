@@ -70,7 +70,7 @@ Canonical list (`REQUIRED_FUNNEL_EVENTS` in `src/lib/analytics.ts`):
 | `trial_assigned` | Trial assignment (game mode) | `movementId`, `source` |
 | `trial_completed` | Trial finished | `movementId`, `finalScore`, `passed`, `targetScore`, `sessionCount` |
 | `checkout_started` | Checkout button click | `planKey`, `planName`, `source` |
-| `checkout_completed` | `/checkout/success` beacon | `planKey`, optional `stripeSessionId` |
+| `checkout_completed` | `/checkout/success` beacon, rendered only after the server retrieves the Stripe session and it is a complete, paid subscription checkout for a known plan | `planKey`, `stripeSessionId` |
 
 Legacy aliases still accepted for continuity: `clip_upload` (≈ `rep_uploaded`), `routed_to_manual_review` (≈ `manual_review_required`), `signup`, `coach_beta_request`.
 
