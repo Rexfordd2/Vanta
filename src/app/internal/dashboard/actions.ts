@@ -27,6 +27,11 @@ export type InternalDbAnalyticsResult =
       fetchedRows: number;
       capped: boolean;
       aggregates: AnalyticsAggregates;
+      /**
+       * Active Stripe subscriptions recorded by the signature-verified webhook in
+       * `billing_customers`. The only paid-conversion figure; null if unreadable.
+       */
+      verifiedPaidSubscriptions: number | null;
     }
   | {
       ok: false;
@@ -94,6 +99,17 @@ export async function getInternalDatabaseAnalyticsAction(
       };
     }
 
+    const { count: paidCount, error: paidError } = await admin
+      .from("billing_customers")
+      .select("id", { count: "exact", head: true })
+      .eq("provider", "stripe")
+      .eq("subscription_status", "active")
+      .not("external_customer_id", "is", null);
+
+    if (paidError) {
+      console.error("[internal/dashboard] billing_customers count failed:", paidError.message);
+    }
+
     const rows = (data ?? []).map((r) => ({
       name: r.name,
       props: (r.props ?? {}) as Record<string, unknown>,
@@ -106,6 +122,7 @@ export async function getInternalDatabaseAnalyticsAction(
       fetchedRows: rows.length,
       capped: rows.length >= MAX_ROWS,
       aggregates: aggregateAnalyticsEvents(rows),
+      verifiedPaidSubscriptions: paidError ? null : (paidCount ?? 0),
     };
   } catch (e) {
     return {

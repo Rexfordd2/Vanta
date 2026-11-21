@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BRAND } from "@/config/brand";
 import { SkipToContent } from "@/components/shell/skip-to-content";
 import { MarketingSectionsNav } from "@/components/marketing/marketing-sections-nav";
+import { AthleteHouzeReturnBar } from "@/components/marketing/athlete-houze-return-bar";
 import { cn } from "@/lib/utils";
 import {
   marketingHeaderBetaCtaClasses,
@@ -28,6 +29,7 @@ export default function MarketingLayout({
         ringOffset="canvas"
         className="focus:bg-vanta-charcoal focus:text-vanta-white focus:ring-offset-vanta-black"
       />
+      <AthleteHouzeReturnBar />
       <header
         className="sticky top-0 z-40 flex h-16 items-center justify-between gap-4 border-b border-vanta-steel bg-vanta-black/95 px-4 backdrop-blur-sm sm:px-6"
         aria-label="Marketing header"
@@ -39,7 +41,8 @@ export default function MarketingLayout({
         <div className="flex min-w-0 flex-1 items-center justify-end gap-3 sm:gap-5">
           <MarketingSectionsNav />
 
-          <details className="relative md:hidden">
+          {/* Not `relative`: the panel anchors to the sticky header so it stays on screen on narrow phones. */}
+          <details className="md:hidden">
             <summary
               aria-label="More pages: demo, privacy, and terms"
               className={cn(
@@ -53,7 +56,7 @@ export default function MarketingLayout({
             <div
               role="group"
               aria-label="Site links"
-              className="absolute right-0 top-[calc(100%+0.35rem)] z-50 flex w-[min(17rem,calc(100vw-2rem))] flex-col rounded-sm border border-vanta-steel bg-vanta-black py-1 shadow-[0_18px_56px_-14px_rgb(0_0_0/0.88)]"
+              className="absolute left-4 right-4 top-[calc(100%+0.35rem)] z-50 flex flex-col sm:left-auto sm:right-6 sm:w-[17rem] rounded-sm border border-vanta-steel bg-vanta-black py-1 shadow-[0_18px_56px_-14px_rgb(0_0_0/0.88)]"
             >
               <Link
                 href="/sample-breakdown"

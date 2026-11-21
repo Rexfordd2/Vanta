@@ -2,7 +2,12 @@
  * Pure aggregation of analytics event rows — used by:
  * - Client `getLocalKpis()` (in-memory queue)
  * - Server `getInternalDatabaseAnalyticsAction` (analytics_events table)
+ *
+ * Analytics rows are client-reported. Nothing here counts a paid conversion;
+ * that comes from `billing_customers` (Stripe webhook), never from events.
  */
+
+import { UNVERIFIED_CHECKOUT_SUCCESS_EVENT_NAMES } from "@/lib/analytics-trust";
 
 export interface AnalyticsEventRow {
   name: string;
@@ -20,7 +25,8 @@ export interface AnalyticsAggregates {
   missionsCompleted: number;
   coachReviewsCompleted: number;
   checkoutsStarted: number;
-  checkoutsCompleted: number;
+  /** Success-page beacons reported by browsers. Not proof of payment. */
+  checkoutSuccessViewsUnverified: number;
 }
 
 export function aggregateAnalyticsEvents(rows: AnalyticsEventRow[]): AnalyticsAggregates {
@@ -33,7 +39,9 @@ export function aggregateAnalyticsEvents(rows: AnalyticsEventRow[]): AnalyticsAg
   const reviews = rows.filter((e) => e.name === "coach_review_completed");
   const signups = rows.filter((e) => e.name === "signup" || e.name === "coach_signup");
   const checkoutsStarted = rows.filter((e) => e.name === "checkout_started");
-  const checkoutsCompleted = rows.filter((e) => e.name === "checkout_completed");
+  const checkoutSuccessViews = rows.filter((e) =>
+    UNVERIFIED_CHECKOUT_SUCCESS_EVENT_NAMES.has(e.name)
+  );
 
   const improvedRetries = retryCompletes.filter(
     (e) => (e.props as { improved?: boolean }).improved === true
@@ -62,6 +70,6 @@ export function aggregateAnalyticsEvents(rows: AnalyticsEventRow[]): AnalyticsAg
     missionsCompleted: missionsCompleted.length,
     coachReviewsCompleted: reviews.length,
     checkoutsStarted: checkoutsStarted.length,
-    checkoutsCompleted: checkoutsCompleted.length,
+    checkoutSuccessViewsUnverified: checkoutSuccessViews.length,
   };
 }
