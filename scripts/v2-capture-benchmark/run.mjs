@@ -1,0 +1,113 @@
+#!/usr/bin/env node
+/**
+ * V2 motion capture benchmark: real MediaPipe in headless Chromium, V1 vs V2 on the
+ * same clips. Development tooling only; never runs in CI or against production.
+ *
+ * Usage:
+ *   node scripts/v2-capture-benchmark/run.mjs <clips.json> <outDir>
+ *
+ * clips.json: [{ "id", "path", "movementId", "cameraAngle", "exerciseType"? }]
+ */
+import fs from "node:fs";
+import http from "node:http";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { chromium } from "@playwright/test";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "../..");
+const [clipsArg, outArg] = process.argv.slice(2);
+if (!clipsArg || !outArg) {
+  console.error("usage: run.mjs <clips.json> <outDir>");
+  process.exit(2);
+}
+const clips = JSON.parse(fs.readFileSync(clipsArg, "utf8"));
+const outDir = path.resolve(outArg);
+fs.mkdirSync(path.join(outDir, "frames"), { recursive: true });
+
+const bundle = await build({
+  entryPoints: [path.join(__dirname, "browser-entry.ts")],
+  bundle: true,
+  write: false,
+  format: "iife",
+  platform: "browser",
+  target: "es2022",
+  alias: { "@": path.join(ROOT, "src") },
+  define: { "process.env": "{}" },
+  logLevel: "warning",
+});
+const js = bundle.outputFiles[0].text;
+
+const MIME = { ".js": "text/javascript", ".wasm": "application/wasm", ".task": "application/octet-stream", ".mp4": "video/mp4", ".mov": "video/quicktime", ".webm": "video/webm" };
+const clipById = new Map(clips.map((c) => [c.id, path.resolve(path.dirname(clipsArg), c.path)]));
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url, "http://x");
+  if (url.pathname === "/") {
+    res.writeHead(200, { "content-type": "text/html" });
+    res.end('<!doctype html><html><body><script src="/bench.js"></script></body></html>');
+    return;
+  }
+  if (url.pathname === "/bench.js") {
+    res.writeHead(200, { "content-type": "text/javascript" });
+    res.end(js);
+    return;
+  }
+  let file = null;
+  if (url.pathname.startsWith("/mediapipe/")) {
+    file = path.join(ROOT, "public", url.pathname);
+  } else if (url.pathname.startsWith("/clips/")) {
+    file = clipById.get(decodeURIComponent(url.pathname.slice(7)));
+  }
+  if (!file || !fs.existsSync(file)) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  res.writeHead(200, { "content-type": MIME[path.extname(file)] ?? "application/octet-stream" });
+  if (req.method === "HEAD") return res.end();
+  fs.createReadStream(file).pipe(res);
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+const origin = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch({ args: ["--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required"] });
+const results = [];
+for (const clip of clips) {
+  const entry = { clip, v1: null, v2: {}, verification: [] };
+  // Fresh page per engine so heap and model state do not leak between runs.
+  for (const engine of ["v1", "v2"]) {
+    const page = await browser.newPage();
+    page.on("pageerror", (e) => console.error(`[${clip.id}/${engine}] pageerror`, e.message));
+    await page.goto(origin + "/");
+    await page.waitForFunction(() => Boolean(window.__vantaBench));
+    const url = `${origin}/clips/${encodeURIComponent(clip.id)}`;
+    const name = path.basename(clipById.get(clip.id));
+    if (engine === "v1") {
+      entry.v1 = await page.evaluate(
+        ([u, n, m, a]) => window.__vantaBench.runV1(u, n, m, a),
+        [url, name, clip.movementId, clip.cameraAngle]
+      );
+    } else {
+      for (const tier of clip.tiers ?? ["mid"]) {
+        entry.v2[tier] = await page.evaluate(
+          ([u, n, m, a, e, t]) => window.__vantaBench.runV2(u, n, m, a, e, t),
+          [url, name, clip.movementId, clip.cameraAngle, clip.exerciseType ?? null, tier]
+        );
+      }
+      const frames = await page.evaluate(() => window.__vantaBench.renderVerification());
+      for (const f of frames) {
+        const file = `${clip.id}-${f.role}-${Math.round(f.timestampMs)}ms.png`;
+        fs.writeFileSync(path.join(outDir, "frames", file), Buffer.from(f.dataUrl.split(",")[1], "base64"));
+        entry.verification.push({ role: f.role, timestampMs: f.timestampMs, presentedMs: f.presentedMs, file });
+      }
+    }
+    await page.close();
+  }
+  results.push(entry);
+  console.log(`done ${clip.id}`);
+}
+await browser.close();
+server.close();
+fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2));
+console.log(`wrote ${path.join(outDir, "results.json")}`);

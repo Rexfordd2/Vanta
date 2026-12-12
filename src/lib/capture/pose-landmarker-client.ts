@@ -30,6 +30,12 @@ let imageSingleton: Promise<Landmarker | null> | null = null;
 let videoInstance: Landmarker | null = null;
 let imageInstance: Landmarker | null = null;
 let landmarkerInitGeneration = 0;
+let imageDelegate: "GPU" | "CPU" | null = null;
+
+/** Delegate the IMAGE-mode landmarker actually loaded with (null before init). Diagnostics only. */
+export function getImageLandmarkerDelegate(): "GPU" | "CPU" | null {
+  return imageDelegate;
+}
 
 function wasmBaseUrl(): string {
   const custom = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim();
@@ -114,6 +120,7 @@ async function createLandmarker(
         runningMode,
         wasmBase: base,
       });
+      if (runningMode === "IMAGE") imageDelegate = "GPU";
       return lm;
     } catch {
       captureDebug("pose_landmarker_gpu_failed", { runningMode });
@@ -131,6 +138,7 @@ async function createLandmarker(
         runningMode,
         wasmBase: base,
       });
+      if (runningMode === "IMAGE") imageDelegate = "CPU";
       return lm;
     }
   } catch (error) {
@@ -240,6 +248,7 @@ export function disposePoseLandmarker(): void {
   }
   videoInstance = null;
   imageInstance = null;
+  imageDelegate = null;
   videoSingleton = null;
   imageSingleton = null;
   captureDebug("pose_landmarker_disposed");

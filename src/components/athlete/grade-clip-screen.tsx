@@ -64,6 +64,7 @@ import {
 } from "@/app/app/actions";
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
+import { extractPoseWithV2Engine } from "@/lib/motion-capture/legacy-extraction-bridge";
 import {
   disposePoseLandmarker,
   warmPoseLandmarkerForImage,
@@ -620,12 +621,21 @@ export function GradeClipScreen() {
           const abort = new AbortController();
           poseAbortRef.current = abort;
           // Direct return-value handoff — never read pose frames from React state.
-          const pose = await extractClientPoseFromVideoFile(file, {
-            cameraAngle,
-            movementId,
-            signal: abort.signal,
-            telemetry,
-          });
+          // V2 engine is development-only (FLAGS.v2MotionCapture); same result shape.
+          const pose = FLAGS.v2MotionCapture
+            ? await extractPoseWithV2Engine(file, {
+                cameraAngle,
+                movementId,
+                // Capture needs follow the real exercise, not its interim scoring proxy.
+                exerciseType: gameChallenge?.exerciseType,
+                signal: abort.signal,
+              })
+            : await extractClientPoseFromVideoFile(file, {
+                cameraAngle,
+                movementId,
+                signal: abort.signal,
+                telemetry,
+              });
           poseFrameCount = pose.usableFrameCount || pose.frameCount;
           if (pose.ok && pose.frames.length >= MIN_FRAMES_REQUIRED) {
             telemetry.mark("sidecar_serialize_started", {

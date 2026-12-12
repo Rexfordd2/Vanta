@@ -11,6 +11,7 @@
  *   NEXT_PUBLIC_ENABLE_GAME_MODE=true
  *   NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true — opt-in live record (off by default)
  *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
+ *   NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE=true — development-only V2 motion capture engine
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -59,6 +60,33 @@ export interface FeatureFlags {
    * Default: false
    */
   liveCamera: boolean;
+
+  /**
+   * Vanta V2 motion capture engine (adaptive dense sampling, presented-frame
+   * timestamps, provider abstraction). Development only: ignored on a Vercel
+   * production deployment even when the env var is set. Unvalidated for scoring.
+   * Default: false
+   */
+  v2MotionCapture: boolean;
+}
+
+/** True on a Vercel production deployment (client or server). */
+export function isVercelProductionDeployment(
+  env: { NEXT_PUBLIC_VERCEL_ENV?: string; VERCEL_ENV?: string } = {
+    NEXT_PUBLIC_VERCEL_ENV: process.env.NEXT_PUBLIC_VERCEL_ENV,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+  }
+): boolean {
+  return (env.NEXT_PUBLIC_VERCEL_ENV ?? env.VERCEL_ENV) === "production";
+}
+
+/** V2 capture flag resolution (exported for tests). */
+export function resolveV2MotionCaptureFlag(
+  value: string | undefined,
+  productionDeployment: boolean
+): boolean {
+  if (productionDeployment) return false;
+  return envBoolValue(value, false);
 }
 
 export const FLAGS: FeatureFlags = {
@@ -68,6 +96,10 @@ export const FLAGS: FeatureFlags = {
   gameMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_GAME_MODE, false),
   clientPoseExtraction: envBoolValue(process.env.NEXT_PUBLIC_CLIENT_POSE, true),
   liveCamera: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_CAMERA, false),
+  v2MotionCapture: resolveV2MotionCaptureFlag(
+    process.env.NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE,
+    isVercelProductionDeployment()
+  ),
 };
 
 /**

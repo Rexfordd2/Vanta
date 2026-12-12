@@ -1,0 +1,161 @@
+# Vanta V2 — Reconciled Feature Map
+
+> **Status:** Phase 1 working inventory (V2 branch `feat/vanta-v2-motion-capture-engine`).
+> **Baseline:** `main` @ `f5e2b4029c9c1fa4429239edc3fd42442601a602` (2026-10-07), verified at branch creation.
+> **Sources of truth:** code registries listed per section. `docs/VANTA_V1_SCOPE.md` remains the frozen V1 production contract; nothing here widens it.
+
+## Status vocabulary
+
+| Status | Meaning |
+|--------|---------|
+| **Implemented** | In the default production path with flags at their defaults. |
+| **Gated** | Code exists; hidden behind a flag that defaults off (`NEXT_PUBLIC_ENABLE_GAME_MODE`, `NEXT_PUBLIC_ENABLE_LIVE_CAMERA`, `NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE`). |
+| **Proxy-based** | Scored through another movement's profile (`src/lib/game/challenge-movement-map.ts`). Results are not a dedicated assessment of that exercise. |
+| **Deferred** | Named in plans/docs; no shipping implementation. |
+| **Unavailable** | Explicitly not measurable with the current hardware/method; the product says so. |
+
+---
+
+## 1. Capture and analysis infrastructure
+
+| Capability | Status | Where | Notes (verified) |
+|------------|--------|-------|------------------|
+| Upload-first grade path | Implemented | `components/athlete/grade-clip-screen.tsx`, `/app/grade` (`/app/capture` redirects here) | Every camera game mode and Arena camera game routes through `/app/grade` with `gameModeId`/`challengeId`/`arenaGame` params, so this is the single capture integration point. |
+| Client MediaPipe pose (V1) | Implemented | `lib/capture/extract-client-pose-frames.ts` | IMAGE-mode Pose Landmarker **lite**, seek → canvas → detect. |
+| V1 sampling limits | Implemented | `lib/capture/pose-stage-budgets.ts`, `pose-adaptive-sampling.ts` | **Actual code:** 16 initial samples (first-step: phase-biased; others: uniform), +8 refinement only for first-step when < 5 frames, hard max **28** samples per clip. `docs/VANTA_ANALYSIS_PIPELINE.md` still says "≤ ~6 fps, max 72 frames" — that is stale. On a 3 s clip V1 analyses ~5 frames/s; on a 10 s clip ~1.6 frames/s. |
+| V1 frame timestamps | Implemented | same | Stored `timestampMs` is the **requested** seek time, not the decoded frame time. |
+| Self-hosted MediaPipe assets | Implemented | `scripts/sync-mediapipe-assets.mjs`, `/mediapipe/*` | Lite model only (`pose_landmarker_lite.task`, float16/1). |
+| Pose sidecar contract | Implemented | `lib/capture/pose-sidecar-contract.ts` | Strictly increasing timestamps, finite values, ≤ 4.5 MB serialized. |
+| Joint-map observability / phase evidence | Implemented (non-scoring layers) | `modules/joint-map/*` | Phase/temporal/provenance do not change scoring formulas or weights. |
+| Live camera record | Gated (`liveCamera=false`) | `media-recorder.ts`, `capture-joint-map-overlay.tsx` | VIDEO-mode landmarker for readiness overlay only; grading uses post-record extraction. |
+| **V2 motion capture engine** | **Gated (`v2MotionCapture=false`, forced off on Vercel production)** | `lib/motion-capture/*` | Phase 1 deliverable. Adaptive two-pass dense sampling, presented-frame timestamps, provider abstraction, per-region coverage, missing-frame ledger. Feeds the unchanged V1 sidecar/scoring through `legacy-extraction-bridge.ts`. |
+| Equipment tracking (bar/ball/dumbbell) | Unavailable | — | No validated detector in the repo. V2 records `not_tracked_no_validated_detector`; wrist position is never used as implement position. |
+| Server-side pose / batch CV | Deferred | — | All pose extraction is client-side. |
+
+## 2. Scoring providers
+
+| Provider | Status | Where |
+|----------|--------|-------|
+| `production-hybrid-v1` (`vanta-rule-engine`) | Implemented | `modules/analysis-adapters/production-adapter.ts` → `assessJointMapCapture` → `extractMetricsFromFrames` → `scoreRep` |
+| `insufficient-data-v1` | Implemented | `insufficient-data-result.ts` (score 0, review, never a fabricated score) |
+| Manual review fallback | Implemented | `manual-review-fallback.ts` (returns the insufficient-data shape) |
+| Mock/seeded engine | Demo only | `analysis-orchestrator.ts` when `NEXT_PUBLIC_DEMO_MODE=true` |
+| Training-game score adapter | Gated with game mode | `lib/scoring/training-game-score-adapter.ts`, `mode-result-adapters.ts`, `training-game-result-mapper.ts` |
+| Rhythm scoring / beat sync | Gated with game mode | `lib/game/rhythm-scoring.ts`, `beat-sync.ts` |
+| React device-clock median | Gated with game mode | `lib/arena/react-game.ts` (`local_device_clock_median`) |
+
+Phase 1 changed **no** scoring weights, thresholds, or formulas.
+
+## 3. Core movement correction (V1 product)
+
+| Movement | Scoring | V2 capture profile | Motion class / dense target (provisional) |
+|----------|---------|--------------------|-------------------------------------------|
+| First-step acceleration | Implemented, dedicated profile | `first-step-acceleration` | explosive / 60 Hz (capped at source fps) |
+| Sprint mechanics | Implemented, dedicated profile | `sprint-mechanics` | explosive / 60 Hz |
+| Basic jump takeoff | Implemented, dedicated profile | `basic-jump-takeoff` | explosive / 60 Hz |
+| Landing mechanics | Implemented, dedicated profile | `landing-mechanics` | explosive / 60 Hz |
+
+Result contract (score, confidence, leak, cue, next action, timestamp, coach override) is unchanged.
+
+## 4. Training game modes (`src/lib/game/training-game-config.ts`) — Gated (`gameMode=false`)
+
+All 15 challenges are scored through `movementIdForExerciseType()`. The V2 engine resolves capture needs from the **real exercise type** (`exercise:<type>` profile), never from the scoring proxy.
+
+### Just Lift
+
+| Challenge | Exercise type | Scoring profile used today | Status | V2 capture profile |
+|-----------|---------------|----------------------------|--------|--------------------|
+| Squat Tempo Control | `squat` | landing-mechanics | Proxy-based | `exercise:squat` (controlled) |
+| Push-Up Rhythm Test | `push_up` | landing-mechanics | Proxy-based | `exercise:push_up` (controlled) |
+| Lunge Flow Challenge | `lunge` | sprint-mechanics | Proxy-based | `exercise:lunge` (controlled) |
+| Explosive Jump Timing | `jump` | basic-jump-takeoff | Dedicated movement profile (jump ≈ takeoff) | `exercise:jump` (explosive) |
+| Athletic Warmup Combo | `custom_combo` | first-step-acceleration | Proxy-based | `exercise:custom_combo` (dynamic) |
+
+### Apocalyptic Training (Rookie · Survivor · Monster)
+
+| Challenge | Exercise type | Scoring profile used today | Status | V2 capture profile |
+|-----------|---------------|----------------------------|--------|--------------------|
+| Escape the Collapse | `sprint` | first-step-acceleration | Dedicated movement profile | `exercise:sprint` (explosive) |
+| Supply Run | `carry` | landing-mechanics | Proxy-based | `exercise:carry` (dynamic) |
+| Carry the Wounded | `loaded_carry` | landing-mechanics | Proxy-based | `exercise:loaded_carry` (dynamic) |
+| Outrun the Horde | `agility` | sprint-mechanics | Proxy-based | `exercise:agility` (explosive) |
+| Shelter Builder | `strength_endurance` | landing-mechanics | Proxy-based | `exercise:strength_endurance` (controlled) |
+
+### Athletic Trials (game mode — distinct from Vanta Trials)
+
+| Challenge | Exercise type | Scoring profile used today | Status | V2 capture profile |
+|-----------|---------------|----------------------------|--------|--------------------|
+| First Step Explosion | `sprint` | first-step-acceleration | Dedicated movement profile | `exercise:sprint` |
+| Vertical Power Trial | `jump` | basic-jump-takeoff | Dedicated movement profile; jump height/power **Unavailable** (no validated method) | `exercise:jump` |
+| Deceleration Control | `deceleration` | landing-mechanics | Proxy-based | `exercise:deceleration` (explosive) |
+| Reactive Agility Test | `agility` | sprint-mechanics | Proxy-based; reaction time **Unavailable** without a verified stimulus timestamp | `exercise:agility` |
+| Strength-Endurance Trial | `strength_endurance` | landing-mechanics | Proxy-based | `exercise:strength_endurance` |
+
+**Proxy count (verified):** 11 of 15 challenges use a different movement's scoring profile. Replacing these is Phase 2/3 work.
+
+## 5. Vanta Trials (structured correction loop)
+
+| Piece | Status | Where | Notes |
+|-------|--------|-------|-------|
+| Trial definitions per movement | Implemented (copy/definitions) | `modules/trials/index.ts` | Four movement trials. |
+| Retry from result/compare | Implemented | `compare-screen.tsx` (`/app/grade?retryOf=`), `result-screen.tsx` | Core retry loop works without game mode. |
+| `/app/trials` route | Gated | `app/app/trials/page.tsx` | Redirects to `/app` when game mode is off, to `/app/game-modes` when on. |
+| Coach-assigned correction target + proof of improvement | Partial / Deferred | — | No dedicated target-met evaluation; Phase 7. |
+
+## 6. Vanta Arena (`src/lib/arena/game-pack.ts`) — Gated (`gameMode=false`), all six `availability: "live"`
+
+| Game | Scoring model | Measurement class today | Status | V2 relevance |
+|------|---------------|-------------------------|--------|--------------|
+| Just Lift | `just-lift-rhythm-and-scoreRep-proxy` | camera_estimated | Gated; technique Proxy-based for squat/push-up/lunge | Exercise capture profiles |
+| Perfect Rep | `scoreRep` (canonical movement score) | camera_estimated | Gated; squat option Proxy-based | Movement/exercise capture profiles |
+| Flight | `scoreRep` (takeoff or landing) | camera_estimated; force plate / jump mat adapters declared | Gated; jump height **Unavailable** on phone | Explosive profiles |
+| Launch | `scoreRep` (first-step or sprint) | camera_estimated; timing gate adapter declared | Gated; official time **Unavailable** on phone | Explosive profiles |
+| React | `local_device_clock_median` | local_device | Gated | **Not camera-based.** `arena:react` profile is `cameraBased: false`; V2 never times React from video. |
+| Beat Drop | `just-lift-rhythm-and-scoreRep-proxy` (rhythm field) | camera_estimated | Gated; push-up/lunge technique Proxy-based | Exercise capture profiles; beat alignment is Phase 2 |
+
+Competition infrastructure present and gated: challenges, matches, rooms, crews, events, rankings, seasons (`/app/arena/*`, `lib/arena/*`). Phone pose never promotes to `camera_verified` (`measurement-class.ts`). V2 Phase 1 does not touch Arena measurement classes, validity rules or comparable keys.
+
+## 7. Metronome & Music Bank
+
+| Piece | Status | Where |
+|-------|--------|-------|
+| Metronome page | Gated | `/app/metronome` (redirects when game mode is off) |
+| Capture metronome / audio engine | Implemented utility, used by gated flows | `lib/capture/capture-metronome.ts`, `capture-audio-engine.ts` |
+| Music Bank / Spotify / SoundCloud / uploads | Gated / optional | `lib/music/*`, `lib/spotify`, `lib/soundcloud` |
+| Beat ↔ movement synchronization | Partial | `lib/game/beat-sync.ts`; V2 Phase 1 provides decoded-frame timestamps needed for later alignment. |
+
+## 8. Coach OS
+
+| Piece | Status | Where |
+|-------|--------|-------|
+| Roster | Implemented | `/coach/athletes`, `/coach/athletes/[athleteId]` |
+| Review queue + override | Implemented | `/coach/review`, `/coach/review/[repId]` |
+| Insights / trends | Implemented | `/coach/insights` |
+| Assignments of correction targets | Deferred | — |
+
+## 9. Progress, history, comparisons, Athlete Houze
+
+| Piece | Status | Where |
+|-------|--------|-------|
+| Result + breakdown | Implemented | `/app/result/[repId]`, `/app/result/[repId]/breakdown` |
+| Compare | Implemented | `/app/compare/[repId]` |
+| History / progress / session | Implemented | `/app/history`, `/app/progress`, `/app/session/[sessionId]` |
+| Athlete Houze reporter | Implemented, **canary scope only** | `lib/athlete-houze-reporter.ts` (`mode: "canary"`, HMAC); pairing work is on open PRs #19/#24, not on `main`. V2 does not broaden delivery. |
+
+---
+
+## V2 Phase 1 coverage summary
+
+| Area | Phase 1 change |
+|------|----------------|
+| Capture engine | New `lib/motion-capture/*`, gated by `NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE` (default off; ignored when `VERCEL_ENV=production`). |
+| Capture routes | One integration point in `grade-clip-screen.tsx`; flag off = byte-for-byte V1 behaviour. |
+| Scoring | Unchanged. Under the flag, scoring receives more (and correctly timestamped) frames; resulting scores are **not validated** and must not be compared with V1 results. |
+| Production resources | None touched: no migrations, storage buckets, env, or deploys. |
+
+## Open items found during reconciliation
+
+1. `docs/VANTA_ANALYSIS_PIPELINE.md` says "≤ ~6 fps, max 72 frames"; code caps at 28 samples. Fix in docs when V2 is promoted.
+2. Open PR #21 edits `extract-client-pose-frames.ts` (`willReadFrequently: true`); V2 already uses a CPU-readback canvas and does not touch that file.
+3. Open PR #25 / `release/vanta-clerk-clean-slate` edit `grade-clip-screen.tsx`; the V2 diff there is a small, isolated call-site swap.
+4. Release candidates on the remote (`release/vanta-v1`, `release/vanta-clerk-clean-slate`, `security/production-role-lock-rc-20261103`) are untouched by this branch.

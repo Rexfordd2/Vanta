@@ -1,0 +1,87 @@
+/**
+ * Drop-in for `extractClientPoseFromVideoFile` when the V2 flag is on: runs the V2
+ * engine and returns the V1 `ClientPoseExtractionResult` shape, so the grade flow's
+ * sidecar upload, failure routing and review rules stay exactly as they are.
+ */
+
+import type { ClientPoseExtractionResult } from "@/lib/capture/extract-client-pose-frames";
+import type { PoseQualityFailureReason } from "@/lib/capture/pose-quality-gates";
+import { emitAnalysisMetric } from "@/lib/analysis/analysis-metrics";
+import { createBrowserMotionCaptureDeps } from "@/lib/motion-capture/browser-deps";
+import {
+  runMotionCapture,
+  type MotionCaptureDependencies,
+} from "@/lib/motion-capture/capture-engine";
+import { toLegacyLandmarkFrames } from "@/lib/motion-capture/legacy-adapter";
+import type { MotionCaptureResult } from "@/lib/motion-capture/types";
+
+export interface V2ExtractOptions {
+  cameraAngle?: string;
+  movementId?: string;
+  exerciseType?: string;
+  signal?: AbortSignal;
+  /** Receives the full V2 record (dev diagnostics). Never persisted by this bridge. */
+  onSession?: (result: MotionCaptureResult) => void;
+}
+
+export function motionResultToLegacy(result: MotionCaptureResult): ClientPoseExtractionResult {
+  const m = result.metrics;
+  const s = result.session;
+  const frames = result.ok && s ? toLegacyLandmarkFrames(s) : [];
+  const observed = m?.observedFrameCount ?? 0;
+  return {
+    frames,
+    ok: result.ok && frames.length > 0,
+    ...(result.ok ? {} : { reason: (result.reason ?? "decode_failed") as PoseQualityFailureReason }),
+    frameCount: result.ok ? frames.length : observed,
+    usableFrameCount: result.ok ? frames.length : observed,
+    durationMs: Math.round(s?.video.durationMs ?? 0),
+    sampleAttempts: m?.requestedSampleCount ?? 0,
+    multiPersonHits: s ? s.frames.filter((f) => f.poseCount >= 2).length : 0,
+    videoWidth: s?.video.displayWidth ?? 0,
+    videoHeight: s?.video.displayHeight ?? 0,
+    successfulSeekCount: m ? m.requestedSampleCount - m.failures.seek_failed : 0,
+    successfulFrameDrawCount: m?.processedFrameCount ?? 0,
+    inferenceCallCount: m?.processedFrameCount ?? 0,
+    landmarkFrameCount: observed,
+    initialSampleCount: s ? s.frames.filter((f) => f.pass === "coarse").length : 0,
+    refinementSampleCount: s ? s.frames.filter((f) => f.pass === "dense").length : 0,
+    initializationMs: Math.round(m?.latency.initializationMs ?? 0),
+    extractionMs: Math.round((m?.latency.totalMs ?? 0) - (m?.latency.initializationMs ?? 0)),
+  };
+}
+
+export async function extractPoseWithV2Engine(
+  file: File,
+  options: V2ExtractOptions = {},
+  deps: MotionCaptureDependencies = createBrowserMotionCaptureDeps()
+): Promise<ClientPoseExtractionResult> {
+  const result = await runMotionCapture(
+    file,
+    {
+      movementId: options.movementId,
+      exerciseType: options.exerciseType,
+      cameraAngle: options.cameraAngle,
+      signal: options.signal,
+    },
+    deps
+  );
+  options.onSession?.(result);
+  const legacy = motionResultToLegacy(result);
+  if (legacy.ok) {
+    emitAnalysisMetric({
+      name: "pose_extraction_completed",
+      props: {
+        frameCount: legacy.frames.length,
+        durationMs: legacy.durationMs,
+        sampleCount: legacy.sampleAttempts,
+      },
+    });
+  } else {
+    emitAnalysisMetric({
+      name: "pose_extraction_failed",
+      props: { reason: legacy.reason ?? "decode_failed", frameCount: legacy.frameCount, durationMs: legacy.durationMs },
+    });
+  }
+  return legacy;
+}

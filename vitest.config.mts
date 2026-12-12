@@ -19,6 +19,7 @@ export default defineConfig({
     env: {
       NEXT_PUBLIC_ENABLE_GAME_MODE: "",
       NEXT_PUBLIC_DEMO_MODE: "",
+      NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE: "",
     },
   },
   resolve: {
