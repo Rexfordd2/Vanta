@@ -59,7 +59,7 @@ export function createMediapipePoseProvider(
       released = false;
       return { ok: true };
     },
-    detect(image, _timestampMs): PoseDetection {
+    detect(image): PoseDetection {
       if (!landmarker || released) throw new Error("Pose provider not initialized.");
       const result = landmarker.detect(image as HTMLCanvasElement);
       const lms = result.landmarks ?? [];
