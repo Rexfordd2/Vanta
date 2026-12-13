@@ -29,6 +29,7 @@ import { toLegacyLandmarkFrames } from "@/lib/motion-capture/legacy-adapter";
 import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import type { MotionFrame } from "@/lib/motion-capture/types";
 import { syntheticPose } from "./fakes";
+import { containment, poseBox, selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
 
 function frameAt(t: number, opts: Parameters<typeof syntheticPose>[1] = {}): MotionFrame {
   const pts = syntheticPose(t, opts);
@@ -41,6 +42,7 @@ function frameAt(t: number, opts: Parameters<typeof syntheticPose>[1] = {}): Mot
     timestampSource: "presented_media_time",
     pass: "coarse",
     poseCount: 1,
+    otherPeopleCount: 0,
     landmarks,
     trackingConfidence: 0.9,
     inferenceMs: 1,
@@ -202,5 +204,38 @@ describe("legacy adapter", () => {
     const originalTimes = new Set(full.map((f) => f.timestampMs));
     expect(capped.every((f) => originalTimes.has(f.timestampMs))).toBe(true);
     expect(capped[capped.length - 1]!.timestampMs).toBeGreaterThan(full[full.length - 1]!.timestampMs * 0.9);
+  });
+});
+
+describe("pose selection", () => {
+  const box = (x0: number, y0: number, x1: number, y1: number) => [
+    { x: x0, y: y0, visibility: 0.9 },
+    { x: x1, y: y1, visibility: 0.9 },
+  ];
+
+  it("takes the larger pose as the athlete whatever order the provider uses", () => {
+    const athlete = box(0.3, 0.3, 0.6, 0.55);
+    const ghost = box(0.4, 0.45, 0.5, 0.5);
+    expect(selectPrimaryPose([{ landmarks: ghost }, { landmarks: athlete }])).toEqual({
+      primaryIndex: 1,
+      otherPeople: 0,
+      duplicates: 1,
+    });
+  });
+
+  it("counts a pose standing clear of the athlete as another person", () => {
+    const athlete = box(0.1, 0.3, 0.35, 0.55);
+    const other = box(0.6, 0.32, 0.82, 0.54);
+    expect(selectPrimaryPose([{ landmarks: athlete }, { landmarks: other }])).toMatchObject({
+      primaryIndex: 0,
+      otherPeople: 1,
+      duplicates: 0,
+    });
+  });
+
+  it("ignores low-visibility points when sizing a pose and handles empty poses", () => {
+    expect(poseBox([{ x: 0, y: 0, visibility: 0.1 }])).toBeNull();
+    expect(selectPrimaryPose([{ landmarks: [] }])).toEqual({ primaryIndex: -1, otherPeople: 0, duplicates: 0 });
+    expect(containment({ x0: 0, y0: 0, x1: 1, y1: 1 }, { x0: 0.5, y0: 0.5, x1: 1.5, y1: 1.5 })).toBeCloseTo(0.25, 5);
   });
 });

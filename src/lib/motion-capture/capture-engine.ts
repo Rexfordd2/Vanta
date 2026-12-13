@@ -14,6 +14,7 @@
  * - Scoring is untouched: this produces evidence only.
  */
 
+import { selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
 import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import {
   POSE_INIT_TIMEOUT_MS,
@@ -236,6 +237,7 @@ export async function runMotionCapture(
     let processed = 0;
     let requested = 0;
     let multiPersonHits = 0;
+    let duplicatePoseFrames = 0;
     let budgetTruncated = false;
     let consecutiveSeekFailures = 0;
 
@@ -306,8 +308,10 @@ export async function runMotionCapture(
         inferenceMs += dt;
         inferenceTimes.push(dt);
 
-        if (detection.poses.length >= 2) multiPersonHits += 1;
-        const pose = detection.poses[0];
+        const selection = selectPrimaryPose(detection.poses);
+        if (selection.otherPeople > 0) multiPersonHits += 1;
+        if (selection.duplicates > 0) duplicatePoseFrames += 1;
+        const pose = selection.primaryIndex >= 0 ? detection.poses[selection.primaryIndex] : undefined;
         if (!pose || pose.landmarks.length === 0) {
           failures.no_pose += 1;
           missing.push({ requestedTimestampMs: sample.timestampMs, timestampMs: presentedMs, reason: "no_pose", pass });
@@ -323,6 +327,7 @@ export async function runMotionCapture(
             timestampSource: tsSource,
             pass,
             poseCount: detection.poses.length,
+            otherPeopleCount: selection.otherPeople,
             landmarks,
             ...(worldLandmarks ? { worldLandmarks } : {}),
             trackingConfidence: meanVisibility(landmarks, requiredNames),
@@ -408,6 +413,7 @@ export async function runMotionCapture(
         analysisCanvasBytes: dims.width * dims.height * 4,
       },
       failures,
+      poseSelection: { otherPersonFrames: multiPersonHits, duplicatePoseFrames },
     };
 
     const session: MotionCaptureSession = {

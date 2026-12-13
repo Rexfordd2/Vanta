@@ -163,12 +163,45 @@ describe("V2 motion capture engine", () => {
 
   it("routes multi-person clips to review but keeps the session for inspection", async () => {
     const src = createFakeSource();
+    // A second person standing well clear of the athlete.
     const prov = createFakeProvider(src.currentMs, {
-      poseAt: (t) => [{ landmarks: syntheticPose(t) }, { landmarks: syntheticPose(t, { motion: () => 0.1 }) }],
+      poseAt: (t) => [{ landmarks: syntheticPose(t) }, { landmarks: syntheticPose(t, { motion: () => 0.75 }) }],
     });
     const result = await runMotionCapture(videoFile(), SPRINT, buildDeps(src, prov));
     expect(result).toMatchObject({ ok: false, reason: "multiple_people" });
     expect(result.session).not.toBeNull();
+    expect(result.metrics?.poseSelection.otherPersonFrames).toBeGreaterThan(0);
+  });
+
+  it("treats a small duplicate of the athlete as the same person and keeps the full-body pose", async () => {
+    const src = createFakeSource();
+    // As measured on the sled clip: a partial duplicate inside the athlete's box,
+    // sometimes listed first by the provider.
+    const prov = createFakeProvider(src.currentMs, {
+      poseAt: (t) => {
+        const full = { landmarks: syntheticPose(t) };
+        // Shrink the athlete's own pose toward its centre: a partial copy inside its box.
+        const cx = full.landmarks.reduce((a, l) => a + l.x, 0) / full.landmarks.length;
+        const cy = full.landmarks.reduce((a, l) => a + l.y, 0) / full.landmarks.length;
+        const ghost = {
+          landmarks: full.landmarks.map((l) => ({ ...l, x: cx + (l.x - cx) * 0.3, y: cy + (l.y - cy) * 0.3 })),
+        };
+        return Math.round(t) % 2 === 0 ? [ghost, full] : [full, ghost];
+      },
+    });
+    const result = await runMotionCapture(videoFile(), SPRINT, buildDeps(src, prov));
+    expect(result.ok).toBe(true);
+    const m = result.metrics!;
+    expect(m.poseSelection.otherPersonFrames).toBe(0);
+    expect(m.poseSelection.duplicatePoseFrames).toBe(m.processedFrameCount);
+    // Every recorded frame carries the full-size pose, never the duplicate.
+    const full = (t: number) => syntheticPose(t);
+    for (const f of result.session!.frames) {
+      const ankle = f.landmarks.left_ankle!;
+      const expected = full(f.timestampMs)[27]!;
+      expect(ankle.y).toBeCloseTo(expected.y, 5);
+      expect(f.otherPeopleCount).toBe(0);
+    }
   });
 
   it("falls back to a whole-clip dense pass for slow controlled movements below the motion floor", async () => {

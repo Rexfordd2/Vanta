@@ -64,8 +64,10 @@ export interface MotionFrame {
   timestampSource: TimestampSource;
   /** Sampling pass that produced this frame. */
   pass: "coarse" | "dense";
-  /** Number of poses the provider returned (≥2 flags possible multi-person). */
+  /** Number of poses the provider returned, duplicates of the athlete included. */
   poseCount: number;
+  /** Poses besides the athlete's that look like a separate person (see pose-selection.ts). */
+  otherPeopleCount: number;
   /** Image-normalized landmarks keyed by BlazePose snake_case name. Only observed points. */
   landmarks: Record<string, MotionLandmark>;
   /** World landmarks (metres, model estimate) when the provider returns them. */
@@ -209,6 +211,8 @@ export interface CaptureMetrics {
   latency: CaptureLatency;
   memory: CaptureMemory;
   failures: Record<MissingFrameReason, number>;
+  /** Frames where the provider returned a second pose, split by what it looked like. */
+  poseSelection: { otherPersonFrames: number; duplicatePoseFrames: number };
 }
 
 export type MotionCaptureFailureReason =

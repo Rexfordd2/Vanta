@@ -43,7 +43,7 @@ export function motionResultToLegacy(result: MotionCaptureResult): ClientPoseExt
     usableFrameCount: result.ok ? frames.length : observed,
     durationMs: Math.round(s?.video.durationMs ?? 0),
     sampleAttempts: m?.requestedSampleCount ?? 0,
-    multiPersonHits: s ? s.frames.filter((f) => f.poseCount >= 2).length : 0,
+    multiPersonHits: m?.poseSelection.otherPersonFrames ?? 0,
     videoWidth: s?.video.displayWidth ?? 0,
     videoHeight: s?.video.displayHeight ?? 0,
     successfulSeekCount: m ? m.requestedSampleCount - m.failures.seek_failed : 0,
