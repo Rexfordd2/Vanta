@@ -80,11 +80,13 @@ import { BPM_TRUSTED_MAX, BPM_TRUSTED_MIN } from "@/lib/music/bpm-training";
 import { createMusicTrackMp3SignedUrl } from "@/lib/supabase/storage";
 import {
   authorizeAthleteRepVideoPlayback,
+  loadAuthorizedPoseSamples,
   logPlaybackDiagnostic,
   mintAuthorizedRepVideoSignedUrl,
   REP_VIDEO_SIGNED_URL_TTL_SECONDS,
 } from "@/lib/rep-analysis/rep-video-authorization";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
+import { FLAGS } from "@/config/feature-flags";
 import type { Json } from "@/lib/supabase/database.types";
 import type { MusicTrackRecord } from "@/lib/supabase/types";
 import { getSoundCloudReadiness, type SoundCloudReadiness } from "@/lib/soundcloud/soundcloud-config";
@@ -2724,6 +2726,31 @@ export async function getAthleteRepVideoPlaybackAction(
     signedUrl: minted.signedUrl,
     expiresInSeconds: minted.expiresInSeconds || REP_VIDEO_SIGNED_URL_TTL_SECONDS,
   };
+}
+
+/**
+ * Vanta Vision replay (V2, behind FLAGS.v2MotionCapture): the authorized signed video
+ * URL plus the pose samples saved beside it. Same ownership check and rate limit as
+ * playback. Never log the URL or the samples. Responses are user-specific.
+ */
+export async function getAthleteRepVisionAction(
+  repCaptureId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number; poseFrames: LandmarkFrame[] | null }
+  | { ok: false; reason: string }
+> {
+  if (!FLAGS.v2MotionCapture) return { ok: false, reason: "unsupported" };
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return { ok: false, reason: "unauthenticated" };
+  const { user, supabase } = auth.data;
+  const limit = checkRateLimit(`athlete:${user.id}`, RATE_LIMITS.playback);
+  if (!limit.allowed) return { ok: false, reason: "rate_limited" };
+  const decision = await authorizeAthleteRepVideoPlayback(supabase, user.id, repCaptureId);
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  if (!minted) return { ok: false, reason: "storage_error" };
+  const poseFrames = await loadAuthorizedPoseSamples(supabase, decision);
+  return { ok: true, signedUrl: minted.signedUrl, expiresInSeconds: minted.expiresInSeconds || REP_VIDEO_SIGNED_URL_TTL_SECONDS, poseFrames };
 }
 
 export async function getMusicTrackSignedPlaybackUrlAction(

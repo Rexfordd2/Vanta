@@ -165,3 +165,28 @@ export function poseHandoffCountsMatch(input: {
     input.serializedFrameCount === input.serverReceivedFrameCount
   );
 }
+
+/**
+ * Strict read of a stored pose sidecar for replay overlays: every frame must be well
+ * formed and timestamps strictly increasing, or nothing is returned. A replay must not
+ * draw samples it can't trust.
+ */
+export function parseStoredPoseSamples(raw: string, maxBytes = POSE_SIDECAR_MAX_BYTES): LandmarkFrame[] | null {
+  if (new TextEncoder().encode(raw).length > maxBytes) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+  const frames: LandmarkFrame[] = [];
+  let last = -Infinity;
+  for (const item of parsed as LandmarkFrame[]) {
+    if (!validateFrame(item)) return null;
+    if (!(item.timestampMs > last)) return null;
+    last = item.timestampMs;
+    frames.push({ frameIndex: item.frameIndex, timestampMs: item.timestampMs, landmarks: item.landmarks });
+  }
+  return frames;
+}

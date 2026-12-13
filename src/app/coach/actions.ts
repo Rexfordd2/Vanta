@@ -28,9 +28,12 @@ import { readCoachStateFromDb } from "@/lib/supabase/repositories/coach-state-re
 import { reconstructScoringResultFromBundle } from "@/lib/supabase/repositories/coach-analysis-reconstructor";
 import {
   authorizeCoachRepVideoPlayback,
+  loadAuthorizedPoseSamples,
   logPlaybackDiagnostic,
   mintAuthorizedRepVideoSignedUrl,
 } from "@/lib/rep-analysis/rep-video-authorization";
+import { FLAGS } from "@/config/feature-flags";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
 import type { CoachWorkspaceState } from "@/lib/coach-workspace";
 import type { MovementId } from "@/types/movements";
@@ -490,6 +493,28 @@ export async function getCoachRepVideoPlaybackAction(
     signedUrl: minted.signedUrl,
     expiresInSeconds: minted.expiresInSeconds,
   };
+}
+
+/**
+ * Vanta Vision replay for a linked coach (V2, behind FLAGS.v2MotionCapture): signed
+ * video URL plus saved pose samples, after the same roster check as playback.
+ */
+export async function getCoachRepVisionAction(
+  repCaptureId: string
+): Promise<
+  | { ok: true; signedUrl: string; expiresInSeconds: number; poseFrames: LandmarkFrame[] | null }
+  | { ok: false; reason: string }
+> {
+  if (!FLAGS.v2MotionCapture) return { ok: false, reason: "unsupported" };
+  const { user, supabase } = await getAuthenticatedCoach();
+  const limit = checkRateLimit(`coach:${user.id}`, RATE_LIMITS.playback);
+  if (!limit.allowed) return { ok: false, reason: "rate_limited" };
+  const decision = await authorizeCoachRepVideoPlayback(supabase, user.id, repCaptureId);
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  const minted = await mintAuthorizedRepVideoSignedUrl(supabase, decision);
+  if (!minted) return { ok: false, reason: "storage_error" };
+  const poseFrames = await loadAuthorizedPoseSamples(supabase, decision);
+  return { ok: true, signedUrl: minted.signedUrl, expiresInSeconds: minted.expiresInSeconds, poseFrames };
 }
 
 // ─── Athlete note ─────────────────────────────────────────────────────────────

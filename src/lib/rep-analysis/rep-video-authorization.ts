@@ -6,7 +6,10 @@
  */
 
 import type { SupabaseTypedClient } from "@/lib/supabase/types";
-import { createRepVideoSignedUrl } from "@/lib/supabase/storage";
+import { buildRepPoseSidecarPath, createRepVideoSignedUrl } from "@/lib/supabase/storage";
+import { getRepVideosBucket } from "@/lib/supabase/env";
+import { parseStoredPoseSamples } from "@/lib/capture/pose-sidecar-contract";
+import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 
 export const REP_VIDEO_SIGNED_URL_TTL_SECONDS = 60 * 15;
 
@@ -183,6 +186,26 @@ export async function mintAuthorizedRepVideoSignedUrl(
       signedUrl,
       expiresInSeconds: decision.expiresInSeconds,
     };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pose samples saved beside an authorized rep video, for replay overlays. Call only
+ * with an allowed decision from the athlete or coach checks above. Never log the
+ * payload. Returns null when there's no sidecar or it fails the strict read.
+ */
+export async function loadAuthorizedPoseSamples(
+  client: SupabaseTypedClient,
+  decision: Extract<RepVideoAuthDecision, { allowed: true }>
+): Promise<LandmarkFrame[] | null> {
+  try {
+    const { data, error } = await client.storage
+      .from(getRepVideosBucket())
+      .download(buildRepPoseSidecarPath(decision.videoPath));
+    if (error || !data) return null;
+    return parseStoredPoseSamples(await data.text());
   } catch {
     return null;
   }

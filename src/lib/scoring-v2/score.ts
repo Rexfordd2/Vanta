@@ -141,6 +141,65 @@ function scoreCriterion(c: Criterion, record: MeasurementRecord, inputs: ScoreIn
   return { ...base, status: met === usable.length ? "met" : "not_met", score: round1(score), withinErrorBand: band };
 }
 
+/** One measured value judged against its criterion, with the moment it was measured. */
+export interface ValueJudgement {
+  criterionId: string;
+  label: string;
+  /** Index into record.reps for rep-level criteria; null for attempt-level ones. */
+  repIndex: number | null;
+  metric: MetricValue;
+  /** low_confidence: measured, but below the criterion's confidence bar, so not judged. */
+  status: "met" | "not_met" | "low_confidence";
+  withinErrorBand: boolean;
+  threshold: number | null;
+  rule: Criterion["rule"]["kind"];
+}
+
+/**
+ * The same per-value judgements `scoreMeasurement` makes, kept with each value's
+ * evidence timestamps so a video overlay can mark the exact moment of each call.
+ * Covers at_least, at_most and near_target rules; band and share rules are judged
+ * over the whole attempt and have no single moment.
+ */
+export function judgeValues(record: MeasurementRecord, inputs: ScoreInputs = {}): ValueJudgement[] {
+  const profile = SCORING_PROFILES_BY_ID.get(record.profileId);
+  if (!profile) return [];
+  const out: ValueJudgement[] = [];
+  for (const c of profile.criteria) {
+    const rule = c.rule;
+    if (rule.kind !== "at_least" && rule.kind !== "at_most" && rule.kind !== "near_target") continue;
+    if (c.minSampleRateHz && record.source.sampleRateHz < c.minSampleRateHz) continue;
+    const entries: Array<{ m: MetricValue; repIndex: number | null }> =
+      c.level === "attempt"
+        ? (() => {
+            const m = findMetric(record, c.metricId);
+            return m ? [{ m, repIndex: null }] : [];
+          })()
+        : record.reps.flatMap((r, i) => r.metrics.filter((m) => m.metricId === c.metricId).map((m) => ({ m, repIndex: i })));
+    for (const { m, repIndex } of entries) {
+      if (m.status !== "measured" || m.value == null) continue;
+      const base = { criterionId: c.id, label: c.label, repIndex, metric: m, rule: rule.kind };
+      if (m.confidence < c.minConfidence) {
+        out.push({ ...base, status: "low_confidence", withinErrorBand: false, threshold: null });
+        continue;
+      }
+      if (rule.kind === "near_target") {
+        const target = inputs.targets?.[rule.target];
+        if (target == null || !(target >= 0)) continue;
+        const tol = Math.max((target * rule.tolerancePct) / 100, m.uncertainty?.plusMinus ?? 0);
+        const off = Math.abs(m.value - target);
+        out.push({ ...base, status: off <= tol ? "met" : "not_met", withinErrorBand: Math.abs(off - tol) < (m.uncertainty?.plusMinus ?? 0), threshold: target });
+        continue;
+      }
+      const threshold = rule.kind === "at_most" && rule.thresholdFromInput && inputs[rule.thresholdFromInput] != null ? inputs[rule.thresholdFromInput]! : rule.threshold;
+      const tol = Math.max(rule.tolerance, m.uncertainty?.plusMinus ?? 0);
+      const j = judge(m.value, rule.kind, threshold, tol);
+      out.push({ ...base, status: j.met ? "met" : "not_met", withinErrorBand: j.band, threshold });
+    }
+  }
+  return out;
+}
+
 function weightedMean(rs: CriterionResult[]): number | null {
   const scored = rs.filter((r) => r.status !== "unavailable" && r.score != null);
   const w = scored.reduce((a, r) => a + r.weight, 0);

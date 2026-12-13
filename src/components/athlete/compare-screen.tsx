@@ -22,9 +22,12 @@ import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { MetricRow, MetricGrid, MetricCell } from "@/components/ui/metric-row";
 import {
+  getAthleteRepVisionAction,
   getRepComparisonForAthleteAction,
   type RepComparisonData,
 } from "@/app/app/actions";
+import { FLAGS } from "@/config/feature-flags";
+import { VisionSideBySide } from "@/components/vision/vision-side-by-side";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -213,6 +216,20 @@ export function RealCompareScreen() {
             )}
           </div>
         </Card>
+
+        {FLAGS.v2MotionCapture ? (
+          <Card flush>
+            <div className="p-4">
+              <p className="label mb-3">Side by side</p>
+              <VisionSideBySide
+                before={{ repId: previous.repId, label: "Before", context: { movementId: current.movementId } }}
+                after={{ repId: current.repId, label: "After", context: { movementId: current.movementId } }}
+                fetchVision={getAthleteRepVisionAction}
+                mode="core"
+              />
+            </div>
+          </Card>
+        ) : null}
 
         <div className="flex flex-col gap-2">
           <Button

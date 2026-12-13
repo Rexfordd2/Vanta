@@ -32,12 +32,15 @@ import {
 import { getCuesForFault } from "@/modules/cues/library";
 import {
   getCoachRepVideoPlaybackAction,
+  getCoachRepVisionAction,
   listRepCoachCommentsAction,
   listAthleteCoachCommentsAction,
   createRepCoachCommentAction,
   type CoachCommentDto,
 } from "@/app/coach/actions";
 import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
+import { StoredRepVision } from "@/components/vision/stored-rep-vision";
+import { FLAGS } from "@/config/feature-flags";
 import type { CoachRepRecord } from "@/lib/coach-workspace";
 import {
   getLoadVelocityContext,
@@ -1330,6 +1333,22 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
               />
             </div>
           </Card>
+
+          {FLAGS.v2MotionCapture && rep.videoPath ? (
+            <Card flush>
+              <div className="p-4 space-y-2" data-testid="coach-vanta-vision">
+                <p className="label">Vanta Vision</p>
+                <StoredRepVision
+                  key={`vision-${repId}`}
+                  repCaptureId={repId}
+                  fetchVision={getCoachRepVisionAction}
+                  context={{ movementId: rep.movementId }}
+                  mode="core"
+                  noteAuthor="coach"
+                />
+              </div>
+            </Card>
+          ) : null}
 
           <Card flush>
             <div className="p-4">
