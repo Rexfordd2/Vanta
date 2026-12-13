@@ -629,6 +629,19 @@ export function GradeClipScreen() {
                 // Capture needs follow the real exercise, not its interim scoring proxy.
                 exerciseType: gameChallenge?.exerciseType,
                 signal: abort.signal,
+                // Phase 2 measurement: diagnostics only. Not stored, not scored.
+                measurement: {
+                  challengeId: gameContext?.challengeId ?? null,
+                  arenaGame: gameContext?.arenaGame ?? null,
+                  onRecord: (record) =>
+                    console.info("[GradeClipScreen] V2 measurement", {
+                      profileId: record.profileId,
+                      status: record.status,
+                      framesUsed: record.source.framesUsed,
+                      measured: record.attemptMetrics.filter((m) => m.status === "measured").length,
+                      abstained: record.attemptMetrics.filter((m) => m.status === "abstained").length,
+                    }),
+                },
               })
             : await extractClientPoseFromVideoFile(file, {
                 cameraAngle,

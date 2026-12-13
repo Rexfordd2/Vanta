@@ -14,6 +14,7 @@ import {
 } from "@/lib/motion-capture/capture-engine";
 import { toLegacyLandmarkFrames } from "@/lib/motion-capture/legacy-adapter";
 import type { MotionCaptureResult } from "@/lib/motion-capture/types";
+import { measureSession, resolveMeasurementProfile, type MeasurementRecord } from "@/lib/measurement";
 
 export interface V2ExtractOptions {
   cameraAngle?: string;
@@ -22,6 +23,31 @@ export interface V2ExtractOptions {
   signal?: AbortSignal;
   /** Receives the full V2 record (dev diagnostics). Never persisted by this bridge. */
   onSession?: (result: MotionCaptureResult) => void;
+  /**
+   * Phase 2 measurement (dev only, behind the same flag). Computed from the capture,
+   * handed to `onRecord`, and never persisted or used for scoring by this bridge.
+   */
+  measurement?: {
+    challengeId?: string | null;
+    arenaGame?: string | null;
+    arenaOption?: string | null;
+    onRecord?: (record: MeasurementRecord) => void;
+  };
+}
+
+/** Runs the measurement engine on a successful capture; a failure here never affects capture. */
+export function measureCapture(
+  result: MotionCaptureResult,
+  ctx: { challengeId?: string | null; arenaGame?: string | null; arenaOption?: string | null; movementId?: string | null }
+): MeasurementRecord | null {
+  if (!result.ok || !result.session) return null;
+  const profile = resolveMeasurementProfile(ctx);
+  if (!profile) return null;
+  try {
+    return measureSession(result.session, profile);
+  } catch {
+    return null;
+  }
 }
 
 /** V1 has no reason for a model that loads but cannot infer; report it as a model failure, not framing. */
@@ -75,6 +101,10 @@ export async function extractPoseWithV2Engine(
     deps
   );
   options.onSession?.(result);
+  if (options.measurement?.onRecord) {
+    const record = measureCapture(result, { ...options.measurement, movementId: options.movementId });
+    if (record) options.measurement.onRecord(record);
+  }
   const legacy = motionResultToLegacy(result);
   if (legacy.ok) {
     emitAnalysisMetric({

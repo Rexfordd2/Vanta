@@ -1,6 +1,6 @@
 # Vanta V2 — Reconciled Feature Map
 
-> **Status:** Phase 1 working inventory (V2 branch `feat/vanta-v2-motion-capture-engine`).
+> **Status:** Phase 1–2 working inventory (V2 branch `feat/vanta-v2-motion-capture-engine`).
 > **Baseline:** `main` @ `f5e2b4029c9c1fa4429239edc3fd42442601a602` (2026-10-07), verified at branch creation.
 > **Sources of truth:** code registries listed per section. `docs/VANTA_V1_SCOPE.md` remains the frozen V1 production contract; nothing here widens it.
 
@@ -29,6 +29,7 @@
 | Joint-map observability / phase evidence | Implemented (non-scoring layers) | `modules/joint-map/*` | Phase/temporal/provenance do not change scoring formulas or weights. |
 | Live camera record | Gated (`liveCamera=false`) | `media-recorder.ts`, `capture-joint-map-overlay.tsx` | VIDEO-mode landmarker for readiness overlay only; grading uses post-record extraction. |
 | **V2 motion capture engine** | **Gated (`v2MotionCapture=false`, forced off on Vercel production)** | `lib/motion-capture/*` | Phase 1 deliverable. Adaptive two-pass dense sampling, presented-frame timestamps, provider abstraction, per-region coverage, missing-frame ledger. Feeds the unchanged V1 sidecar/scoring through `legacy-extraction-bridge.ts`. Picks the athlete's pose by size and sets aside duplicate detections (`pose-selection.ts`). Measured on one real clip with the real model: 183 tracked frames at 25 Hz vs V1's 16-frame plan (see `VANTA_V2_PHASE1_CAPTURE_REPORT.md`). Not yet tested on a phone. |
+| **V2 measurement engine** | **Gated (same flag)** | `lib/measurement/*` | Phase 2 deliverable. Deterministic per-rep, per-event and per-attempt measurements in display pixels on real timestamps, with units, confidence, uncertainty, calibration status and abstention reasons (`VANTA_V2_MEASUREMENT_REGISTRY.md`). One dedicated profile per challenge, keyed by challenge id. Computed after a V2 capture for diagnostics only: not stored, not used for scoring. |
 | Equipment tracking (bar/ball/dumbbell) | Unavailable | — | No validated detector in the repo. V2 records `not_tracked_no_validated_detector`; wrist position is never used as implement position. |
 | Server-side pose / batch CV | Deferred | — | All pose extraction is client-side. |
 
@@ -159,4 +160,6 @@ Competition infrastructure present and gated: challenges, matches, rooms, crews,
 2. Open PR #21 edits `extract-client-pose-frames.ts` (`willReadFrequently: true`); V2 already uses a CPU-readback canvas and does not touch that file.
 3. Open PR #25 / `release/vanta-clerk-clean-slate` edit `grade-clip-screen.tsx`; the V2 diff there is a small, isolated call-site swap.
 4. Release candidates on the remote (`release/vanta-v1`, `release/vanta-clerk-clean-slate`, `security/production-role-lock-rc-20261103`) are untouched by this branch.
-5. Half-in-frame frames: when the athlete is partly outside the shot, the model still returns a whole skeleton with misplaced limbs. Neither V1 nor V2 checks for this yet (measured: 47 of 183 tracked frames on the sled clip).
+5. Half-in-frame frames: when the athlete is partly outside the shot, the model still returns a whole skeleton with misplaced limbs (measured: 47 of 183 tracked frames on the sled clip). V2 now marks these frames partial and leaves them out of measurement; V1 still uses them.
+6. V1 angles are computed on normalized x/y without aspect correction, so a true 45° lean reads as about 61° on a 9:16 portrait clip. V2 measurement works in display pixels. V1 scoring is unchanged; fixing it would change scores and belongs in Phase 3.
+7. Persisting V2 measurement records needs a new stored object (table or sidecar field). Not done; needs a founder decision.
