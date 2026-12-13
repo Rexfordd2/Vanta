@@ -71,7 +71,12 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch({ args: ["--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required"] });
+// BENCH_CHROMIUM_ARGS adds launch flags, e.g. "--disable-3d-apis" to take the app's own
+// GPU-to-CPU fallback on machines whose WebGL is software-emulated.
+const extraArgs = (process.env.BENCH_CHROMIUM_ARGS ?? "").split(/\s+/).filter(Boolean);
+const browser = await chromium.launch({
+  args: ["--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", ...extraArgs],
+});
 const results = [];
 for (const clip of clips) {
   const entry = { clip, v1: null, v2: {}, verification: [] };
@@ -107,7 +112,11 @@ for (const clip of clips) {
   results.push(entry);
   console.log(`done ${clip.id}`);
 }
+const chromiumVersion = browser.version();
 await browser.close();
 server.close();
-fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(results, null, 2));
+fs.writeFileSync(
+  path.join(outDir, "results.json"),
+  JSON.stringify({ chromium: chromiumVersion, extraArgs, results }, null, 2)
+);
 console.log(`wrote ${path.join(outDir, "results.json")}`);
