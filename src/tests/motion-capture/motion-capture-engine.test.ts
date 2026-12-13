@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { runMotionCapture } from "@/lib/motion-capture/capture-engine";
 import { motionResultToLegacy } from "@/lib/motion-capture/legacy-extraction-bridge";
 import { selectVerificationFrames } from "@/lib/motion-capture/verification-frames";
+import { toLegacyLandmarkFrames } from "@/lib/motion-capture/legacy-adapter";
 import { preparePoseSidecarPayload } from "@/lib/capture/pose-sidecar-contract";
 import { POSE_HARD_MAX_SAMPLES } from "@/lib/capture/pose-stage-budgets";
 import { buildDeps, createFakeProvider, createFakeSource, syntheticPose, videoFile } from "./fakes";
@@ -171,6 +172,34 @@ describe("V2 motion capture engine", () => {
     expect(result).toMatchObject({ ok: false, reason: "multiple_people" });
     expect(result.session).not.toBeNull();
     expect(result.metrics?.poseSelection.otherPersonFrames).toBeGreaterThan(0);
+  });
+
+  it("keeps half-in-shot frames out of the sidecar and reports a clip that never shows the whole body", async () => {
+    // Walks into shot: the first second has the ankles past the right edge.
+    const src = createFakeSource();
+    const cutOff = (t: number) => {
+      const pts = syntheticPose(t);
+      return t < 1000 ? pts.map((p, i) => (i >= 25 ? { ...p, x: 1.05 } : p)) : pts;
+    };
+    const prov = createFakeProvider(src.currentMs, { poseAt: (t) => [{ landmarks: cutOff(t) }] });
+    const result = await runMotionCapture(videoFile(), SPRINT, buildDeps(src, prov));
+    expect(result.ok).toBe(true);
+    const s = result.session!;
+    const partial = s.frames.filter((f) => f.framing === "partial");
+    expect(partial.length).toBeGreaterThan(0);
+    expect(partial.every((f) => f.timestampMs < 1000)).toBe(true);
+    expect(result.metrics!.fullBodyFrameCount).toBe(s.frames.length - partial.length);
+    const legacy = toLegacyLandmarkFrames(s);
+    expect(legacy.length).toBe(result.metrics!.fullBodyFrameCount);
+    expect(selectVerificationFrames(s).every((p) => p.frame.framing === "full")).toBe(true);
+
+    const src2 = createFakeSource();
+    const always = createFakeProvider(src2.currentMs, {
+      poseAt: (t) => [{ landmarks: syntheticPose(t).map((p, i) => (i >= 25 ? { ...p, x: 1.05 } : p)) }],
+    });
+    const r2 = await runMotionCapture(videoFile(), SPRINT, buildDeps(src2, always));
+    expect(r2).toMatchObject({ ok: false, reason: "subject_out_of_frame" });
+    expect(motionResultToLegacy(r2).reason).toBe("insufficient_frames");
   });
 
   it("treats a small duplicate of the athlete as the same person and keeps the full-body pose", async () => {

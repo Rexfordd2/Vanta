@@ -27,6 +27,8 @@ export interface V2ExtractOptions {
 /** V1 has no reason for a model that loads but cannot infer; report it as a model failure, not framing. */
 function legacyReason(reason: MotionCaptureResult["reason"]): PoseQualityFailureReason {
   if (reason === "inference_failed") return "mediapipe_init_failed";
+  // V1's guidance for insufficient_frames already asks the athlete to keep the whole body in frame.
+  if (reason === "subject_out_of_frame") return "insufficient_frames";
   return (reason ?? "decode_failed") as PoseQualityFailureReason;
 }
 

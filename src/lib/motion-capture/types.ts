@@ -68,6 +68,10 @@ export interface MotionFrame {
   poseCount: number;
   /** Poses besides the athlete's that look like a separate person (see pose-selection.ts). */
   otherPeopleCount: number;
+  /** "partial" when part of the body is outside the picture (see subject-framing.ts). */
+  framing: "full" | "partial";
+  /** Body-outline landmarks placed outside the picture or not returned, on partial frames. */
+  cutOffLandmarks?: string[];
   /** Image-normalized landmarks keyed by BlazePose snake_case name. Only observed points. */
   landmarks: Record<string, MotionLandmark>;
   /** World landmarks (metres, model estimate) when the provider returns them. */
@@ -213,6 +217,8 @@ export interface CaptureMetrics {
   failures: Record<MissingFrameReason, number>;
   /** Frames where the provider returned a second pose, split by what it looked like. */
   poseSelection: { otherPersonFrames: number; duplicatePoseFrames: number };
+  /** Tracked frames with the whole body inside the picture. Only these are passed on. */
+  fullBodyFrameCount: number;
 }
 
 export type MotionCaptureFailureReason =
@@ -232,6 +238,8 @@ export type MotionCaptureFailureReason =
   | "inference_failed"
   | "no_person"
   | "multiple_people"
+  /** Tracked, but the athlete was never wholly in shot for enough frames. */
+  | "subject_out_of_frame"
   | "low_visibility"
   | "insufficient_frames";
 

@@ -15,6 +15,7 @@
  */
 
 import { selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
+import { assessSubjectFraming } from "@/lib/motion-capture/subject-framing";
 import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import {
   POSE_INIT_TIMEOUT_MS,
@@ -22,6 +23,7 @@ import {
   withStageTimeout,
 } from "@/lib/capture/pose-stage-budgets";
 import { assessClipDuration, assessPoseFrames } from "@/lib/capture/pose-quality-gates";
+import { MIN_FRAMES_REQUIRED } from "@/modules/analysis-adapters/landmark-extractor";
 import { resolveVideoMimeType } from "@/lib/uploads/upload-validation";
 import { computeRegionCoverage, landmarksForRegions, meanVisibility } from "@/lib/motion-capture/anatomy";
 import {
@@ -317,6 +319,7 @@ export async function runMotionCapture(
           missing.push({ requestedTimestampMs: sample.timestampMs, timestampMs: presentedMs, reason: "no_pose", pass });
         } else {
           const landmarks = toRecord<MotionLandmark>(pose.landmarks);
+          const framing = assessSubjectFraming(landmarks);
           const worldLandmarks = pose.worldLandmarks?.length
             ? toRecord<MotionWorldLandmark>(pose.worldLandmarks)
             : undefined;
@@ -328,6 +331,8 @@ export async function runMotionCapture(
             pass,
             poseCount: detection.poses.length,
             otherPeopleCount: selection.otherPeople,
+            framing: framing.framing,
+            ...(framing.framing === "partial" ? { cutOffLandmarks: [...framing.outside, ...framing.absent] } : {}),
             landmarks,
             ...(worldLandmarks ? { worldLandmarks } : {}),
             trackingConfidence: meanVisibility(landmarks, requiredNames),
@@ -341,7 +346,11 @@ export async function runMotionCapture(
 
     const coarse = planCoarsePass(durationMs, fps, profile, budget.maxProcessedFrames);
     await processSamples(coarse.samples, "coarse");
-    const coarseFramesObserved = frames.filter((f) => f.pass === "coarse");
+    const coarseObserved = frames.filter((f) => f.pass === "coarse");
+    // Frames with the athlete half out of shot carry misplaced limbs; they would read as
+    // bursts of motion, so windows are found from whole-body frames when there are enough.
+    const coarseFull = coarseObserved.filter((f) => f.framing === "full");
+    const coarseFramesObserved = coarseFull.length >= 2 ? coarseFull : coarseObserved;
 
     let windows: DenseWindow[] = [];
     let densePlanRate = 0;
@@ -414,6 +423,7 @@ export async function runMotionCapture(
       },
       failures,
       poseSelection: { otherPersonFrames: multiPersonHits, duplicatePoseFrames },
+      fullBodyFrameCount: frames.filter((f) => f.framing === "full").length,
     };
 
     const session: MotionCaptureSession = {
@@ -475,8 +485,12 @@ export async function runMotionCapture(
       return { ok: false, reason: "inference_failed", session, metrics };
     }
 
+    const fullFrames = frames.filter((f) => f.framing === "full");
+    if (frames.length >= MIN_FRAMES_REQUIRED && fullFrames.length < MIN_FRAMES_REQUIRED) {
+      return { ok: false, reason: "subject_out_of_frame", session, metrics };
+    }
     const quality = assessPoseFrames(
-      frames.map((f) => ({ frameIndex: f.frameIndex, timestampMs: f.timestampMs, landmarks: f.landmarks })),
+      fullFrames.map((f) => ({ frameIndex: f.frameIndex, timestampMs: f.timestampMs, landmarks: f.landmarks })),
       { sampleAttempts: processed, multiPersonHits, cameraAngle: options.cameraAngle ?? undefined }
     );
     if (!quality.ok) {

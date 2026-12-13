@@ -32,6 +32,8 @@ export function toLegacyLandmarkFrames(
   const strict: LandmarkFrame[] = [];
   let lastTs = -Infinity;
   for (const f of ordered) {
+    // Frames with part of the body outside the picture carry misplaced limbs: not passed on.
+    if (f.framing === "partial") continue;
     // Integer ms like V1; if two decoded frames round to the same ms, keep the first.
     const ts = Math.round(f.timestampMs);
     if (ts <= lastTs) continue;

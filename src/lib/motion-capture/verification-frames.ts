@@ -45,7 +45,9 @@ export interface VerificationPick {
 export function selectVerificationFrames(
   session: Pick<MotionCaptureSession, "frames" | "sampling" | "video">
 ): VerificationPick[] {
-  const frames = session.frames;
+  // Prefer frames with the whole athlete in shot; partial frames carry misplaced limbs.
+  const full = session.frames.filter((f) => f.framing !== "partial");
+  const frames = full.length >= 3 ? full : session.frames;
   if (frames.length === 0) return [];
   if (frames.length < 3) {
     return frames.map((frame, i) => ({ role: (["start", "peak_motion", "end"] as const)[i]!, frame }));

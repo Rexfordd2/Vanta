@@ -30,6 +30,7 @@ import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import type { MotionFrame } from "@/lib/motion-capture/types";
 import { syntheticPose } from "./fakes";
 import { containment, poseBox, selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
+import { assessSubjectFraming } from "@/lib/motion-capture/subject-framing";
 
 function frameAt(t: number, opts: Parameters<typeof syntheticPose>[1] = {}): MotionFrame {
   const pts = syntheticPose(t, opts);
@@ -43,6 +44,7 @@ function frameAt(t: number, opts: Parameters<typeof syntheticPose>[1] = {}): Mot
     pass: "coarse",
     poseCount: 1,
     otherPeopleCount: 0,
+    framing: "full",
     landmarks,
     trackingConfidence: 0.9,
     inferenceMs: 1,
@@ -237,5 +239,35 @@ describe("pose selection", () => {
     expect(poseBox([{ x: 0, y: 0, visibility: 0.1 }])).toBeNull();
     expect(selectPrimaryPose([{ landmarks: [] }])).toEqual({ primaryIndex: -1, otherPeople: 0, duplicates: 0 });
     expect(containment({ x0: 0, y0: 0, x1: 1, y1: 1 }, { x0: 0.5, y0: 0.5, x1: 1.5, y1: 1.5 })).toBeCloseTo(0.25, 5);
+  });
+});
+
+describe("subject framing", () => {
+  const pose = (dx: number) => {
+    const pts = syntheticPose(0, { motion: () => dx });
+    const rec: Record<string, { x: number; y: number; visibility?: number }> = {};
+    BLAZEPOSE_LANDMARK_KEYS.forEach((k, i) => (rec[k] = pts[i]!));
+    return rec;
+  };
+
+  it("passes a body wholly inside the picture, even with a hidden far-side limb", () => {
+    const rec = pose(0);
+    rec.right_ankle = { ...rec.right_ankle!, visibility: 0.05 };
+    expect(assessSubjectFraming(rec).framing).toBe("full");
+  });
+
+  it("flags a body running past the edge of the picture and names the cut-off points", () => {
+    const rec = pose(0);
+    rec.left_ankle = { ...rec.left_ankle!, x: 1.04 };
+    rec.left_knee = { ...rec.left_knee!, x: 1.01 };
+    const a = assessSubjectFraming(rec);
+    expect(a.framing).toBe("partial");
+    expect(a.outside.sort()).toEqual(["left_ankle", "left_knee"]);
+  });
+
+  it("flags a pose missing an outline landmark", () => {
+    const rec = pose(0);
+    delete rec.nose;
+    expect(assessSubjectFraming(rec)).toMatchObject({ framing: "partial", absent: ["nose"] });
   });
 });
