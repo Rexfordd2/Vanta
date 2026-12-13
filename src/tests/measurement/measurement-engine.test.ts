@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { inclinationFromVertical, toPixels, angleAt } from "@/lib/measurement/geometry";
+import { kneeMedialAngle, thighAboveHorizontal } from "@/lib/measurement/posture";
+import type { MotionFrame } from "@/lib/motion-capture/types";
 import { differentiateRun, splitRuns, smoothRun } from "@/lib/measurement/series";
 import { resolveCalibration } from "@/lib/measurement/calibration";
 import { velocityLossPercent, cvPercent } from "@/lib/measurement/metric";
@@ -41,6 +43,29 @@ describe("geometry in display pixels", () => {
   it("returns null for zero-length segments instead of an angle", () => {
     expect(angleAt({ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 2 })).toBeNull();
     expect(inclinationFromVertical({ x: 3, y: 3 }, { x: 3, y: 3 })).toBeNull();
+  });
+});
+
+describe("front-view knee drift and thigh angle", () => {
+  const size = { width: 1000, height: 1000 };
+  const frame = (lm: Record<string, [number, number]>): MotionFrame =>
+    ({ frameIndex: 0, requestedTimestampMs: 0, timestampMs: 0, timestampSource: "presented_media_time", pass: "dense", poseCount: 1, otherPeopleCount: 0, framing: "full",
+      landmarks: Object.fromEntries(Object.entries(lm).map(([k, [x, y]]) => [k, { x: x / 1000, y: y / 1000, visibility: 0.99 }])) }) as unknown as MotionFrame;
+  const legs = (leftKneeX: number, rightKneeX: number) =>
+    frame({ left_hip: [450, 400], right_hip: [550, 400], left_knee: [leftKneeX, 600], right_knee: [rightKneeX, 600], left_ankle: [450, 800], right_ankle: [550, 800] });
+
+  it("is positive when a knee caves toward the midline and negative when it bows out", () => {
+    expect(kneeMedialAngle(legs(480, 550), size, "left")!).toBeGreaterThan(15);
+    expect(kneeMedialAngle(legs(420, 550), size, "left")!).toBeLessThan(-15);
+    expect(kneeMedialAngle(legs(450, 520), size, "right")!).toBeGreaterThan(15);
+    expect(Math.abs(kneeMedialAngle(legs(450, 550), size, "left")!)).toBeLessThan(1e-9);
+  });
+
+  it("measures the thigh from horizontal, positive with the hip above the knee", () => {
+    const f = frame({ left_hip: [400, 500], left_knee: [600, 500] });
+    expect(thighAboveHorizontal(f, size, "left")).toBeCloseTo(0, 6);
+    const g = frame({ left_hip: [400, 400], left_knee: [500, 500] });
+    expect(thighAboveHorizontal(g, size, "left")).toBeCloseTo(45, 6);
   });
 });
 
@@ -161,6 +186,14 @@ describe("repetitions on a known squat", () => {
     expect(val(r1, "rep_min_joint_angle")).toBeGreaterThan(68);
     expect(val(r1, "rep_min_joint_angle")).toBeLessThan(74);
     expect(val(r1, "rep_rom_deg")).toBeGreaterThan(104);
+  });
+
+  it("reads the thigh against the floor at the bottom and the joint at the top", () => {
+    // Thigh at 80° from vertical: hip 250·cos80° = 43 px above the knee over 246 px, about 10° from horizontal.
+    const r1 = rec.reps[1]!;
+    expect(val(r1, "thigh_angle_at_bottom_deg")).toBeGreaterThan(8);
+    expect(val(r1, "thigh_angle_at_bottom_deg")).toBeLessThan(12);
+    expect(val(r1, "top_joint_angle_deg")).toBeGreaterThan(175);
   });
 
   it("reports distance in body lengths when uncalibrated and speed loss across reps", () => {
@@ -365,6 +398,11 @@ describe("jump takeoff, flight and landing", () => {
     expect(settle).toBeGreaterThan(0.3);
     expect(settle).toBeLessThan(0.75);
     expect(metric(rec, "knee_fppa_max_deg").abstainReason).toBe("view_not_supported");
+    // Straight legs at touchdown, so nearly all the bend comes after it.
+    expect(val(rec, "knee_flexion_at_contact_deg")).toBeLessThan(5);
+    expect(val(rec, "knee_flexion_displacement_deg")).toBeCloseTo(180 - knee - val(rec, "knee_flexion_at_contact_deg"), 5);
+    expect(val(rec, "trunk_flexion_displacement_deg")).toBeGreaterThan(5);
+    expect(metric(rec, "knee_medial_max_deg").abstainReason).toBe("view_not_supported");
   });
 
   it("does not count a short foot lift as a jump or a landing", () => {

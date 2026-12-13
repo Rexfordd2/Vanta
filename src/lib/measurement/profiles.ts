@@ -38,13 +38,15 @@ const CYCLIC_TIMING: MetricId[] = [
   "attempt_mean_concentric_velocity",
   "velocity_loss_pct",
 ];
-const JOINT: MetricId[] = ["rep_min_joint_angle", "rep_rom_deg"];
+const JOINT: MetricId[] = ["rep_min_joint_angle", "rep_rom_deg", "top_joint_angle_deg"];
+const THIGH: MetricId[] = ["thigh_angle_at_bottom_deg"];
+const BODYLINE: MetricId[] = ["body_line_min_deg"];
 const RHYTHM: MetricId[] = ["beat_offset_mean_abs_ms", "beat_offset_sd_ms", "beats_on_time_pct"];
 const CYCLES: MetricId[] = ["cycle_count", "rep_displacement", "rep_duration_s", "top_pause_s", "rep_duration_cv_pct", "rep_displacement_cv_pct"];
 const ACCEL: MetricId[] = ["trunk_inclination_at_onset_deg", "shin_angle_at_onset_deg", "first_step_displacement", "first_step_duration_s", "hip_displacement_500ms"];
 const SPRINT: MetricId[] = ["step_count", "cadence_steps_per_s", "step_time_mean_s", "step_time_cv_pct", "contact_time_mean_s", "flight_time_mean_s", "stride_time_mean_s", "arm_leg_coordination_r", "hip_horizontal_velocity"];
 const JUMP: MetricId[] = ["jump_count", "countermovement_depth", "countermovement_min_knee_angle_deg", "countermovement_duration_s", "propulsion_duration_s", "knee_angle_at_takeoff_deg", "hip_angle_at_takeoff_deg", "flight_time_s", "jump_height", "jump_power"];
-const LANDING: MetricId[] = ["peak_knee_flexion_deg", "time_to_peak_knee_flexion_s", "knee_fppa_max_deg", "trunk_inclination_max_deg", "stabilization_time_s"];
+const LANDING: MetricId[] = ["knee_flexion_at_contact_deg", "knee_flexion_displacement_deg", "peak_knee_flexion_deg", "time_to_peak_knee_flexion_s", "trunk_inclination_at_contact_deg", "trunk_flexion_displacement_deg", "knee_fppa_max_deg", "knee_medial_max_deg", "trunk_inclination_max_deg", "stabilization_time_s"];
 const GAIT: MetricId[] = ["step_count", "cadence_steps_per_s", "step_time_mean_s", "step_time_cv_pct", "carry_duration_s", "trunk_inclination_median_deg", "trunk_inclination_sd_deg", "trunk_lateral_lean_median_deg"];
 const TURNS: MetricId[] = ["direction_change_count", "turn_time_first_s", "turn_time_mean_s", "turn_time_cv_pct", "approach_speed_peak"];
 const DECEL: MetricId[] = ["approach_speed_peak", "deceleration_time_s", "stopping_distance", "trunk_inclination_at_stop_deg", "knee_angle_at_stop_deg", "stabilization_time_s"];
@@ -163,7 +165,7 @@ export const MEASUREMENT_PROFILES: readonly MeasurementProfile[] = [
     endCondition: "Standing tall after the last rep.",
     segmentation: "Hip-centre height, hysteresis 0.08 bl; phases at 10% bands.",
     cyclic: { point: "hip", joint: ["hip", "knee", "ankle"], hysteresisBl: 0.08 },
-    metrics: [...CYCLIC_TIMING, ...JOINT, "bar_mean_concentric_velocity"],
+    metrics: [...CYCLIC_TIMING, ...JOINT, ...THIGH, "bar_mean_concentric_velocity"],
     optionalInputs: ["bar_speed"],
     equipment: [{ kind: "barbell", tracked: false, note: "Bar speed only when requested, and only with a validated bar tracker." }],
     abstainWhen: ["Fewer than two reps (consistency, velocity loss)", "Joint angles outside a side view", "Bar speed (no validated detector)"],
@@ -184,7 +186,7 @@ export const MEASUREMENT_PROFILES: readonly MeasurementProfile[] = [
     endCondition: "Arms straight after the last rep.",
     segmentation: "Shoulder-centre height, hysteresis 0.06 bl; phases at 10% bands.",
     cyclic: { point: "shoulder", joint: ["shoulder", "elbow", "wrist"], hysteresisBl: 0.06 },
-    metrics: [...CYCLIC_TIMING, ...JOINT, ...RHYTHM],
+    metrics: [...CYCLIC_TIMING, ...JOINT, ...BODYLINE, ...RHYTHM],
     optionalInputs: ["beats"],
     abstainWhen: ["Rhythm without beat timestamps on the video clock", "Fewer than two reps"],
   }),
@@ -204,7 +206,7 @@ export const MEASUREMENT_PROFILES: readonly MeasurementProfile[] = [
     endCondition: "Standing tall after the last rep.",
     segmentation: "Hip-centre height, hysteresis 0.08 bl; knee angle on the better-seen leg.",
     cyclic: { point: "hip", joint: ["hip", "knee", "ankle"], hysteresisBl: 0.08 },
-    metrics: [...CYCLIC_TIMING, ...JOINT],
+    metrics: [...CYCLIC_TIMING, ...JOINT, ...THIGH],
     abstainWhen: ["Fewer than two reps", "Joint angles outside a side view"],
   }),
   profile({

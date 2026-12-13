@@ -1,3 +1,4 @@
+import { v2CategoryRows } from "@/lib/scoring-v2/adapter";
 import type { TrainingGameScore } from "@/types/training-game-score";
 import type {
   TrainingGameAttempt,
@@ -161,6 +162,22 @@ export function mapTrainingGameScoreToResultViewModel(input: {
   personalBest: number | null;
 }): TrainingGameResultViewModel {
   const { mode, challenge, attempt, score } = input;
+  if (score.v2) {
+    // V2 (behind the flag): rows come only from V2 measurements; nothing is derived for
+    // speed, strength, reaction or endurance.
+    const rows = v2CategoryRows(score.v2, mode.id);
+    const total = rows.find((r) => r.id === "total")?.value ?? null;
+    return {
+      attempt: { ...attempt, score, totalScore: total ?? score.metrics.totalScore },
+      mode,
+      challenge,
+      categoryBreakdown: rows,
+      summary: score.feedback.summary,
+      corrections: score.feedback.corrections,
+      suggestedExercises: score.feedback.suggestedExercises,
+      personalBest: input.personalBest,
+    };
+  }
   const categories =
     mode.id === "just-lift"
       ? justLiftCategories(score)

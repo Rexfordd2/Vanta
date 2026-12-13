@@ -22,7 +22,7 @@ import {
 } from "./events";
 import { abstained, cvPercent, measured, velocityLossPercent } from "./metric";
 import type { MeasurementProfile } from "./profile-types";
-import { HIP, jointAngle, KNEE, kneeFppa, shinAngle, trunkInclination } from "./posture";
+import { BODY_LINE, HIP, jointAngle, KNEE, kneeFppa, kneeMedialAngle, shinAngle, thighAboveHorizontal, trunkInclination } from "./posture";
 import { mean, median, splitRuns, stdev } from "./series";
 import type { AbstainReason, MeasuredEvent, MetricValue, PhaseSpan, RepRecord } from "./types";
 
@@ -33,6 +33,8 @@ export interface MeasureInputs {
   stimulus?: { timestampMs: number; verified: true; source: string };
   /** Beat times on the video's clock. A nominal BPM is not enough. */
   beats?: { timestampsMs: number[]; clock: "video"; source: string };
+  /** Measure rhythm on a cyclic profile that doesn't list it (Beat Drop). Without beats it abstains. */
+  rhythm?: boolean;
   beatToleranceMs?: number;
   barSpeedRequested?: boolean;
 }
@@ -174,6 +176,9 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
       if (!sagittal) {
         put(metrics, abstained(M.rep_min_joint_angle, "view_not_supported", "Joint angles are only read in a side view."));
         put(metrics, abstained(M.rep_rom_deg, "view_not_supported", "Joint angles are only read in a side view."));
+        put(metrics, abstained(M.top_joint_angle_deg, "view_not_supported", "Joint angles are only read in a side view."));
+        if (cfg.joint[1] === "knee") put(metrics, abstained(M.thigh_angle_at_bottom_deg, "view_not_supported", "Thigh angle is only read in a side view."));
+        if (cfg.point === "shoulder") put(metrics, abstained(M.body_line_min_deg, "view_not_supported", "Body line is only read in a side view."));
       } else {
         const top = frameAt(ctx, r.topStart.t);
         const topAngle = top ? jointAngle(top, ctx.size, cfg.joint) : null;
@@ -182,6 +187,23 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
         for (const f of band.length ? band : [frameAt(ctx, r.bottom.t)!].filter(Boolean)) {
           const a = jointAngle(f, ctx.size, cfg.joint);
           if (a != null && (!minA || a < minA.a)) minA = { a, f };
+        }
+        if (topAngle != null && top) put(metrics, measured(M.top_joint_angle_deg, topAngle, { confidence: visShare(top, jointNames(top, cfg.joint)), evidence: [top.timestampMs] }));
+        else put(metrics, abstained(M.top_joint_angle_deg, "landmarks_not_visible", "Joint not visible at the top."));
+        if (cfg.joint[1] === "knee") {
+          const at = minA?.f;
+          const thighs = at ? (["left", "right"] as Side[]).map((s) => thighAboveHorizontal(at, ctx.size, s)).filter((v): v is number => v != null) : [];
+          // The thigh closest to horizontal: the front leg in a lunge, either leg in a squat.
+          put(metrics, at && thighs.length ? measured(M.thigh_angle_at_bottom_deg, Math.min(...thighs), { confidence: visShare(at, ["left_hip", "right_hip", "left_knee", "right_knee"]), evidence: [at.timestampMs] }) : abstained(M.thigh_angle_at_bottom_deg, "landmarks_not_visible", "Hip and knee not visible at the bottom."));
+        }
+        if (cfg.point === "shoulder") {
+          const repFrames = ctx.frames.filter((f) => f.timestampMs >= r.descentStartMs && f.timestampMs <= r.ascentEndMs);
+          let minLine: { a: number; f: MotionFrame } | null = null;
+          for (const f of repFrames) {
+            const a = jointAngle(f, ctx.size, BODY_LINE);
+            if (a != null && (!minLine || a < minLine.a)) minLine = { a, f };
+          }
+          put(metrics, minLine ? measured(M.body_line_min_deg, minLine.a, { confidence: visShare(minLine.f, jointNames(minLine.f, BODY_LINE)), evidence: [minLine.f.timestampMs] }) : abstained(M.body_line_min_deg, "landmarks_not_visible", "Shoulder, hip and ankle not visible together."));
         }
         if (minA) {
           put(metrics, measured(M.rep_min_joint_angle, minA.a, { confidence: visShare(minA.f, jointNames(minA.f, cfg.joint)), evidence: [minA.f.timestampMs] }));
@@ -489,9 +511,28 @@ function afterLanding(ctx: MeasureContext, out: Out, from: TimedPoint, windowMs 
     }
     put(out, minK ? measured(M.peak_knee_flexion_deg, minK.a, { confidence: visShare(minK.f, jointNames(minK.f, KNEE)), evidence: [from.t, minK.f.timestampMs] }) : abstained(M.peak_knee_flexion_deg, "landmarks_not_visible", "Knee not visible after landing."));
     put(out, minK ? measured(M.time_to_peak_knee_flexion_s, (minK.f.timestampMs - from.t) / 1000, { confidence: visShare(minK.f, jointNames(minK.f, KNEE)), evidence: [from.t, minK.f.timestampMs], uncertainty: { plusMinus: (from.plusMinus + halfInterval(ctx, minK.f.timestampMs)) / 1000, basis: "frame interval at each end" } }) : abstained(M.time_to_peak_knee_flexion_s, "landmarks_not_visible", "Knee not visible after landing."));
+    const contact = win[0];
+    const kc = contact ? jointAngle(contact, ctx.size, KNEE) : null;
+    const tc = contact ? trunkInclination(contact, ctx.size, direction) : null;
+    if (contact && kc != null) {
+      const cv = visShare(contact, jointNames(contact, KNEE));
+      put(out, measured(M.knee_flexion_at_contact_deg, 180 - kc, { confidence: cv, evidence: [contact.timestampMs], uncertainty: { plusMinus: from.plusMinus / 1000, basis: "touchdown falls between two frames; value read on the first ground frame" } }));
+      put(out, minK ? measured(M.knee_flexion_displacement_deg, kc - minK.a, { confidence: Math.min(cv, visShare(minK.f, jointNames(minK.f, KNEE))), evidence: [contact.timestampMs, minK.f.timestampMs] }) : abstained(M.knee_flexion_displacement_deg, "landmarks_not_visible", "Knee not visible after landing."));
+    } else {
+      put(out, abstained(M.knee_flexion_at_contact_deg, "landmarks_not_visible", "Knee not visible at touchdown."));
+      put(out, abstained(M.knee_flexion_displacement_deg, "landmarks_not_visible", "Knee not visible at touchdown."));
+    }
+    if (contact && tc != null) {
+      const tv = visShare(contact, ["left_hip", "right_hip", "left_shoulder", "right_shoulder"]);
+      put(out, measured(M.trunk_inclination_at_contact_deg, Math.abs(tc), { confidence: tv, evidence: [contact.timestampMs] }));
+      put(out, maxT ? measured(M.trunk_flexion_displacement_deg, Math.abs(maxT.a) - Math.abs(tc), { confidence: tv, evidence: [contact.timestampMs, maxT.f.timestampMs] }) : abstained(M.trunk_flexion_displacement_deg, "landmarks_not_visible", "Trunk not visible after landing."));
+    } else {
+      put(out, abstained(M.trunk_inclination_at_contact_deg, "landmarks_not_visible", "Trunk not visible at touchdown."));
+      put(out, abstained(M.trunk_flexion_displacement_deg, "landmarks_not_visible", "Trunk not visible at touchdown."));
+    }
     put(out, maxT ? measured(M.trunk_inclination_max_deg, Math.abs(maxT.a), { confidence: visShare(maxT.f, ["left_hip", "right_hip", "left_shoulder", "right_shoulder"]), evidence: [maxT.f.timestampMs] }) : abstained(M.trunk_inclination_max_deg, "landmarks_not_visible", "Trunk not visible after landing."));
   } else {
-    for (const s of [M.peak_knee_flexion_deg, M.time_to_peak_knee_flexion_s, M.trunk_inclination_max_deg]) put(out, abstained(s, "view_not_supported", "Read in a side view."));
+    for (const s of [M.peak_knee_flexion_deg, M.time_to_peak_knee_flexion_s, M.trunk_inclination_max_deg, M.knee_flexion_at_contact_deg, M.knee_flexion_displacement_deg, M.trunk_inclination_at_contact_deg, M.trunk_flexion_displacement_deg]) put(out, abstained(s, "view_not_supported", "Read in a side view."));
   }
   if (ctx.view === "frontal") {
     let best: { a: number; f: MotionFrame } | null = null;
@@ -499,8 +540,17 @@ function afterLanding(ctx: MeasureContext, out: Out, from: TimedPoint, windowMs 
       const a = kneeFppa(f, ctx.size, side);
       if (a != null && (!best || a > best.a)) best = { a, f };
     }
+    let medial: { a: number; f: MotionFrame } | null = null;
+    for (const f of win) for (const side of ["left", "right"] as Side[]) {
+      const a = kneeMedialAngle(f, ctx.size, side);
+      if (a != null && (!medial || a > medial.a)) medial = { a, f };
+    }
+    put(out, medial ? measured(M.knee_medial_max_deg, medial.a, { confidence: visShare(medial.f, ["left_hip", "left_knee", "left_ankle", "right_hip", "right_knee", "right_ankle"]), evidence: [medial.f.timestampMs] }) : abstained(M.knee_medial_max_deg, "landmarks_not_visible", "Hips, knees and ankles not visible after landing."));
     put(out, best ? measured(M.knee_fppa_max_deg, best.a, { confidence: visShare(best.f, ["left_hip", "left_knee", "left_ankle", "right_hip", "right_knee", "right_ankle"]), evidence: [best.f.timestampMs] }) : abstained(M.knee_fppa_max_deg, "landmarks_not_visible", "Hips, knees and ankles not visible after landing."));
-  } else put(out, abstained(M.knee_fppa_max_deg, "view_not_supported", "Knee in-out angle is read in a front view."));
+  } else {
+    put(out, abstained(M.knee_fppa_max_deg, "view_not_supported", "Knee in-out angle is read in a front view."));
+    put(out, abstained(M.knee_medial_max_deg, "view_not_supported", "Knee drift is read in a front view."));
+  }
   const settled = detectSettled(ctx, from.t);
   if (settled) {
     out.events.push(ev(ctx, "stabilized", settled));

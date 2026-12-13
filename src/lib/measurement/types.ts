@@ -10,7 +10,7 @@
 import type { CameraView } from "@/lib/motion-capture/types";
 
 export const MEASUREMENT_SCHEMA_VERSION = "vanta.measurement.v2.0" as const;
-export const MEASUREMENT_ENGINE_VERSION = "2.0.0-phase2" as const;
+export const MEASUREMENT_ENGINE_VERSION = "2.1.0-phase3" as const;
 
 /**
  * Units. Without a physical calibration, distances are in body lengths (BL): the

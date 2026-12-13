@@ -42,6 +42,11 @@ export type TrainingGameScore = {
     corrections: string[];
     suggestedExercises: string[];
   };
+  /**
+   * Vanta V2 score (behind the V2 flag). Optional, so legacy readers are unaffected.
+   * Records its scoring version and profile.
+   */
+  v2?: import("@/lib/scoring-v2/types").V2ScoreResult;
   timeline?: Array<{
     timestampMs: number;
     repIndex?: number;

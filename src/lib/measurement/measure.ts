@@ -5,7 +5,9 @@
  */
 
 import type { MotionCaptureSession } from "@/lib/motion-capture/types";
-import { METRICS, type MetricSpec } from "./catalog";
+import { METRICS, type MetricId, type MetricSpec } from "./catalog";
+
+const RHYTHM_METRICS: MetricId[] = ["beat_offset_mean_abs_ms", "beat_offset_sd_ms", "beats_on_time_pct"];
 import { buildContext, type MeasureContext } from "./context";
 import {
   analyzeAcceleration,
@@ -30,7 +32,11 @@ import {
 } from "./types";
 
 function listedMetrics(p: MeasurementProfile, inputs: MeasureInputs): MetricSpec[] {
-  const ids = p.metrics.filter((id) => id !== "bar_mean_concentric_velocity" || inputs.barSpeedRequested);
+  const ids: MetricId[] = p.metrics.filter((id) => id !== "bar_mean_concentric_velocity" || inputs.barSpeedRequested);
+  // Beat Drop measures rhythm on cyclic profiles that don't list it for their own challenge.
+  if (p.family === "cyclic" && (inputs.rhythm || inputs.beats)) {
+    for (const id of RHYTHM_METRICS) if (!ids.includes(id)) ids.push(id);
+  }
   return ids.map((id) => METRICS[id]).filter((s) => s.level === "attempt");
 }
 
@@ -89,7 +95,7 @@ export function measureSession(
   });
 
   // Keep only the rep metrics this profile lists.
-  const allowed = new Set<string>(profile.metrics);
+  const allowed = new Set<string>(specs.map((s) => s.id).concat(profile.metrics));
   const reps = (out?.reps ?? []).map((r) => ({ ...r, metrics: r.metrics.filter((m) => allowed.has(m.metricId)) }));
 
   const measuredCount = attemptMetrics.filter((m) => m.status === "measured").length;

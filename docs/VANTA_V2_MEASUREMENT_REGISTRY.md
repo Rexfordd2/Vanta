@@ -2,7 +2,7 @@
 
 <!-- Generated from src/lib/measurement by scripts/generate-measurement-registry.mjs. Do not edit by hand. -->
 
-Schema `vanta.measurement.v2.0`, engine `2.0.0-phase2`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
+Schema `vanta.measurement.v2.0`, engine `2.1.0-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
 
 ## Rules every profile follows
 
@@ -91,7 +91,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Segmentation: Landing from feet returning to ground level; 1 s window after landing.
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
 - Abstains when: No airborne phase seen; Knee angle outside a side view; Knee in-out angle outside a front view; No settling before clip end.
-- Metrics: `peak_knee_flexion_deg`, `time_to_peak_knee_flexion_s`, `knee_fppa_max_deg`, `trunk_inclination_max_deg`, `stabilization_time_s`.
+- Metrics: `knee_flexion_at_contact_deg`, `knee_flexion_displacement_deg`, `peak_knee_flexion_deg`, `time_to_peak_knee_flexion_s`, `trunk_inclination_at_contact_deg`, `trunk_flexion_displacement_deg`, `knee_fppa_max_deg`, `knee_medial_max_deg`, `trunk_inclination_max_deg`, `stabilization_time_s`.
 
 ## Just Lift
 
@@ -108,7 +108,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Inputs: bar_speed (optional).
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
 - Abstains when: Fewer than two reps (consistency, velocity loss); Joint angles outside a side view; Bar speed (no validated detector).
-- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `bar_mean_concentric_velocity`.
+- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `top_joint_angle_deg`, `thigh_angle_at_bottom_deg`, `bar_mean_concentric_velocity`.
 
 ### Push-Up Rhythm Test (`just-lift.push-up-rhythm-test`)
 
@@ -122,7 +122,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Inputs: beats (optional).
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
 - Abstains when: Rhythm without beat timestamps on the video clock; Fewer than two reps.
-- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `beat_offset_mean_abs_ms`, `beat_offset_sd_ms`, `beats_on_time_pct`.
+- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `top_joint_angle_deg`, `body_line_min_deg`, `beat_offset_mean_abs_ms`, `beat_offset_sd_ms`, `beats_on_time_pct`.
 
 ### Lunge Flow Challenge (`just-lift.lunge-flow-challenge`)
 
@@ -135,7 +135,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Tracked point: hip centre; hysteresis 0.08 bl; joint angle hip–knee–ankle.
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
 - Abstains when: Fewer than two reps; Joint angles outside a side view.
-- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`.
+- Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `top_joint_angle_deg`, `thigh_angle_at_bottom_deg`.
 
 ### Explosive Jump Timing (`just-lift.explosive-jump-timing`)
 
@@ -342,6 +342,9 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 | `rep_count` | Repetitions | count | attempt | Zigzag with hysteresis on the tracked point's height; a rep is top→bottom→top inside one gap-free run. |  |
 | `rep_displacement` | Vertical travel of the tracked point | bl | rep | Bottom height minus top height of the tracked point (hip or shoulder centre). | metres when calibrated |
 | `rep_min_joint_angle` | Smallest joint angle at the bottom | deg | rep | Interior angle at the profile's joint (e.g. hip–knee–ankle) in display pixels, minimum over the bottom phase. | sagittal view |
+| `thigh_angle_at_bottom_deg` | Thigh angle at the bottom | deg | rep | Hip→knee segment angle from horizontal at the deepest joint frame; positive = hip above knee, 0 = thigh parallel to the floor. Uses the thigh closest to horizontal (the front leg in a lunge). | sagittal view |
+| `top_joint_angle_deg` | Joint angle at the top | deg | rep | Interior angle at the profile's joint on the frame where the rep starts (the top). | sagittal view |
+| `body_line_min_deg` | Straightest-to-most-bent body line | deg | rep | Smallest shoulder–hip–ankle angle during the rep on the better-seen side; 180° is a straight line, smaller means the hips sagged or piked. | sagittal view |
 | `rep_rom_deg` | Joint range of motion | deg | rep | Joint angle at the starting top minus the smallest angle at the bottom. | sagittal view |
 | `eccentric_s` | Lowering time | s | rep | From leaving the top band to entering the bottom band (bands = 10% of the rep's travel). |  |
 | `bottom_pause_s` | Pause at the bottom | s | rep | Time inside the bottom band (within 10% of travel from the lowest point). |  |
@@ -394,6 +397,11 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 | `jump_interval_cv_pct` | Jump timing consistency (CV) | percent | attempt | Coefficient of variation of takeoff-to-takeoff intervals. |  |
 | `peak_knee_flexion_deg` | Deepest knee bend after landing | deg | attempt | Smallest hip–knee–ankle angle within 1 s after landing. | sagittal view |
 | `time_to_peak_knee_flexion_s` | Time to deepest knee bend | s | attempt | Landing to the frame of the smallest knee angle. | sagittal view |
+| `knee_flexion_at_contact_deg` | Knee bend at touchdown | deg | attempt | 180° − hip–knee–ankle angle on the first ground frame after landing. | sagittal view |
+| `knee_flexion_displacement_deg` | Extra knee bend after touchdown | deg | attempt | Deepest knee flexion within 1 s after landing minus knee flexion at touchdown. | sagittal view |
+| `trunk_inclination_at_contact_deg` | Trunk lean at touchdown | deg | attempt | Absolute hip→shoulder angle from vertical on the first ground frame after landing. | sagittal view |
+| `trunk_flexion_displacement_deg` | Extra trunk lean after touchdown | deg | attempt | Most trunk lean within 1 s after landing minus trunk lean at touchdown. | sagittal view |
+| `knee_medial_max_deg` | Knee drift inward after landing | deg | attempt | Signed frontal-plane projection angle: 180° − hip–knee–ankle angle, positive when the knee sits inside the hip–ankle line (toward the body's midline), largest within 1 s after landing, either leg. | frontal view |
 | `knee_fppa_max_deg` | Knee in-out angle after landing | deg | attempt | Frontal-plane projection angle: 180° − hip–knee–ankle angle, largest within 1 s after landing, either leg. | frontal view |
 | `trunk_inclination_max_deg` | Most trunk lean after landing | deg | attempt | Largest absolute hip→shoulder angle from vertical within 1 s after landing. | sagittal view |
 | `stabilization_time_s` | Time to settle | s | attempt | From landing or stopping until hip speed stays under 0.3 bl/s for 0.4 s. |  |

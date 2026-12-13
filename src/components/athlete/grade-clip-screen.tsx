@@ -65,6 +65,7 @@ import {
 import { attachTrainingGameAttemptToRepAction } from "@/app/app/game-mode-actions";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
 import { extractPoseWithV2Engine } from "@/lib/motion-capture/legacy-extraction-bridge";
+import { scoreMeasurement } from "@/lib/scoring-v2/score";
 import {
   disposePoseLandmarker,
   warmPoseLandmarkerForImage,
@@ -629,18 +630,33 @@ export function GradeClipScreen() {
                 // Capture needs follow the real exercise, not its interim scoring proxy.
                 exerciseType: gameChallenge?.exerciseType,
                 signal: abort.signal,
-                // Phase 2 measurement: diagnostics only. Not stored, not scored.
+                // Phase 2/3 measurement and V2 scoring: diagnostics only. Not stored,
+                // and the grade shown to the athlete still comes from V1.
                 measurement: {
                   challengeId: gameContext?.challengeId ?? null,
                   arenaGame: gameContext?.arenaGame ?? null,
-                  onRecord: (record) =>
+                  onRecord: (record) => {
                     console.info("[GradeClipScreen] V2 measurement", {
                       profileId: record.profileId,
                       status: record.status,
                       framesUsed: record.source.framesUsed,
                       measured: record.attemptMetrics.filter((m) => m.status === "measured").length,
                       abstained: record.attemptMetrics.filter((m) => m.status === "abstained").length,
-                    }),
+                    });
+                    try {
+                      const v2 = scoreMeasurement(record);
+                      console.info("[GradeClipScreen] V2 score", {
+                        scoringVersion: v2.scoringVersion,
+                        profileId: v2.scoringProfileId,
+                        status: v2.status,
+                        overall: v2.overall,
+                        confidence: v2.confidence.score,
+                        correction: v2.coaching.primaryCorrection?.criterionId ?? null,
+                      });
+                    } catch {
+                      // Scoring diagnostics never affect the grade flow.
+                    }
+                  },
                 },
               })
             : await extractClientPoseFromVideoFile(file, {
