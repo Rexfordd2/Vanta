@@ -52,6 +52,29 @@ async function runV1(url: string, name: string, movementId: string, cameraAngle:
 
 let lastV2: { result: MotionCaptureResult; url: string } | null = null;
 
+type Box = { x0: number; y0: number; x1: number; y1: number };
+function boxOf(lms: Array<{ x: number; y: number; visibility?: number }>): Box | null {
+  const pts = lms.filter((l) => (l.visibility ?? 1) >= 0.3);
+  if (pts.length === 0) return null;
+  return {
+    x0: Math.min(...pts.map((p) => p.x)),
+    y0: Math.min(...pts.map((p) => p.y)),
+    x1: Math.max(...pts.map((p) => p.x)),
+    y1: Math.max(...pts.map((p) => p.y)),
+  };
+}
+const area = (b: Box) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
+function iou(a: Box, b: Box): number {
+  const i = area({ x0: Math.max(a.x0, b.x0), y0: Math.max(a.y0, b.y0), x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1) });
+  const u = area(a) + area(b) - i;
+  return u > 0 ? i / u : 0;
+}
+const meanVis = (lms: Array<{ visibility?: number }>) =>
+  lms.length ? lms.reduce((a, l) => a + (l.visibility ?? 0), 0) / lms.length : 0;
+
+/** Diagnostic only: what the provider's second pose looks like when it reports one. */
+type SecondPoseRecord = { t: number; iou: number | null; areaRatio: number | null; vis1: number; vis2: number; cx2: number | null; cy2: number | null };
+
 async function runV2(
   url: string,
   name: string,
@@ -63,6 +86,27 @@ async function runV2(
 ) {
   const file = await loadClip(url, name);
   const deps = createBrowserMotionCaptureDeps();
+  const second: SecondPoseRecord[] = [];
+  let detectCalls = 0;
+  const innerDetect = deps.provider.detect.bind(deps.provider);
+  deps.provider.detect = (image, timestampMs) => {
+    const d = innerDetect(image, timestampMs);
+    detectCalls += 1;
+    if (d.poses.length >= 2) {
+      const a = boxOf(d.poses[0].landmarks);
+      const b = boxOf(d.poses[1].landmarks);
+      second.push({
+        t: Math.round(timestampMs),
+        iou: a && b ? iou(a, b) : null,
+        areaRatio: a && b && area(a) > 0 ? area(b) / area(a) : null,
+        vis1: meanVis(d.poses[0].landmarks),
+        vis2: meanVis(d.poses[1].landmarks),
+        cx2: b ? (b.x0 + b.x1) / 2 : null,
+        cy2: b ? (b.y0 + b.y1) / 2 : null,
+      });
+    }
+    return d;
+  };
   const result = await runMotionCapture(
     file,
     { movementId, cameraAngle, exerciseType, budget: loopBudgetMs ? { tier, loopBudgetMs } : { tier } },
@@ -87,6 +131,7 @@ async function runV2(
       s && s.frames.length
         ? s.frames.reduce((a, f) => a + f.trackingConfidence, 0) / s.frames.length
         : null,
+    secondPose: { detectCalls, framesWithSecondPose: second.length, records: second },
   };
 }
 
