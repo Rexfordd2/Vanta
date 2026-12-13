@@ -367,6 +367,16 @@ describe("jump takeoff, flight and landing", () => {
     expect(metric(rec, "knee_fppa_max_deg").abstainReason).toBe("view_not_supported");
   });
 
+  it("does not count a short foot lift as a jump or a landing", () => {
+    const hop = (t: number) => (t > 1000 && t < 1080 ? 120 : 0);
+    const short = buildSession(times(0, 2500, 60), (t) => ({ ankle: { x: 500, y: 1700 }, shin: 0, thigh: 0, trunk: 0, footLift: hop(t) }));
+    const landing = measureSession(short, profile("core.landing-mechanics"), { view: "sagittal" }, NOW);
+    expect(landing.status).toBe("abstained");
+    expect(landing.abstentions[0]!.reason).toBe("event_not_observed");
+    const jumps = measureSession(short, profile("trial.vertical-power"), {}, NOW);
+    expect(val(jumps, "jump_count")).toBe(0);
+  });
+
   it("abstains on landing when no airborne phase is seen", () => {
     const still = buildSession(times(0, 2000, 60), () => ({ ankle: { x: 500, y: 1700 }, shin: 0, thigh: 0, trunk: 0 }));
     const rec = measureSession(still, profile("core.landing-mechanics"), {}, NOW);

@@ -9,7 +9,7 @@ import { METRICS, type MetricId } from "./catalog";
 import { frameAt, halfInterval, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
 import { segmentReps } from "./cycles";
 import {
-  detectAirborne,
+  jumpSpans,
   detectContacts,
   detectDirectionChanges,
   detectOnset,
@@ -413,7 +413,7 @@ export function analyzeGait(ctx: MeasureContext): Out {
 
 export function analyzeJump(ctx: MeasureContext, p: MeasurementProfile, inputs: MeasureInputs): Out {
   const out = newOut();
-  const { spans } = detectAirborne(ctx);
+  const spans = jumpSpans(ctx);
   const hy = hipSeries(ctx).y.samples;
   const sagittal = ctx.view === "sagittal";
   const speedAt = new Map<number, number>();
@@ -510,9 +510,9 @@ function afterLanding(ctx: MeasureContext, out: Out, from: TimedPoint, windowMs 
 
 export function analyzeLanding(ctx: MeasureContext): Out {
   const out = newOut();
-  const span = detectAirborne(ctx).spans.find((s) => s.landing);
+  const span = jumpSpans(ctx).find((s) => s.landing);
   if (!span || !span.landing) {
-    out.abstentions.push({ reason: "event_not_observed", detail: "No landing seen: the feet must be visibly off the ground before touching down." });
+    out.abstentions.push({ reason: "event_not_observed", detail: "No landing seen: the feet must be visibly off the ground for at least 150 ms before touching down." });
     return out;
   }
   out.events.push(ev(ctx, "landing", span.landing));

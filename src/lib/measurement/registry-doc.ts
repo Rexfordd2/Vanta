@@ -2,7 +2,7 @@
 
 import { METRICS, NEVER_INFERRED, type MetricSpec } from "./catalog";
 import { ARENA_PROFILE_MAP, MEASUREMENT_PROFILES, PROFILE_VERSION } from "./profiles";
-import { AIRBORNE, CONTACT, ONSET, SETTLE, STOP, TURN } from "./events";
+import { AIRBORNE, CONTACT, JUMP, ONSET, SETTLE, STOP, TURN } from "./events";
 import { PHASE_BAND_SHARE } from "./cycles";
 import { MIN_REFERENCE_PX, ATHLETE_HEIGHT_RELATIVE_UNCERTAINTY, SHOULDER_TO_ANKLE_SHARE_OF_STATURE } from "./calibration";
 import { MIN_VELOCITY_FOR_LOSS } from "./metric";
@@ -64,6 +64,7 @@ export function renderRegistryMarkdown(): string {
   L.push(`- Onset: still for ${ONSET.baselineMs} ms (hip within ±${ONSET.stillBl} bl), then beyond ${ONSET.moveBl} bl for ${ONSET.persistSamples} more frames; placed after the last frame within ${ONSET.stillBl} bl, so it lags the true start by the time the hip takes to move ${ONSET.stillBl} bl.`);
   L.push(`- Foot contacts (estimates): lowest foot point within ${CONTACT.groundBandBl} bl of that foot's ground level (90th percentile) and under ${CONTACT.maxFootSpeedBlPerS} bl/s sideways, for ${CONTACT.minSamples}+ frames. Needs ${CONTACT.minRateHz} Hz and a fixed camera.`);
   L.push(`- Airborne: every visible foot more than ${AIRBORNE.liftBl} bl above standing foot level for ${AIRBORNE.minSamples}+ frames; boundaries moved out to the last frames within ${AIRBORNE.nearGroundBl} bl of the ground.`);
+  L.push(`- Jump or landing: an airborne span with at least ${JUMP.minFlightMs} ms of flight. Shorter spans count only as running flight time.`);
   L.push(`- Settled: hip speed under ${SETTLE.maxSpeedBlPerS} bl/s for ${SETTLE.holdMs} ms.`);
   L.push(`- Direction change: horizontal hip speed reverses with each side above ${TURN.moveSpeedBlPerS} bl/s; turn time between crossings of ${TURN.halfPeakShare * 100}% of the approach and exit peaks.`);
   L.push(`- Stop: hip speed under ${STOP.maxSpeedBlPerS} bl/s for ${STOP.holdMs} ms after the peak.`);
