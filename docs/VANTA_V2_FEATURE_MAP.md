@@ -160,6 +160,6 @@ Competition infrastructure present and gated: challenges, matches, rooms, crews,
 2. Open PR #21 edits `extract-client-pose-frames.ts` (`willReadFrequently: true`); V2 already uses a CPU-readback canvas and does not touch that file.
 3. Open PR #25 / `release/vanta-clerk-clean-slate` edit `grade-clip-screen.tsx`; the V2 diff there is a small, isolated call-site swap.
 4. Release candidates on the remote (`release/vanta-v1`, `release/vanta-clerk-clean-slate`, `security/production-role-lock-rc-20261103`) are untouched by this branch.
-5. Half-in-frame frames: when the athlete is partly outside the shot, the model still returns a whole skeleton with misplaced limbs (measured: 47 of 183 tracked frames on the sled clip). V2 now marks these frames partial and leaves them out of measurement; V1 still uses them.
+5. Half-in-frame frames: when the athlete is partly outside the shot, the model still returns a whole skeleton with misplaced limbs (measured: 47 of 183 tracked frames on the sled clip). V2 now marks these frames partial and leaves them out of measurement, including skeletons that stay inside the picture but collapse to under half the athlete's usual size; V1 still uses them.
 6. V1 angles are computed on normalized x/y without aspect correction, so a true 45° lean reads as about 61° on a 9:16 portrait clip. V2 measurement works in display pixels. V1 scoring is unchanged; fixing it would change scores and belongs in Phase 3.
 7. Persisting V2 measurement records needs a new stored object (table or sidecar field). Not done; needs a founder decision.

@@ -9,6 +9,7 @@ import { createBrowserMotionCaptureDeps, readJsHeapBytes } from "@/lib/motion-ca
 import { runMotionCapture } from "@/lib/motion-capture/capture-engine";
 import { toLegacyLandmarkFrames } from "@/lib/motion-capture/legacy-adapter";
 import type { MotionCaptureResult } from "@/lib/motion-capture/types";
+import { measureSession, PROFILES_BY_ID } from "@/lib/measurement";
 import {
   drawVerificationOverlay,
   selectVerificationFrames,
@@ -132,6 +133,19 @@ async function runV2(
         ? s.frames.reduce((a, f) => a + f.trackingConfidence, 0) / s.frames.length
         : null,
     secondPose: { detectCalls, framesWithSecondPose: second.length, records: second },
+    // Phase 2: run the measurement engine on the real capture with a few profiles. This
+    // exercises the engine on real landmarks; it is not a validation of any number.
+    measurement: s
+      ? Object.fromEntries(
+          ["apoc.carry-the-wounded", "core.sprint-mechanics", "core.first-step-acceleration", "core.landing-mechanics"].map((id) => {
+            try {
+              return [id, measureSession(s, PROFILES_BY_ID.get(id)!)];
+            } catch (e) {
+              return [id, { error: String(e) }];
+            }
+          })
+        )
+      : null,
     // Diagnostic only: per observed frame, when it was, how confident, and whether the
     // visible landmarks span the body (head to ankles) or only part of it.
     perFrame: (s?.frames ?? []).map((f) => {
@@ -143,6 +157,7 @@ async function runV2(
         conf: Math.round(f.trackingConfidence * 1000) / 1000,
         poseCount: f.poseCount,
         framing: f.framing,
+        partialReason: f.partialReason ?? null,
         cutOff: f.cutOffLandmarks ?? [],
         box: b ? [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 1000) / 1000) : null,
         noseVis: Math.round(vis("nose") * 100) / 100,

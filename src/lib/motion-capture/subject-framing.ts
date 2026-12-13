@@ -12,7 +12,7 @@
  * behind the body in a side view still lies inside the image and does not fail it.
  */
 
-import type { MotionLandmark } from "@/lib/motion-capture/types";
+import type { MotionFrame, MotionLandmark } from "@/lib/motion-capture/types";
 
 /** The body's outline: if any of these lies outside the picture, part of the athlete is cut off. */
 export const BODY_ENVELOPE_LANDMARKS = [
@@ -58,4 +58,51 @@ export function assessSubjectFraming(
     if (p.x < lo || p.x > hi || p.y < lo || p.y > hi) outside.push(name);
   }
   return { framing: outside.length === 0 && absent.length === 0 ? "full" : "partial", outside, absent };
+}
+
+/**
+ * A skeleton far smaller than the athlete's usual size in the clip has collapsed: on the
+ * sled clip, with the athlete mostly outside the right edge, the model squeezed all
+ * landmarks into a small blob that still sat inside the picture. Such frames pass the
+ * edge check, so they are caught by size against the clip's other whole-body frames.
+ */
+export const COLLAPSED_POSE_SHARE = 0.5;
+export const MIN_FRAMES_FOR_SIZE_CHECK = 5;
+
+/** Diagonal of the body outline in picture-height units (x scaled by width ÷ height). */
+export function poseExtent(landmarks: Readonly<Record<string, MotionLandmark>>, aspectRatio: number): number | null {
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  let n = 0;
+  for (const name of BODY_ENVELOPE_LANDMARKS) {
+    const p = landmarks[name];
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+    const x = p.x * aspectRatio;
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+    n += 1;
+  }
+  return n >= 2 ? Math.hypot(maxX - minX, maxY - minY) : null;
+}
+
+/** Marks whole-body frames whose outline is under half the clip's median size as partial. Returns how many. */
+export function markCollapsedPoses(frames: MotionFrame[], aspectRatio: number, share = COLLAPSED_POSE_SHARE): number {
+  const full = frames.filter((f) => f.framing === "full");
+  if (full.length < MIN_FRAMES_FOR_SIZE_CHECK) return 0;
+  const sizes = full.map((f) => poseExtent(f.landmarks, aspectRatio)).filter((v): v is number => v != null).sort((a, b) => a - b);
+  if (sizes.length < MIN_FRAMES_FOR_SIZE_CHECK) return 0;
+  const mid = Math.floor(sizes.length / 2);
+  const median = sizes.length % 2 ? sizes[mid]! : (sizes[mid - 1]! + sizes[mid]!) / 2;
+  let marked = 0;
+  for (const f of full) {
+    const e = poseExtent(f.landmarks, aspectRatio);
+    if (e != null && e < share * median) {
+      f.framing = "partial";
+      f.partialReason = "collapsed";
+      f.cutOffLandmarks = [];
+      marked += 1;
+    }
+  }
+  return marked;
 }

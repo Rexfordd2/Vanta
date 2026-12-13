@@ -15,7 +15,7 @@
  */
 
 import { selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
-import { assessSubjectFraming } from "@/lib/motion-capture/subject-framing";
+import { assessSubjectFraming, markCollapsedPoses } from "@/lib/motion-capture/subject-framing";
 import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import {
   POSE_INIT_TIMEOUT_MS,
@@ -332,7 +332,9 @@ export async function runMotionCapture(
             poseCount: detection.poses.length,
             otherPeopleCount: selection.otherPeople,
             framing: framing.framing,
-            ...(framing.framing === "partial" ? { cutOffLandmarks: [...framing.outside, ...framing.absent] } : {}),
+            ...(framing.framing === "partial"
+              ? { partialReason: "cut_off" as const, cutOffLandmarks: [...framing.outside, ...framing.absent] }
+              : {}),
             landmarks,
             ...(worldLandmarks ? { worldLandmarks } : {}),
             trackingConfidence: meanVisibility(landmarks, requiredNames),
@@ -349,6 +351,7 @@ export async function runMotionCapture(
     const coarseObserved = frames.filter((f) => f.pass === "coarse");
     // Frames with the athlete half out of shot carry misplaced limbs; they would read as
     // bursts of motion, so windows are found from whole-body frames when there are enough.
+    markCollapsedPoses(coarseObserved, aspectRatio);
     const coarseFull = coarseObserved.filter((f) => f.framing === "full");
     const coarseFramesObserved = coarseFull.length >= 2 ? coarseFull : coarseObserved;
 
@@ -392,6 +395,9 @@ export async function runMotionCapture(
       const span = windows.reduce((acc, w) => acc + (w.endMs - w.startMs), 0) / 1000;
       return span > 0 ? n / span : null;
     })();
+
+    // Size check against the clip's own whole-body frames (needs every pass done).
+    markCollapsedPoses(frames, aspectRatio);
 
     const metrics: CaptureMetrics = {
       sourceFrameCountEstimate: frameCount(durationMs, fps),

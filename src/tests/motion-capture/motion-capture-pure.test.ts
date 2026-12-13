@@ -30,7 +30,7 @@ import { BLAZEPOSE_LANDMARK_KEYS } from "@/lib/capture/blazepose-landmarks";
 import type { MotionFrame } from "@/lib/motion-capture/types";
 import { syntheticPose } from "./fakes";
 import { containment, poseBox, selectPrimaryPose } from "@/lib/motion-capture/pose-selection";
-import { assessSubjectFraming } from "@/lib/motion-capture/subject-framing";
+import { assessSubjectFraming, markCollapsedPoses } from "@/lib/motion-capture/subject-framing";
 
 function frameAt(t: number, opts: Parameters<typeof syntheticPose>[1] = {}): MotionFrame {
   const pts = syntheticPose(t, opts);
@@ -263,6 +263,25 @@ describe("subject framing", () => {
     const a = assessSubjectFraming(rec);
     expect(a.framing).toBe("partial");
     expect(a.outside.sort()).toEqual(["left_ankle", "left_knee"]);
+  });
+
+  it("flags a skeleton collapsed far below the athlete's size, though it sits inside the picture", () => {
+    const frames = [0, 33, 67, 100, 133, 167].map((t) => frameAt(t));
+    const blob = frames[1]!;
+    for (const p of Object.values(blob.landmarks)) {
+      p.x = 0.95 + (p.x - 0.5) * 0.1;
+      p.y = 0.4 + (p.y - 0.5) * 0.1;
+    }
+    expect(assessSubjectFraming(blob.landmarks).framing).toBe("full");
+    expect(markCollapsedPoses(frames, 9 / 16)).toBe(1);
+    expect(blob).toMatchObject({ framing: "partial", partialReason: "collapsed" });
+    expect(frames.filter((f) => f.framing === "full")).toHaveLength(5);
+  });
+
+  it("doesn't judge size with too few whole-body frames", () => {
+    const frames = [0, 33, 67].map((t) => frameAt(t));
+    for (const p of Object.values(frames[0]!.landmarks)) p.x = 0.5 + (p.x - 0.5) * 0.1;
+    expect(markCollapsedPoses(frames, 1)).toBe(0);
   });
 
   it("flags a pose missing an outline landmark", () => {

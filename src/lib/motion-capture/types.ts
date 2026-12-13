@@ -70,6 +70,8 @@ export interface MotionFrame {
   otherPeopleCount: number;
   /** "partial" when part of the body is outside the picture (see subject-framing.ts). */
   framing: "full" | "partial";
+  /** Why a frame is partial: body cut off at the edge, or a skeleton collapsed far below the athlete's size. */
+  partialReason?: "cut_off" | "collapsed";
   /** Body-outline landmarks placed outside the picture or not returned, on partial frames. */
   cutOffLandmarks?: string[];
   /** Image-normalized landmarks keyed by BlazePose snake_case name. Only observed points. */
