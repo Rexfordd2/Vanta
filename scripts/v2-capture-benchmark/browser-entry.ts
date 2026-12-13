@@ -132,6 +132,21 @@ async function runV2(
         ? s.frames.reduce((a, f) => a + f.trackingConfidence, 0) / s.frames.length
         : null,
     secondPose: { detectCalls, framesWithSecondPose: second.length, records: second },
+    // Diagnostic only: per observed frame, when it was, how confident, and whether the
+    // visible landmarks span the body (head to ankles) or only part of it.
+    perFrame: (s?.frames ?? []).map((f) => {
+      const b = boxOf(Object.values(f.landmarks));
+      const vis = (n: string) => (f.landmarks as Record<string, { visibility?: number }>)[n]?.visibility ?? 0;
+      return {
+        t: Math.round(f.timestampMs),
+        pass: f.pass,
+        conf: Math.round(f.trackingConfidence * 1000) / 1000,
+        poseCount: f.poseCount,
+        box: b ? [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 1000) / 1000) : null,
+        noseVis: Math.round(vis("nose") * 100) / 100,
+        ankleVis: Math.round(Math.max(vis("left_ankle"), vis("right_ankle")) * 100) / 100,
+      };
+    }),
   };
 }
 
