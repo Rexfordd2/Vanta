@@ -83,6 +83,17 @@ for (const clip of clips) {
   // Fresh page per engine so heap and model state do not leak between runs.
   for (const engine of ["v1", "v2"]) {
     const page = await browser.newPage();
+    if (process.env.BENCH_NO_WEBGL === "1") {
+      // Hide WebGL so MediaPipe's GPU delegate fails and the app takes its own CPU fallback.
+      await page.addInitScript(() => {
+        for (const proto of [HTMLCanvasElement.prototype, globalThis.OffscreenCanvas?.prototype].filter(Boolean)) {
+          const original = proto.getContext;
+          proto.getContext = function (type, ...rest) {
+            return /webgl/i.test(String(type)) ? null : original.call(this, type, ...rest);
+          };
+        }
+      });
+    }
     page.on("pageerror", (e) => console.error(`[${clip.id}/${engine}] pageerror`, e.message));
     await page.goto(origin + "/");
     await page.waitForFunction(() => Boolean(window.__vantaBench));
@@ -117,6 +128,6 @@ await browser.close();
 server.close();
 fs.writeFileSync(
   path.join(outDir, "results.json"),
-  JSON.stringify({ chromium: chromiumVersion, extraArgs, results }, null, 2)
+  JSON.stringify({ chromium: chromiumVersion, extraArgs, noWebgl: process.env.BENCH_NO_WEBGL === "1", results }, null, 2)
 );
 console.log(`wrote ${path.join(outDir, "results.json")}`);
