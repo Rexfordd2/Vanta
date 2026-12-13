@@ -49,6 +49,21 @@ describe("V2 motion capture engine", () => {
     expect(result.metrics!.failures.no_pose).toBe(gap.length);
   });
 
+  it("reports a broken model as inference_failed, not as nobody in frame", async () => {
+    const src = createFakeSource({ durationMs: 2000, fps: 30 });
+    const prov = createFakeProvider(src.currentMs, {
+      poseAt: () => {
+        throw new Error("WebGL unavailable");
+      },
+    });
+    const result = await runMotionCapture(videoFile(), SPRINT, buildDeps(src, prov));
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe("inference_failed");
+    expect(result.session!.frames).toHaveLength(0);
+    expect(result.metrics!.failures.inference_failed).toBeGreaterThan(0);
+    expect(motionResultToLegacy(result).reason).toBe("mediapipe_init_failed");
+  });
+
   it("drops duplicate decoded frames instead of counting them twice", async () => {
     // Stutter: frames between 1100 and 1300 ms all present as the 1100 ms frame.
     const src = createFakeSource({

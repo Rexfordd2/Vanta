@@ -105,10 +105,14 @@ for (const clip of clips) {
         [url, name, clip.movementId, clip.cameraAngle]
       );
     } else {
-      for (const tier of clip.tiers ?? ["mid"]) {
+      // BENCH_TIERS overrides the clip's tiers; BENCH_LOOP_BUDGET_MS lifts the 35 s loop budget
+      // (coverage runs on slow CI machines only; latency from such runs is not representative).
+      const tiers = process.env.BENCH_TIERS ? process.env.BENCH_TIERS.split(",") : (clip.tiers ?? ["mid"]);
+      const loopBudgetMs = Number(process.env.BENCH_LOOP_BUDGET_MS) || null;
+      for (const tier of tiers) {
         entry.v2[tier] = await page.evaluate(
-          ([u, n, m, a, e, t]) => window.__vantaBench.runV2(u, n, m, a, e, t),
-          [url, name, clip.movementId, clip.cameraAngle, clip.exerciseType ?? null, tier]
+          ([u, n, m, a, e, t, b]) => window.__vantaBench.runV2(u, n, m, a, e, t, b),
+          [url, name, clip.movementId, clip.cameraAngle, clip.exerciseType ?? null, tier, loopBudgetMs]
         );
       }
       const frames = await page.evaluate(() => window.__vantaBench.renderVerification());
@@ -128,6 +132,6 @@ await browser.close();
 server.close();
 fs.writeFileSync(
   path.join(outDir, "results.json"),
-  JSON.stringify({ chromium: chromiumVersion, extraArgs, noWebgl: process.env.BENCH_NO_WEBGL === "1", results }, null, 2)
+  JSON.stringify({ chromium: chromiumVersion, extraArgs, noWebgl: process.env.BENCH_NO_WEBGL === "1", loopBudgetMs: Number(process.env.BENCH_LOOP_BUDGET_MS) || null, results }, null, 2)
 );
 console.log(`wrote ${path.join(outDir, "results.json")}`);

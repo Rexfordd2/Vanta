@@ -224,6 +224,8 @@ export type MotionCaptureFailureReason =
   | "frame_draw_failed"
   | "extraction_timeout"
   | "aborted"
+  /** The model ran but every inference call threw (e.g. no usable WebGL). Not a framing problem. */
+  | "inference_failed"
   | "no_person"
   | "multiple_people"
   | "low_visibility"

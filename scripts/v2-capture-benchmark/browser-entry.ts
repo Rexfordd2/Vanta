@@ -58,13 +58,14 @@ async function runV2(
   movementId: string,
   cameraAngle: string,
   exerciseType: string | null,
-  tier: "low" | "mid" | "high"
+  tier: "low" | "mid" | "high",
+  loopBudgetMs: number | null = null
 ) {
   const file = await loadClip(url, name);
   const deps = createBrowserMotionCaptureDeps();
   const result = await runMotionCapture(
     file,
-    { movementId, cameraAngle, exerciseType, budget: { tier } },
+    { movementId, cameraAngle, exerciseType, budget: loopBudgetMs ? { tier, loopBudgetMs } : { tier } },
     deps
   );
   lastV2 = { result, url };

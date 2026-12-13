@@ -463,6 +463,11 @@ export async function runMotionCapture(
       if (failures.draw_failed > 0) return { ok: false, reason: "frame_draw_failed", session, metrics };
       return { ok: false, reason: "extraction_timeout", session, metrics };
     }
+    // Every inference threw: the pipeline is broken on this device, so don't tell the
+    // athlete that nobody was in frame.
+    if (frames.length === 0 && failures.inference_failed > 0 && failures.inference_failed >= processed / 2) {
+      return { ok: false, reason: "inference_failed", session, metrics };
+    }
 
     const quality = assessPoseFrames(
       frames.map((f) => ({ frameIndex: f.frameIndex, timestampMs: f.timestampMs, landmarks: f.landmarks })),

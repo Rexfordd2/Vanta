@@ -24,6 +24,12 @@ export interface V2ExtractOptions {
   onSession?: (result: MotionCaptureResult) => void;
 }
 
+/** V1 has no reason for a model that loads but cannot infer; report it as a model failure, not framing. */
+function legacyReason(reason: MotionCaptureResult["reason"]): PoseQualityFailureReason {
+  if (reason === "inference_failed") return "mediapipe_init_failed";
+  return (reason ?? "decode_failed") as PoseQualityFailureReason;
+}
+
 export function motionResultToLegacy(result: MotionCaptureResult): ClientPoseExtractionResult {
   const m = result.metrics;
   const s = result.session;
@@ -32,7 +38,7 @@ export function motionResultToLegacy(result: MotionCaptureResult): ClientPoseExt
   return {
     frames,
     ok: result.ok && frames.length > 0,
-    ...(result.ok ? {} : { reason: (result.reason ?? "decode_failed") as PoseQualityFailureReason }),
+    ...(result.ok ? {} : { reason: legacyReason(result.reason) }),
     frameCount: result.ok ? frames.length : observed,
     usableFrameCount: result.ok ? frames.length : observed,
     durationMs: Math.round(s?.video.durationMs ?? 0),
