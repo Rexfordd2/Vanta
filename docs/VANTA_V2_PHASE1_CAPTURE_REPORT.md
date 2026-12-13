@@ -9,8 +9,8 @@ The engine runs only when `NEXT_PUBLIC_ENABLE_V2_MOTION_CAPTURE` is set and neve
 | --- | --- |
 | `npm ci` (incl. MediaPipe asset sync, model 5,777,746 bytes) | OK |
 | `tsc --noEmit` | 0 errors |
-| `vitest run src/tests/motion-capture` | 3 files, 36 tests passed |
-| `vitest run` (whole repo) | 157 files, 1,511 tests passed |
+| `vitest run src/tests/motion-capture` | 3 files, 41 tests passed (re-run 2026-12-13 after the fixes below) |
+| `vitest run` (whole repo) | 157 files, 1,516 tests passed (re-run 2026-12-13) |
 | `eslint` on changed and new files | 0 errors, 0 warnings |
 
 What the engine tests cover (fake video source and fake detector, no real model):
@@ -47,19 +47,78 @@ Finding: on a low-tier device the frame budget (180) caps an explosive clip that
 end at 15 Hz dense, below the sprint profile's 24 Hz minimum. The engine reports this as
 `budgetLimited`; Phase 2 should decide whether such captures go to review.
 
-## Real-model capture benchmark
+## Real-model capture benchmark (recorded 2026-12-13)
 
-Not run yet. Two things block it on this machine:
+Run with the real model (MediaPipe tasks-vision 0.10.21, `pose_landmarker_lite`, IMAGE mode,
+GPU delegate) in headless Chromium 148 on a GitHub Actions runner (ubuntu-24.04, 2 CPUs, 7 GB),
+from a private benchmark repository that holds the founder's clip. No clip, frame or overlay is
+committed to this repository. Read these numbers with three limits in mind:
 
-1. **No browser.** The cloud box has no Chromium, and fetching one was refused here, so the
-   harness in `scripts/v2-capture-benchmark/` (V1 vs V2 with the real MediaPipe model in headless
-   Chromium) has not been executed.
-2. **No human test footage.** The repo holds only a tiny synthetic MP4 with no person in it,
-   and outside clip libraries are not reachable from this machine.
+- **The runner has no GPU.** Chromium emulates WebGL in software, so one inference takes
+  1.3 to 2.5 s instead of the tens of milliseconds a phone takes. Latency here says nothing about
+  phones. Frame counts, coverage, timestamps and failures do carry over.
+- **The clip was transcoded.** Linux Chromium can't decode HEVC, so the workflow re-encodes the
+  iPhone clip to H.264 with ffmpeg, keeping resolution, rotation and every frame time.
+- **The 35 s loop budget was lifted** for the V2 coverage runs (`BENCH_LOOP_BUDGET_MS`), because at
+  2 s a frame the budget would stop the engine after about 14 frames. With the normal budget,
+  V2 returned 11 to 14 tracked frames per run; V1 returned none.
 
-Until both are solved, the numbers Phase 1 asks for (source vs processed frame counts,
-effective sample rate, tracking coverage, latency, memory, failures, and three overlay frames
-per movement) are not measured. Nothing in this report is an estimate.
+Sled pull, side view, 7.64 s, 229 source frames, mid tier, V2 commit `878e5aa`:
+
+| Measure | V1 | V2 |
+| --- | --- | --- |
+| Outcome | `extraction_timeout`, 0 frames (35.9 s) | OK |
+| Frames processed / source frames | 0 of 229 | 193 of 229 (84%) |
+| Frames with a pose | 0 | 183 (tracking coverage 0.95) |
+| Effective sample rate (whole clip) | 0 | 25.3 Hz |
+| Rate inside the motion window (0 to 6.08 s) | n/a | 30.1 Hz |
+| Largest gap between tracked frames | n/a | 133 ms |
+| Timestamps from presented frames | n/a | 100% |
+| Missing frames | n/a | 10, all `no_pose`; no seek, draw or inference failures |
+| Region coverage | n/a | head, shoulders, torso, hips 0.94 to 0.95; knees 0.84; ankles and feet 0.87; elbows 0.47; wrists 0.51 |
+| Model init | 4.7 s | 6.1 s |
+| Inference p50 / p95 (software GPU) | n/a | 1,823 / 2,518 ms |
+| JS heap before / after | 2.4 / 10.7 MB | 2.4 / 13.2 MB |
+| Analysis canvas | 1080x1920 | 540x960 (2.1 MB) |
+| Legacy sidecar size | n/a | 183 frames, 727 KB |
+
+Three verification frames per run (start, peak motion, end) are saved as PNG overlays with their
+presented media time, in the private repository only. Checked by eye: in the middle of the pull
+the skeleton sits on the athlete. Elbows and wrists are the weakest regions, which fits a side
+view where the far arm is hidden.
+
+### Findings from the real-model runs
+
+1. **The same athlete was being counted as two people (fixed).** The first runs ended
+   `multiple_people` although only one person is in the clip. A diagnostic run showed the model
+   returning a second pose on 31 of 119 frames, every one at least 63% inside the athlete's own
+   box: a partial duplicate. That was just over the 25% gate. On 7 of those frames the duplicate
+   was listed first, and the engine recorded its landmarks instead of the athlete's. V2 now takes
+   the pose with the largest visible extent and counts another pose as a person only when less
+   than half of it lies inside the athlete's box (`src/lib/motion-capture/pose-selection.ts`).
+   After the fix: 0 second-person frames, 43 duplicate frames set aside, capture OK. The 25%
+   gate and V1 are unchanged. The 0.5 cut-off is set from one clip and needs checking against a
+   real two-person clip.
+2. **A model that can't run was reported as "nobody in frame" (fixed).** With WebGL switched off,
+   every inference throws. V1 reports that as `no_person`, and V2 did too. V2 now reports
+   `inference_failed`, which the V1 bridge maps to `mediapipe_init_failed`.
+3. **Half-in-frame frames are tracked as if whole (open).** The athlete walks into and out of
+   shot. While part of the body is outside the frame, the model still returns a full skeleton at
+   confidence 0.4 to 0.6, with misplaced limbs. Of 183 tracked frames, 47 have landmarks running
+   past the frame edge or a body shorter than 15% of frame height. Those frames also produce large
+   jumps in motion energy, so in the confirming run the "peak motion" verification frame landed on
+   an exit frame (5.87 s) instead of mid-pull (3.07 s in the earlier run). Nothing is invented,
+   but these frames shouldn't reach scoring as if the whole body were seen.
+4. **On a low-tier phone, explosive clips can't reach their target rate (open).** See the
+   no-model section: 180 frames caps this clip at 15 Hz dense against a 24 Hz target.
+
+### Not yet tested
+
+- Any real phone, iOS or Android, and any hardware GPU, so real latency and memory on device.
+- HEVC decode (only the H.264 transcode was run).
+- The other 11 founder clips: Drive's connector stops at 10 MB and they are 16 to 84 MB.
+- A clip with a genuine second person, to check the duplicate rule doesn't hide one.
+- Worker-thread inference and server-side batch processing (not built in Phase 1).
 
 ### Running the benchmark on a laptop
 

@@ -28,7 +28,7 @@
 | Pose sidecar contract | Implemented | `lib/capture/pose-sidecar-contract.ts` | Strictly increasing timestamps, finite values, ≤ 4.5 MB serialized. |
 | Joint-map observability / phase evidence | Implemented (non-scoring layers) | `modules/joint-map/*` | Phase/temporal/provenance do not change scoring formulas or weights. |
 | Live camera record | Gated (`liveCamera=false`) | `media-recorder.ts`, `capture-joint-map-overlay.tsx` | VIDEO-mode landmarker for readiness overlay only; grading uses post-record extraction. |
-| **V2 motion capture engine** | **Gated (`v2MotionCapture=false`, forced off on Vercel production)** | `lib/motion-capture/*` | Phase 1 deliverable. Adaptive two-pass dense sampling, presented-frame timestamps, provider abstraction, per-region coverage, missing-frame ledger. Feeds the unchanged V1 sidecar/scoring through `legacy-extraction-bridge.ts`. |
+| **V2 motion capture engine** | **Gated (`v2MotionCapture=false`, forced off on Vercel production)** | `lib/motion-capture/*` | Phase 1 deliverable. Adaptive two-pass dense sampling, presented-frame timestamps, provider abstraction, per-region coverage, missing-frame ledger. Feeds the unchanged V1 sidecar/scoring through `legacy-extraction-bridge.ts`. Picks the athlete's pose by size and sets aside duplicate detections (`pose-selection.ts`). Measured on one real clip with the real model: 183 tracked frames at 25 Hz vs V1's 16-frame plan (see `VANTA_V2_PHASE1_CAPTURE_REPORT.md`). Not yet tested on a phone. |
 | Equipment tracking (bar/ball/dumbbell) | Unavailable | — | No validated detector in the repo. V2 records `not_tracked_no_validated_detector`; wrist position is never used as implement position. |
 | Server-side pose / batch CV | Deferred | — | All pose extraction is client-side. |
 
@@ -159,3 +159,4 @@ Competition infrastructure present and gated: challenges, matches, rooms, crews,
 2. Open PR #21 edits `extract-client-pose-frames.ts` (`willReadFrequently: true`); V2 already uses a CPU-readback canvas and does not touch that file.
 3. Open PR #25 / `release/vanta-clerk-clean-slate` edit `grade-clip-screen.tsx`; the V2 diff there is a small, isolated call-site swap.
 4. Release candidates on the remote (`release/vanta-v1`, `release/vanta-clerk-clean-slate`, `security/production-role-lock-rc-20261103`) are untouched by this branch.
+5. Half-in-frame frames: when the athlete is partly outside the shot, the model still returns a whole skeleton with misplaced limbs. Neither V1 nor V2 checks for this yet (measured: 47 of 183 tracked frames on the sled clip).
