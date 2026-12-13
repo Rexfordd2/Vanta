@@ -178,13 +178,26 @@ export const AIRBORNE = { liftBl: 0.04, nearGroundBl: 0.015, minSamples: 2 } as 
  * spans still count for gait (flight time while running) but not as jumps or landings.
  * Both the takeoff and the touchdown must be seen: a span that starts or ends at the
  * edge of the usable footage (the athlete entering the frame, a gap) is not a jump.
+ * The hip must also rise at least 0.02 bl above both its takeoff and landing heights.
  */
-export const JUMP = { minFlightMs: 150 } as const;
+export const JUMP = { minFlightMs: 150, minHipRiseBl: 0.02 } as const;
 
 export function jumpSpans(ctx: MeasureContext): Airborne[] {
-  return detectAirborne(ctx).spans.filter(
-    (s) => s.takeoff != null && s.landing != null && s.landing.t - s.takeoff.t >= JUMP.minFlightMs,
-  );
+  const hip = hipSeries(ctx).y.samples;
+  const hipAt = (t: number) => hip.find((s) => s.t === t)?.v ?? null;
+  return detectAirborne(ctx).spans.filter((s) => {
+    if (s.takeoff == null || s.landing == null || s.lastGroundMs == null || s.firstGroundMs == null) return false;
+    if (s.landing.t - s.takeoff.t < JUMP.minFlightMs) return false;
+    // The body has to go up, not only the feet: in flight the hip rises above where it
+    // was at takeoff and comes back down by landing. Feet that only look raised (a heel
+    // lift, a tilted ground line as the athlete moves across the frame) fail this.
+    const before = hipAt(s.lastGroundMs);
+    const after = hipAt(s.firstGroundMs);
+    const inAir = hip.filter((h) => h.t >= s.firstAirMs && h.t <= s.lastAirMs).map((h) => h.v);
+    if (before == null || after == null || !inAir.length) return false;
+    const apex = Math.min(...inAir); // image y grows downwards
+    return Math.min(before, after) - apex >= JUMP.minHipRiseBl;
+  });
 }
 
 export interface Airborne {

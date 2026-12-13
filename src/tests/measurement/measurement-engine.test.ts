@@ -384,6 +384,16 @@ describe("jump takeoff, flight and landing", () => {
     expect(rec.abstentions[0]!.reason).toBe("event_not_observed");
   });
 
+  it("does not count raised feet as a jump when the hip stays level", () => {
+    // Feet up 60 px for 300 ms while the knees bend just enough to keep the hip still.
+    const bend = (Math.acos(1 - 60 / 500) * 180) / Math.PI;
+    const up = (t: number) => t > 1000 && t < 1300;
+    const feetOnly = buildSession(times(0, 2500, 60), (t) => ({ ankle: { x: 500, y: 1700 }, shin: up(t) ? bend : 0, thigh: up(t) ? bend : 0, trunk: 0, footLift: up(t) ? 60 : 0 }));
+    const landing = measureSession(feetOnly, profile("core.landing-mechanics"), { view: "sagittal" }, NOW);
+    expect(landing.status).toBe("abstained");
+    expect(val(measureSession(feetOnly, profile("trial.vertical-power"), {}, NOW), "jump_count")).toBe(0);
+  });
+
   it("abstains on landing when no airborne phase is seen", () => {
     const still = buildSession(times(0, 2000, 60), () => ({ ankle: { x: 500, y: 1700 }, shin: 0, thigh: 0, trunk: 0 }));
     const rec = measureSession(still, profile("core.landing-mechanics"), {}, NOW);
