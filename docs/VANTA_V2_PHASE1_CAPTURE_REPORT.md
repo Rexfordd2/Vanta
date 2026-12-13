@@ -21,6 +21,32 @@ release per capture, abort, time-budget truncation, low-tier frame cap, clip-len
 rejection, multiple-people sessions kept for review, the V1 sidecar bridge, and verification
 frame selection.
 
+## No-model measurements on a real clip (recorded 2026-12-13)
+
+One founder-supplied iPhone clip reached this machine: a side-view sled pull, one person,
+HEVC, 1920x1080 stored with a -90 degree rotation (1080x1920 portrait as displayed), 7.63 s.
+The clip itself is not committed. These numbers come from `ffprobe` frame times and the
+real planning code (`scripts/v2-capture-benchmark/plan-coverage.ts`); no pose model ran.
+
+| Measure | Result |
+| --- | --- |
+| Decoded source frames | 229 |
+| Frame intervals | 224 at 33.33 ms, 4 at 35.0 ms (iPhone variable timing) |
+| V2 frame-rate probe, first 12 frames | 30 Hz, measured from presented frames |
+| V1 plan, first-step movements | 16 frames (7% of source), 2.1 Hz, largest gap 802 ms |
+| V1 plan, other movements | 16 frames (7%), 2.1 Hz, largest gap 533 ms |
+| V2 coarse pass (sprint profile, every tier) | 46 frames (20%), 6.0 Hz, largest gap 168 ms |
+| V2 ceiling, mid and high tiers, motion across the whole clip | 228 frames (99.6%), 29.9 Hz, largest gap 35 ms |
+| V2 ceiling, low tier | 137 frames (60%), 18 Hz, budget-limited |
+| Analysis canvas | V1 1080x1920 (full size); V2 360x640 / 540x960 / 720x1280 by tier |
+
+The V2 rows are what the planner would sample. How many frames it actually samples depends on
+where the model finds motion, so the dense pass is not measured until the model runs.
+
+Finding: on a low-tier device the frame budget (180) caps an explosive clip that moves end to
+end at 15 Hz dense, below the sprint profile's 24 Hz minimum. The engine reports this as
+`budgetLimited`; Phase 2 should decide whether such captures go to review.
+
 ## Real-model capture benchmark
 
 Not run yet. Two things block it on this machine:
