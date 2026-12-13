@@ -36,7 +36,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Onset: still for 300 ms (hip within ±0.02 bl), then beyond 0.05 bl for 2 more frames; placed after the last frame within 0.02 bl, so it lags the true start by the time the hip takes to move 0.02 bl.
 - Foot contacts (estimates): lowest foot point within 0.05 bl of that foot's ground level (90th percentile) and under 0.8 bl/s sideways, for 2+ frames. Needs 25 Hz and a fixed camera.
 - Airborne: every visible foot more than 0.04 bl above standing foot level for 2+ frames; boundaries moved out to the last frames within 0.015 bl of the ground.
-- Jump or landing: an airborne span with at least 150 ms of flight. Shorter spans count only as running flight time.
+- Jump or landing: an airborne span with the takeoff and the touchdown both seen and at least 150 ms of flight. Shorter spans count only as running flight time.
 - Settled: hip speed under 0.3 bl/s for 400 ms.
 - Direction change: horizontal hip speed reverses with each side above 0.5 bl/s; turn time between crossings of 50% of the approach and exit peaks.
 - Stop: hip speed under 0.25 bl/s for 250 ms after the peak.

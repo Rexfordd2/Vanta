@@ -377,6 +377,13 @@ describe("jump takeoff, flight and landing", () => {
     expect(val(jumps, "jump_count")).toBe(0);
   });
 
+  it("does not count a span with no takeoff seen as a landing", () => {
+    const late = buildSession(times(0, 2500, 60), (t) => ({ ankle: { x: 500, y: 1700 }, shin: 0, thigh: 0, trunk: 0, footLift: t < 600 ? 120 : 0 }));
+    const rec = measureSession(late, profile("core.landing-mechanics"), { view: "sagittal" }, NOW);
+    expect(rec.status).toBe("abstained");
+    expect(rec.abstentions[0]!.reason).toBe("event_not_observed");
+  });
+
   it("abstains on landing when no airborne phase is seen", () => {
     const still = buildSession(times(0, 2000, 60), () => ({ ankle: { x: 500, y: 1700 }, shin: 0, thigh: 0, trunk: 0 }));
     const rec = measureSession(still, profile("core.landing-mechanics"), {}, NOW);

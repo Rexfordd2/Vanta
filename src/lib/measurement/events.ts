@@ -176,15 +176,15 @@ export const AIRBORNE = { liftBl: 0.04, nearGroundBl: 0.015, minSamples: 2 } as 
  * A jump needs a real flight, not a running stride or a frame of tracking jitter:
  * 150 ms of flight is roughly a 3 cm rise of the centre of mass. Shorter airborne
  * spans still count for gait (flight time while running) but not as jumps or landings.
+ * Both the takeoff and the touchdown must be seen: a span that starts or ends at the
+ * edge of the usable footage (the athlete entering the frame, a gap) is not a jump.
  */
 export const JUMP = { minFlightMs: 150 } as const;
 
 export function jumpSpans(ctx: MeasureContext): Airborne[] {
-  return detectAirborne(ctx).spans.filter((s) => {
-    const start = s.takeoff?.t ?? s.firstAirMs;
-    const end = s.landing?.t ?? s.lastAirMs;
-    return end - start >= JUMP.minFlightMs;
-  });
+  return detectAirborne(ctx).spans.filter(
+    (s) => s.takeoff != null && s.landing != null && s.landing.t - s.takeoff.t >= JUMP.minFlightMs,
+  );
 }
 
 export interface Airborne {
