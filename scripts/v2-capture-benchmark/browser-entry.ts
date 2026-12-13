@@ -142,6 +142,8 @@ async function runV2(
         pass: f.pass,
         conf: Math.round(f.trackingConfidence * 1000) / 1000,
         poseCount: f.poseCount,
+        framing: f.framing,
+        cutOff: f.cutOffLandmarks ?? [],
         box: b ? [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 1000) / 1000) : null,
         noseVis: Math.round(vis("nose") * 100) / 100,
         ankleVis: Math.round(Math.max(vis("left_ankle"), vis("right_ankle")) * 100) / 100,
