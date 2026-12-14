@@ -7,7 +7,7 @@ import type { HudModel } from "./hud";
 import { project, type Rect } from "./geometry";
 import type { TimelineMarker } from "./record-layers";
 import type { Scene } from "./scene";
-import { VISION_ACCENT, VISION_NEUTRAL, VISION_STATUS } from "./status";
+import { VISION_ACCENT, VISION_INFO, VISION_NEUTRAL, VISION_STATUS } from "./status";
 
 /** The subset of CanvasRenderingContext2D the drawing uses (OffscreenCanvas too). */
 export type Ctx2D = Pick<
@@ -62,6 +62,7 @@ export function drawSceneOverlay(ctx: Ctx2D, scene: Scene, video: Rect): void {
   const u = unit(video);
   ctx.save();
   for (const p of scene.primitives) {
+    ctx.globalAlpha = "alpha" in p && p.alpha != null ? p.alpha : 1;
     if (p.kind === "segment") {
       const a = project(p.a, video);
       const b = project(p.b, video);
@@ -116,11 +117,13 @@ export function drawSceneOverlay(ctx: Ctx2D, scene: Scene, video: Rect): void {
       textBox(ctx, c.x + 8 * u, c.y - 9 * u, p.status ? `${VISION_STATUS[p.status].symbol} ${p.text}` : p.text, p.status ? VISION_STATUS[p.status].color : p.color, u);
     }
   }
+  ctx.globalAlpha = 1;
   ctx.setLineDash([]);
   let y = video.y + 6 * u;
   for (const b of scene.banners) {
-    const color = VISION_STATUS[b.status].color;
-    const text = b.text.startsWith(VISION_STATUS[b.status].symbol) ? b.text : `${VISION_STATUS[b.status].symbol} ${b.text}`;
+    const style = b.status === "info" ? VISION_INFO : VISION_STATUS[b.status];
+    const color = style.color;
+    const text = b.text.startsWith(style.symbol) ? b.text : `${style.symbol} ${b.text}`;
     y += textBox(ctx, video.x + 6 * u, y, text, color, u) + 4 * u;
   }
   let x = video.x + 6 * u;
@@ -138,6 +141,19 @@ export function drawSceneOverlay(ctx: Ctx2D, scene: Scene, video: Rect): void {
 }
 
 /** Readout panel for exports (the player shows the same model as HTML). */
+/** Shortens text with an ellipsis until it fits the measured width. */
+function fitText(ctx: Ctx2D, text: string, maxWidth: number): string {
+  if (maxWidth <= 0 || ctx.measureText(text).width <= maxWidth) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= maxWidth) lo = mid;
+    else hi = mid - 1;
+  }
+  return `${text.slice(0, lo).trimEnd()}…`;
+}
+
 export function drawHudPanel(ctx: Ctx2D, hud: HudModel, rect: Rect): void {
   const u = Math.max(1, Math.min(rect.w, 1080) / 360);
   ctx.save();
@@ -160,7 +176,7 @@ export function drawHudPanel(ctx: Ctx2D, hud: HudModel, rect: Rect): void {
     ctx.font = `600 ${Math.round(12 * u)}px ${FONT}`;
     ctx.fillStyle = st ? st.color : VISION_NEUTRAL;
     const value = st ? `${st.symbol} ${line.value}` : line.value;
-    ctx.fillText(value.length > 70 ? `${value.slice(0, 69)}…` : value, rect.x + pad + 110 * u, y - 1 * u);
+    ctx.fillText(fitText(ctx, value, rect.w - pad * 2 - 110 * u), rect.x + pad + 110 * u, y - 1 * u);
     y += 17 * u;
   }
   if (hud.footnote && y < rect.y + rect.h - 14 * u) {

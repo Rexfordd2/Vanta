@@ -98,7 +98,7 @@ export interface Deviation {
   text: string;
 }
 
-function keyTimestamp(m: MetricValue): number | null {
+export function keyTimestamp(m: MetricValue): number | null {
   const ts = m.evidenceTimestampsMs;
   if (!ts.length) return null;
   // Evidence lists first, last and key frames; the key frame is the middle entry when present.

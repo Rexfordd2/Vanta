@@ -85,6 +85,7 @@ import {
   mintAuthorizedRepVideoSignedUrl,
   REP_VIDEO_SIGNED_URL_TTL_SECONDS,
 } from "@/lib/rep-analysis/rep-video-authorization";
+import { loadGhostCandidates, type GhostCandidateList } from "@/lib/rep-analysis/ghost-candidates";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
 import { FLAGS } from "@/config/feature-flags";
 import type { Json } from "@/lib/supabase/database.types";
@@ -2751,6 +2752,23 @@ export async function getAthleteRepVisionAction(
   if (!minted) return { ok: false, reason: "storage_error" };
   const poseFrames = await loadAuthorizedPoseSamples(supabase, decision);
   return { ok: true, signedUrl: minted.signedUrl, expiresInSeconds: minted.expiresInSeconds || REP_VIDEO_SIGNED_URL_TTL_SECONDS, poseFrames };
+}
+
+/**
+ * The athlete's own comparable attempts for choosing a Vanta Ghost reference
+ * (Phase 5, behind the V2 flag). Read-only.
+ */
+export async function listAthleteGhostCandidatesAction(
+  repCaptureId: string
+): Promise<{ ok: true; list: GhostCandidateList } | { ok: false; reason: string }> {
+  if (!FLAGS.v2MotionCapture) return { ok: false, reason: "unsupported" };
+  const auth = await tryAthleteAuth();
+  if (!auth.success) return { ok: false, reason: "unauthenticated" };
+  const { user, supabase } = auth.data;
+  const decision = await authorizeAthleteRepVideoPlayback(supabase, user.id, repCaptureId);
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  const list = await loadGhostCandidates(supabase, repCaptureId);
+  return list ? { ok: true, list } : { ok: false, reason: "not_found" };
 }
 
 export async function getMusicTrackSignedPlaybackUrlAction(

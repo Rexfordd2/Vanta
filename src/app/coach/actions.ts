@@ -32,6 +32,7 @@ import {
   logPlaybackDiagnostic,
   mintAuthorizedRepVideoSignedUrl,
 } from "@/lib/rep-analysis/rep-video-authorization";
+import { loadGhostCandidates, type GhostCandidateList } from "@/lib/rep-analysis/ghost-candidates";
 import { FLAGS } from "@/config/feature-flags";
 import type { LandmarkFrame } from "@/modules/analysis-adapters/types";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/server/rate-limit";
@@ -515,6 +516,21 @@ export async function getCoachRepVisionAction(
   if (!minted) return { ok: false, reason: "storage_error" };
   const poseFrames = await loadAuthorizedPoseSamples(supabase, decision);
   return { ok: true, signedUrl: minted.signedUrl, expiresInSeconds: minted.expiresInSeconds, poseFrames };
+}
+
+/**
+ * The athlete's own comparable attempts, for a coach picking a Vanta Ghost
+ * reference (Phase 5, behind the V2 flag). Read-only; the pick isn't saved.
+ */
+export async function listCoachGhostCandidatesAction(
+  repCaptureId: string
+): Promise<{ ok: true; list: GhostCandidateList } | { ok: false; reason: string }> {
+  if (!FLAGS.v2MotionCapture) return { ok: false, reason: "unsupported" };
+  const { user, supabase } = await getAuthenticatedCoach();
+  const decision = await authorizeCoachRepVideoPlayback(supabase, user.id, repCaptureId);
+  if (!decision.allowed) return { ok: false, reason: decision.reason };
+  const list = await loadGhostCandidates(supabase, repCaptureId);
+  return list ? { ok: true, list } : { ok: false, reason: "not_found" };
 }
 
 // ─── Athlete note ─────────────────────────────────────────────────────────────

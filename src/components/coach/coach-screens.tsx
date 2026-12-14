@@ -33,13 +33,14 @@ import { getCuesForFault } from "@/modules/cues/library";
 import {
   getCoachRepVideoPlaybackAction,
   getCoachRepVisionAction,
+  listCoachGhostCandidatesAction,
   listRepCoachCommentsAction,
   listAthleteCoachCommentsAction,
   createRepCoachCommentAction,
   type CoachCommentDto,
 } from "@/app/coach/actions";
 import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
-import { StoredRepVision } from "@/components/vision/stored-rep-vision";
+import { VantaGhostStudio } from "@/components/vision/vanta-ghost-studio";
 import { FLAGS } from "@/config/feature-flags";
 import type { CoachRepRecord } from "@/lib/coach-workspace";
 import {
@@ -1338,13 +1339,15 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
             <Card flush>
               <div className="p-4 space-y-2" data-testid="coach-vanta-vision">
                 <p className="label">Vanta Vision</p>
-                <StoredRepVision
+                <VantaGhostStudio
                   key={`vision-${repId}`}
                   repCaptureId={repId}
                   fetchVision={getCoachRepVisionAction}
+                  listCandidates={listCoachGhostCandidatesAction}
                   context={{ movementId: rep.movementId }}
                   mode="core"
                   noteAuthor="coach"
+                  viewer="coach"
                 />
               </div>
             </Card>

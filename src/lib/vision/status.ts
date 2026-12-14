@@ -27,6 +27,12 @@ export const VISION_STATUS: Record<VisionStatus, VisionStatusStyle> = {
   unavailable: { status: "unavailable", color: "#8A8A8A", symbol: "–", label: "Not measured" },
 };
 
+/** A difference from a Ghost reference that isn't a judgement either way. */
+export const VISION_INFO = { color: "#457B9D", symbol: "◇", label: "Reference difference" } as const;
+
+/** Ghost reference skeleton: brand signal blue, drawn translucent. */
+export const GHOST_COLOR = "#7FB2D6";
+
 /** Neutral colour for observed landmarks and lines that carry no judgement. */
 export const VISION_NEUTRAL = "#E5E5E5";
 /** Accent for timing, phase and path layers (brand signal blue). */

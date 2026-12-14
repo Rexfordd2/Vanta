@@ -18,7 +18,7 @@ import { drawSceneOverlay } from "@/lib/vision/draw";
 import { containRect, unproject } from "@/lib/vision/geometry";
 import { hudShowsPose, type HudInput, type HudMode } from "@/lib/vision/hud";
 import type { AngleId } from "@/lib/vision/readings";
-import { buildScene, DEFAULT_LAYERS, layerAvailability, prepareScene, type LayerId, type SceneInput } from "@/lib/vision/scene";
+import { buildScene, DEFAULT_LAYERS, layerAvailability, prepareScene, type LayerId, type SceneGhostInput, type SceneInput } from "@/lib/vision/scene";
 import { checkTimelineAlignment, stepObserved, type VisionSource } from "@/lib/vision/source";
 import { VISION_STATUS_NOTE } from "@/lib/vision/status";
 import { VisionExportPanel } from "./vision-export-panel";
@@ -52,6 +52,8 @@ export interface VantaVisionPlayerProps {
   /** Hide export and chart, for side-by-side tiles. */
   compact?: boolean;
   onTime?: (tMs: number) => void;
+  /** Vanta Ghost reference drawn over the athlete (Phase 5). */
+  ghost?: SceneGhostInput | null;
   ref?: Ref<VantaVisionHandle>;
 }
 
@@ -59,6 +61,7 @@ const RATES = [1, 0.5, 0.25] as const;
 
 export function VantaVisionPlayer(props: VantaVisionPlayerProps) {
   const { src, record, score, scoreInputs, mode, hudExtras, angleIds, compact, onTime } = props;
+  const ghost = props.ghost ?? null;
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [source, setSource] = useState<VisionSource | null>(typeof props.source === "function" ? null : props.source);
@@ -80,10 +83,13 @@ export function VantaVisionPlayer(props: VantaVisionPlayerProps) {
   const prepared = useMemo(() => prepareScene({ record, score, scoreInputs }), [record, score, scoreInputs]);
   const poseUsable = !!source && alignment.ok;
   const sceneInput: SceneInput = useMemo(
-    () => ({ source: poseUsable ? source : null, record, score, scoreInputs, mode, hudExtras, layers, angleIds, annotations: notes, prepared }),
-    [poseUsable, source, record, score, scoreInputs, mode, hudExtras, layers, angleIds, notes, prepared]
+    () => ({ source: poseUsable ? source : null, record, score, scoreInputs, mode, hudExtras, layers, angleIds, annotations: notes, prepared, ghost: poseUsable ? ghost : null }),
+    [poseUsable, source, record, score, scoreInputs, mode, hudExtras, layers, angleIds, notes, prepared, ghost]
   );
-  const availability = useMemo(() => layerAvailability({ source: poseUsable ? source : null, record, mode }), [poseUsable, source, record, mode]);
+  const availability = useMemo(
+    () => layerAvailability({ source: poseUsable ? source : null, record, mode, ghost: poseUsable ? ghost : null }),
+    [poseUsable, source, record, mode, ghost]
+  );
   const scene = useMemo(() => buildScene(sceneInput, tMs), [sceneInput, tMs]);
 
   const draw = useCallback(

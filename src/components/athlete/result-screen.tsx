@@ -47,11 +47,12 @@ import {
   getRepCaptureForAthleteAction,
   getAthleteRepVideoPlaybackAction,
   getAthleteRepVisionAction,
+  listAthleteGhostCandidatesAction,
   type RepCaptureSnapshot,
   type RepResultData,
 } from "@/app/app/actions";
 import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
-import { StoredRepVision } from "@/components/vision/stored-rep-vision";
+import { VantaGhostStudio } from "@/components/vision/vanta-ghost-studio";
 import { hudModeFor } from "@/lib/vision/hud";
 import {
   athleteMainDenseFlow,
@@ -607,13 +608,15 @@ export function RealRepResultScreen() {
         {FLAGS.v2MotionCapture && data.hasStoredVideo ? (
           <section aria-label="Vanta Vision breakdown" className="space-y-2" data-testid="result-vanta-vision">
             <p className="label">Vanta Vision</p>
-            <StoredRepVision
+            <VantaGhostStudio
               key={`vision-${data.repId}`}
               repCaptureId={data.repId}
               fetchVision={getAthleteRepVisionAction}
+              listCandidates={listAthleteGhostCandidatesAction}
               context={{ cameraAngle: data.cameraAngle, challengeId: data.challengeId, arenaGame: data.arenaGame, movementId: data.movementId }}
               mode={hudModeFor({ gameModeId: data.gameModeId, arenaGame: data.arenaGame })}
               noteAuthor="athlete"
+              viewer="athlete"
             />
           </section>
         ) : null}

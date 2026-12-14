@@ -13,6 +13,7 @@ import { hudShowsPose, type HudInput, type HudMode } from "@/lib/vision/hud";
 import { anglesForProfile } from "@/lib/vision/readings";
 import { buildStoredVision, STORED_PROVENANCE, type StoredVision, type StoredVisionInput } from "@/lib/vision/stored";
 import type { CoachAnnotation } from "@/lib/vision/annotations";
+import type { SceneGhostInput } from "@/lib/vision/scene";
 import { VantaVisionPlayer, type VantaVisionHandle } from "./vanta-vision-player";
 
 export type RepVisionFetch = (repCaptureId: string) => Promise<{ ok: true; signedUrl: string; expiresInSeconds: number; poseFrames: LandmarkFrame[] | null } | { ok: false; reason: string }>;
@@ -37,6 +38,7 @@ export function StoredRepVision({
   onTime,
   playerRef,
   onVision,
+  ghost,
 }: {
   repCaptureId: string;
   fetchVision: RepVisionFetch;
@@ -48,6 +50,8 @@ export function StoredRepVision({
   onTime?: (t: number) => void;
   playerRef?: React.Ref<VantaVisionHandle>;
   onVision?: (v: StoredVision) => void;
+  /** Vanta Ghost reference drawn over this rep. */
+  ghost?: SceneGhostInput | null;
 }) {
   const [state, setState] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; url: string; frames: LandmarkFrame[] | null }>({ kind: "idle" });
   const [vision, setVision] = useState<StoredVision | null>(null);
@@ -96,6 +100,7 @@ export function StoredRepVision({
       noteAuthor={noteAuthor}
       compact={compact}
       onTime={onTime}
+      ghost={ghost}
     />
   );
 }

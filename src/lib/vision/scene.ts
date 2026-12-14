@@ -11,7 +11,10 @@ import { buildHud, hudShowsPose, type HudInput, type HudModel, type HudMode } fr
 import { readAngles, movementPath, type AngleId, type PathPointId } from "./readings";
 import { deviations as buildDeviations, deviationsAt, repStateAt, timelineMarkers, velocityReadings, elapsedFromOnset, eventsAt, eventText, type Deviation, type TimelineMarker } from "./record-layers";
 import { poseAt, type PoseMatch, type VisionSource } from "./source";
-import { VISION_ACCENT, VISION_NEUTRAL, VISION_STATUS, type VisionStatus } from "./status";
+import { GHOST_COLOR, VISION_ACCENT, VISION_NEUTRAL, VISION_STATUS, type VisionStatus } from "./status";
+import { GHOST_DRAW_LINES } from "@/lib/ghost/skeleton";
+import type { GhostTrack } from "@/lib/ghost/track";
+import type { GhostDeviation } from "@/lib/ghost/compare";
 
 export type LayerId =
   | "landmarks"
@@ -25,7 +28,8 @@ export type LayerId =
   | "velocity"
   | "deviations"
   | "annotations"
-  | "confidence";
+  | "confidence"
+  | "ghost";
 
 export interface LayerInfo {
   id: LayerId;
@@ -47,6 +51,7 @@ export const LAYER_LABELS: Record<LayerId, string> = {
   deviations: "Deviations",
   annotations: "Coach notes",
   confidence: "Confidence",
+  ghost: "Ghost",
 };
 
 export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
@@ -62,6 +67,7 @@ export const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   deviations: true,
   annotations: true,
   confidence: true,
+  ghost: true,
 };
 
 export interface SceneInput {
@@ -77,6 +83,17 @@ export interface SceneInput {
   annotations?: readonly CoachAnnotation[];
   /** Precomputed with `prepareScene` so markers aren't rebuilt every frame. */
   prepared?: PreparedScene;
+  ghost?: SceneGhostInput | null;
+}
+
+export interface SceneGhostInput {
+  track: GhostTrack;
+  /** 0–1. */
+  opacity: number;
+  /** Shown on the video near the moment each was found. */
+  deviations?: readonly GhostDeviation[];
+  /** One line naming the reference, shown in the HUD and drawn into exports. */
+  provenance?: string;
 }
 
 export interface PreparedScene {
@@ -89,7 +106,7 @@ export function prepareScene(input: Pick<SceneInput, "record" | "score" | "score
   return { deviations: devs, markers: timelineMarkers(input.record, devs) };
 }
 
-export function layerAvailability(input: Pick<SceneInput, "source" | "record" | "mode">): LayerInfo[] {
+export function layerAvailability(input: Pick<SceneInput, "source" | "record" | "mode"> & { ghost?: SceneGhostInput | null }): LayerInfo[] {
   const noPose = !hudShowsPose(input.mode) ? "React is timed on the phone's clock; no camera skeleton." : !input.source || input.source.frames.length === 0 ? "No pose samples for this clip." : undefined;
   const noRecord = input.record ? undefined : "No measurement record for this clip.";
   const vel = velocityReadings(input.record);
@@ -99,6 +116,7 @@ export function layerAvailability(input: Pick<SceneInput, "source" | "record" | 
     if (id === "equipment") unavailable = "No validated bar or implement tracker yet, so equipment paths aren't drawn.";
     if (id === "phases" || id === "reps" || id === "timing" || id === "deviations") unavailable = noRecord;
     if (id === "velocity") unavailable = noRecord ?? (vel.length ? undefined : "No calibrated speed for this clip.");
+    if (id === "ghost") unavailable = !hudShowsPose(input.mode) ? "React compares round timings instead of a skeleton." : input.ghost ? undefined : "Pick a reference to show the ghost.";
     return { id, label: LAYER_LABELS[id], ...(unavailable ? { unavailable } : {}) };
   });
 }
@@ -106,15 +124,16 @@ export function layerAvailability(input: Pick<SceneInput, "source" | "record" | 
 type P = { x: number; y: number };
 
 export type ScenePrimitive =
-  | { kind: "point"; at: P; color: string; radius: number; dashed: boolean }
-  | { kind: "segment"; a: P; b: P; color: string; width: number; dashed: boolean }
+  | { kind: "point"; at: P; color: string; radius: number; dashed: boolean; alpha?: number }
+  | { kind: "segment"; a: P; b: P; color: string; width: number; dashed: boolean; alpha?: number }
   | { kind: "path"; points: P[]; color: string; width: number }
   | { kind: "arc"; center: P; a: P; c: P; color: string }
   | { kind: "label"; at: P; text: string; color: string; status?: VisionStatus };
 
 export interface SceneBanner {
   text: string;
-  status: VisionStatus;
+  /** "info": a neutral difference from the ghost reference, not a judgement. */
+  status: VisionStatus | "info";
 }
 
 export interface Scene {
@@ -129,6 +148,8 @@ export interface Scene {
   hud: HudModel;
   markers: TimelineMarker[];
   notes: CoachAnnotation[];
+  /** Ghost state at this moment, null when no ghost is on. */
+  ghost: { shown: true; referenceTMs: number | null } | { shown: false; reason: string } | null;
 }
 
 const LOW_VIS = 0.2;
@@ -190,6 +211,28 @@ export function buildScene(input: SceneInput, tMs: number): Scene {
     }
   }
 
+  let ghost: Scene["ghost"] = null;
+  if (L.ghost && input.ghost && hudShowsPose(input.mode)) {
+    const g = input.ghost.track.at(tMs);
+    const alpha = Math.max(0.1, Math.min(1, input.ghost.opacity));
+    if (g.pose) {
+      const pts = g.pose.points;
+      for (const [a, b] of GHOST_DRAW_LINES) {
+        if (!pts[a] || !pts[b]) continue;
+        primitives.push({ kind: "segment", a: pts[a], b: pts[b], color: GHOST_COLOR, width: 5, dashed: !g.pose.exact, alpha });
+      }
+      if (pts.nose) primitives.push({ kind: "point", at: pts.nose, color: GHOST_COLOR, radius: 7, dashed: !g.pose.exact, alpha });
+      if (g.pose.caption) banners.push({ text: g.pose.caption, status: "info" });
+      ghost = { shown: true, referenceTMs: g.pose.referenceTMs };
+    } else {
+      ghost = { shown: false, reason: g.reason };
+    }
+    for (const d of input.ghost.deviations ?? []) {
+      if (Math.abs(d.tMs - tMs) > 600) continue;
+      banners.push({ text: `Ghost: ${d.label}`, status: d.kind === "correction" ? "attention" : "info" });
+    }
+  }
+
   if (L.deviations) {
     for (const d of deviationsAt(prepared.deviations, tMs)) {
       banners.push({ text: `${VISION_STATUS[d.status].symbol} ${d.repNumber ? `Rep ${d.repNumber}: ` : ""}${d.text}`, status: d.status });
@@ -213,5 +256,7 @@ export function buildScene(input: SceneInput, tMs: number): Scene {
   }
 
   const hud = buildHud({ ...(input.hudExtras ?? {}), mode: input.mode, tMs, record: input.record, score: input.score, deviations: prepared.deviations });
-  return { tMs, pose: match.kind, primitives, banners, chips, hud, markers: prepared.markers, notes };
+  // First, so a short readout panel never cuts the reference's identity from an export.
+  if (ghost && input.ghost?.provenance) hud.lines = [{ label: "Ghost", value: input.ghost.provenance }, ...hud.lines];
+  return { tMs, pose: match.kind, primitives, banners, chips, hud, markers: prepared.markers, notes, ghost };
 }
