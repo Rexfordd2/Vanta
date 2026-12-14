@@ -339,6 +339,8 @@ export type JustLiftArenaResultView = {
     targetBpm: number | null;
   };
   canChallenge: boolean;
+  /** The clip behind this score, for the game result panel (V2 flag). */
+  repCaptureId: string | null;
 };
 
 async function attachJustLiftMatchResult(input: {
@@ -526,6 +528,7 @@ async function completeJustLiftFromStoredRow(
     status: "complete",
     result: {
       attemptId: row.id,
+      repCaptureId: row.rep_capture_id ?? null,
       challengeName: row.challenge_name,
       exerciseType: finalizedMeta.exerciseType,
       objectiveLabel,
@@ -805,6 +808,7 @@ export async function finalizeJustLiftArenaAttemptAction(
     status: "complete",
     result: {
       attemptId,
+      repCaptureId,
       challengeName: row.challenge_name,
       exerciseType: finalizedMeta.exerciseType,
       objectiveLabel,

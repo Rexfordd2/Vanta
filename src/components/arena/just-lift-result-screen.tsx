@@ -19,6 +19,9 @@ import { ArenaChallengeSharePanel } from "@/components/arena/arena-challenge-joi
 import { ArenaFailedAttemptCard } from "@/components/arena/arena-failed-attempt-card";
 import type { ArenaFailedAttemptView } from "@/lib/arena/party-ui";
 import { track } from "@/lib/analytics";
+import { FLAGS } from "@/config/feature-flags";
+import { GameResultPanel } from "@/components/game-results/game-result-panel";
+import { getAthleteRepVisionAction, listAthleteGhostCandidatesAction } from "@/app/app/actions";
 
 function prCopy(status: JustLiftArenaResultView["prStatus"]): string {
   switch (status) {
@@ -211,6 +214,22 @@ export function JustLiftResultScreen({ attemptId }: { attemptId: string }) {
                 </div>
               </Card>
             </div>
+
+            {FLAGS.v2MotionCapture && result.repCaptureId ? (
+              <GameResultPanel
+                repCaptureId={result.repCaptureId}
+                game={{ arenaGame: "just-lift", challengeId: result.rematch.challengeId, objective: result.rematch.objective }}
+                targetBpm={result.rematch.targetBpm}
+                fetchVision={getAthleteRepVisionAction}
+                listCandidates={listAthleteGhostCandidatesAction}
+                report={{
+                  movementLabel: `Just Lift: ${result.challengeName}`,
+                  capturedAt: null,
+                  objective: result.objectiveLabel,
+                  review: { provenance: "automated", requiresReview: false },
+                }}
+              />
+            ) : null}
 
             <Card flush>
               <div className="space-y-2 p-5">

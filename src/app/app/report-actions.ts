@@ -10,6 +10,7 @@
 import { FLAGS } from "@/config/feature-flags";
 import type { ReactRoundOutcome } from "@/lib/arena/react-game";
 import { createSupabaseServerComponentClient } from "@/lib/supabase/ssr";
+import { compareReactRounds, pickPreviousReactAttempt, type ReactComparison } from "@/lib/game-results/react-compare";
 
 type Fail = { ok: false; reason: "unauthenticated" | "not_found" | "unsupported" };
 
@@ -81,4 +82,44 @@ export async function getArenaReportDataAction(attemptId: string): Promise<{ ok:
       reactRounds: rounds,
     },
   };
+}
+
+function roundsOf(raw: unknown): { comparableKey: string | null; rounds: ReactRoundOutcome[] | null } {
+  const r = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const arena = r.arena && typeof r.arena === "object" ? (r.arena as Record<string, unknown>) : {};
+  const react = arena.react && typeof arena.react === "object" ? (arena.react as Record<string, unknown>) : null;
+  const rounds = react && Array.isArray(react.rounds) && react.rounds.every(isRound) ? (react.rounds as ReactRoundOutcome[]) : null;
+  return { comparableKey: typeof arena.comparableKey === "string" ? arena.comparableKey : null, rounds };
+}
+
+/** A React attempt's rounds beside the athlete's previous React attempt (read-only, own attempts only). */
+export async function getReactRoundComparisonAction(attemptId: string): Promise<{ ok: true; comparison: ReactComparison } | Fail> {
+  if (!FLAGS.v2MotionCapture) return { ok: false, reason: "unsupported" };
+  if (typeof attemptId !== "string" || !attemptId) return { ok: false, reason: "not_found" };
+  const auth = await signedIn();
+  if (!auth) return { ok: false, reason: "unauthenticated" };
+  const { supabase, user } = auth;
+  const { data: row } = await supabase
+    .from("challenge_attempts")
+    .select("id, athlete_id, created_at, raw_output")
+    .eq("id", attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle();
+  if (!row || row.athlete_id !== user.id) return { ok: false, reason: "not_found" };
+  const cur = roundsOf(row.raw_output);
+  if (!cur.rounds) return { ok: false, reason: "not_found" };
+  const { data: peers } = await supabase
+    .from("challenge_attempts")
+    .select("id, athlete_id, created_at, raw_output")
+    .eq("athlete_id", user.id)
+    .lt("created_at", row.created_at)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  const prev = pickPreviousReactAttempt(
+    (peers ?? [])
+      .filter((p) => p.athlete_id === user.id)
+      .map((p) => ({ id: p.id, createdAt: p.created_at, ...roundsOf(p.raw_output) })),
+    { id: row.id, createdAt: row.created_at, comparableKey: cur.comparableKey }
+  );
+  return { ok: true, comparison: compareReactRounds(cur.rounds, prev?.rounds ? { rounds: prev.rounds, at: prev.createdAt } : null) };
 }

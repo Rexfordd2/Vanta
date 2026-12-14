@@ -69,7 +69,26 @@ export interface StoredVisionInput {
   cameraAngle?: string | null;
   challengeId?: string | null;
   arenaGame?: string | null;
+  /** The Arena option, which decides the profile before the challenge id does. */
+  arenaOption?: string | null;
   movementId?: string | null;
+  /** Beat times on the video's clock, read from the clip's own sound. */
+  beats?: { timestampsMs: number[]; clock: "video"; source: string } | null;
+  /** Measure rhythm on profiles that don't list it (Beat Drop). */
+  rhythm?: boolean;
+}
+
+/**
+ * Profile for a stored clip. An Arena game with an option resolves by the game first,
+ * because Arena attempts carry the challenge id of the closest Arcade drill, which can
+ * be a different movement (Perfect Rep landing is stored with a deceleration drill id).
+ */
+export function storedVisionProfile(input: Omit<StoredVisionInput, "frames">): MeasurementProfile | null {
+  if (input.arenaGame && input.arenaGame !== "just-lift") {
+    const byArena = resolveMeasurementProfile({ arenaGame: input.arenaGame, arenaOption: input.arenaOption ?? null });
+    if (byArena) return byArena;
+  }
+  return resolveMeasurementProfile({ challengeId: input.challengeId ?? null, arenaGame: input.arenaGame ?? null, arenaOption: input.arenaOption ?? null, movementId: input.movementId ?? null }) ?? null;
 }
 
 export interface StoredVision {
@@ -82,10 +101,13 @@ export interface StoredVision {
 /** Builds everything the player needs once the video element knows its size and length. */
 export function buildStoredVision(input: StoredVisionInput, video: VisionVideo): StoredVision {
   const source = visionSourceFromPoseSamples(input.frames, video);
-  const profile = resolveMeasurementProfile({ challengeId: input.challengeId ?? null, arenaGame: input.arenaGame ?? null, movementId: input.movementId ?? null }) ?? null;
+  const profile = storedVisionProfile(input);
   if (!profile || source.frames.length === 0) return { source, record: null, score: null, profile };
   try {
-    const record = measureSession(sessionFromPoseSamples(input.frames, video, input.cameraAngle), profile);
+    const record = measureSession(sessionFromPoseSamples(input.frames, video, input.cameraAngle), profile, {
+      ...(input.beats ? { beats: input.beats } : {}),
+      ...(input.rhythm ? { rhythm: true } : {}),
+    });
     let score: V2ScoreResult | null = null;
     try {
       score = scoreMeasurement(record);

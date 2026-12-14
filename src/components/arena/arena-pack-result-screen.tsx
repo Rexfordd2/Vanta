@@ -20,6 +20,10 @@ import type { ArenaFailedAttemptView } from "@/lib/arena/party-ui";
 import { track } from "@/lib/analytics";
 import { FLAGS } from "@/config/feature-flags";
 import { ArenaReportButton } from "@/components/reports/arena-report-button";
+import { GameResultPanel } from "@/components/game-results/game-result-panel";
+import { ReactRoundComparison } from "@/components/game-results/react-round-comparison";
+import { getAthleteRepVisionAction, listAthleteGhostCandidatesAction } from "@/app/app/actions";
+import { getReactRoundComparisonAction } from "@/app/app/report-actions";
 
 function prCopy(status: ArenaPackResultView["prStatus"]): string {
   switch (status) {
@@ -175,6 +179,23 @@ export function ArenaPackResultScreen({
                 ) : null}
               </div>
             </Card>
+            {FLAGS.v2MotionCapture && result.gameSlug === "react" ? (
+              <ReactRoundComparison attemptId={result.attemptId} fetchComparison={getReactRoundComparisonAction} />
+            ) : null}
+            {FLAGS.v2MotionCapture && result.repCaptureId ? (
+              <GameResultPanel
+                repCaptureId={result.repCaptureId}
+                game={{ arenaGame: result.gameSlug, arenaOption: result.rematch.optionId }}
+                targetBpm={result.rematch.targetBpm}
+                fetchVision={getAthleteRepVisionAction}
+                listCandidates={listAthleteGhostCandidatesAction}
+                report={{
+                  movementLabel: result.optionLabel ? `${result.gameName}: ${result.optionLabel}` : result.gameName,
+                  capturedAt: null,
+                  review: { provenance: "automated", requiresReview: false },
+                }}
+              />
+            ) : null}
             <p className="text-sm text-fg-muted">{result.safetyCopy}</p>
             {result.limitations.map((line) => (
               <p key={line} className="text-xs text-fg-subtle">

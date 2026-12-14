@@ -77,6 +77,8 @@ export function VantaGhostStudio({
   viewer,
   referenceReactRounds,
   report,
+  playerRef: outerPlayerRef,
+  onVision,
 }: {
   repCaptureId: string;
   fetchVision: RepVisionFetch;
@@ -90,8 +92,13 @@ export function VantaGhostStudio({
   referenceReactRounds?: readonly ReactRoundOutcome[] | null;
   /** Phase 6: what a performance report needs beyond the clip; omit to hide reports. */
   report?: VisionReportContext;
+  /** Lets a game result screen seek the athlete's clip to the frames a result rests on. */
+  playerRef?: React.RefObject<VantaVisionHandle | null>;
+  /** The athlete clip's measurement record and score, once built. */
+  onVision?: (v: StoredVision) => void;
 }) {
-  const playerRef = useRef<VantaVisionHandle>(null);
+  const innerPlayerRef = useRef<VantaVisionHandle>(null);
+  const playerRef = outerPlayerRef ?? innerPlayerRef;
   const refPlayer = useRef<VantaVisionHandle>(null);
   const [athlete, setAthlete] = useState<StoredVision | null>(null);
   const [clipUrl, setClipUrl] = useState<string | null>(null);
@@ -197,6 +204,14 @@ export function VantaGhostStudio({
     return { track: session.track, opacity, deviations: session.comparison?.largest.filter((d): d is NonNullable<typeof d> => d != null) ?? [], provenance: session.provenanceShort };
   }, [session, layout, opacity]);
 
+  const onAthleteVision = useCallback(
+    (v: StoredVision) => {
+      setAthlete(v);
+      onVision?.(v);
+    },
+    [onVision]
+  );
+
   // Side by side: hold the reference player on the matching moment of the reference video.
   const alignment = session?.available ? session.alignment : null;
   const onAthleteTime = useCallback(
@@ -233,7 +248,7 @@ export function VantaGhostStudio({
         hudExtras={hudExtras}
         noteAuthor={noteAuthor}
         playerRef={playerRef}
-        onVision={setAthlete}
+        onVision={onAthleteVision}
         onTime={onAthleteTime}
         ghost={ghostInput}
         onReady={setClipUrl}

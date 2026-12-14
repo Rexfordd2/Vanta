@@ -43,6 +43,9 @@ import type {
   TrainingGameResultViewModel,
 } from "@/types/training-games";
 import { Button } from "@/components/ui/button";
+import { FLAGS } from "@/config/feature-flags";
+import { GameResultPanel } from "@/components/game-results/game-result-panel";
+import { getAthleteRepVisionAction, listAthleteGhostCandidatesAction } from "@/app/app/actions";
 import type { PublicSponsoredArcadeEvent } from "@/lib/game/arcade-sponsored-event-public";
 
 export function GameModesHubScreen({
@@ -301,6 +304,20 @@ export function GameResultScreen({ attemptId }: { attemptId: string }) {
           <GameResultSummary result={result} />
           <JointMapEvidencePanel result={result} />
           <GameScoreBreakdown result={result} />
+          {FLAGS.v2MotionCapture && result.attempt.repCaptureId ? (
+            <GameResultPanel
+              repCaptureId={result.attempt.repCaptureId}
+              game={{ challengeId: result.challenge.id, gameModeId: result.mode.id }}
+              targetBpm={result.challenge.targetBpm ?? null}
+              fetchVision={getAthleteRepVisionAction}
+              listCandidates={listAthleteGhostCandidatesAction}
+              report={{
+                movementLabel: result.challenge.name,
+                capturedAt: result.attempt.completedAt ?? result.attempt.startedAt,
+                review: { provenance: "automated", requiresReview: Boolean(result.attempt.score?.confidence?.requiresReview) },
+              }}
+            />
+          ) : null}
           <PersonalBestCard score={result.personalBest} delta={delta} />
           <GameAttemptHistory entries={attemptHistory} />
           <RivalChallengePreview challengeName={result.challenge.name} />

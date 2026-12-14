@@ -415,6 +415,8 @@ export type ArenaPackResultView = {
     targetBpm: number | null;
   };
   canChallenge: boolean;
+  /** The clip behind this score, for the game result panel (V2 flag). Null for React. */
+  repCaptureId: string | null;
 };
 
 function toAttemptLike(row: ChallengeAttemptRow) {
@@ -443,6 +445,7 @@ function packResultView(input: {
     : null;
   return {
     attemptId: input.row.id,
+    repCaptureId: input.meta.gameSlug === "react" ? null : input.row.rep_capture_id ?? null,
     gameSlug: input.meta.gameSlug,
     gameName: game.name,
     challengeName: input.row.challenge_name,
