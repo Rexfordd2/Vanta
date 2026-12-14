@@ -246,7 +246,7 @@ The table below maps every `fail()` call in `scripts/launch-preflight.mjs` to it
 
 | # | Condition | Trigger | Fix |
 |---|-----------|---------|-----|
-| C-1 | `verify-launch-roles.mjs` exits non-zero | Any configured user UUID has wrong `user_metadata.role` or does not exist | Fix role in Supabase dashboard → Authentication → Users → Raw user metadata |
+| C-1 | `verify-launch-roles.mjs` exits non-zero | Any configured user UUID has wrong trusted `app_metadata.role`, no role, or does not exist | Set `app_metadata.role` with the Auth admin API. Do not use Raw user metadata. |
 
 ### Group D — HTTP probe: `/api/health`
 
@@ -326,7 +326,7 @@ $env:SUPABASE_SERVICE_ROLE_KEY   = "<service-role-key>"         # must match Ver
 # Optional: lock the readiness JSON endpoint during preflight
 $env:INTERNAL_READINESS_SECRET   = "<same-value-as-vercel>"
 
-# Optional: verify user_metadata.role for known test accounts
+# Optional: verify trusted app_metadata.role for known test accounts
 $env:LAUNCH_VERIFY_ROLE_COACH_ID   = "<supabase-user-uuid>"
 $env:LAUNCH_VERIFY_ROLE_ATHLETE_ID = "<supabase-user-uuid>"
 $env:LAUNCH_VERIFY_ROLE_ADMIN_ID   = "<supabase-user-uuid>"
@@ -606,7 +606,7 @@ export SUPABASE_SERVICE_ROLE_KEY=<service-role-key>
 # Optional: locks /api/internal/readiness during preflight
 export INTERNAL_READINESS_SECRET=<same-token-as-vercel>
 
-# Optional: verify user_metadata.role for known accounts
+# Optional: verify trusted app_metadata.role for known accounts
 export LAUNCH_VERIFY_ROLE_COACH_ID=<uuid>
 export LAUNCH_VERIFY_ROLE_ATHLETE_ID=<uuid>
 

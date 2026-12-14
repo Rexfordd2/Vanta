@@ -329,7 +329,7 @@ Three new artifacts close this gap:
 
 3. **`/internal/readiness`** (`src/app/internal/readiness/page.tsx`) —
    Server Component UI. Secured by the same Next.js middleware as other
-   `/internal/*` routes: authenticated user with `user_metadata.role === "admin"`.
+   `/internal/*` routes: authenticated user with trusted `app_metadata.role === "admin"`.
    Renders a colour-coded panel with status badges and remediation quick-ref
    for any failed checks.
 

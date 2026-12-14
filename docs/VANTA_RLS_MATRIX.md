@@ -26,7 +26,7 @@ Remote public helpers used by policies:
 
 | Function | Role |
 |----------|------|
-| `current_user_role()` | Role claim for policy branches |
+| `current_user_role()` | JWT `app_metadata.role` only (`athlete`, `coach`, `admin`). Not `profiles.role` or `user_metadata`. |
 | `is_team_coach(team_id)` | Team coach membership |
 | `is_team_athlete(team_id)` | Team athlete membership |
 | `is_assigned_athlete(athlete_id)` | Coach↔athlete linkage via teams |

@@ -26,13 +26,14 @@ import {
  *
  * PRODUCTION MODE  (NEXT_PUBLIC_DEMO_MODE=false, the default)
  *   Every protected route is validated against a real Supabase session.
- *   Role is read via getSessionRole (`app_metadata.role` then `user_metadata.role`),
- *   so no extra DB round-trip is needed inside the middleware hot path.
+ *   Role is read via getSessionRole from trusted `app_metadata.role` only.
+ *   Missing, invalid, or user-editable `user_metadata.role` grants nothing.
+ *   No extra DB round-trip is needed inside the middleware hot path.
  *
  * Protected route rules:
  *   /app/*       → authenticated + role === "athlete"
  *   /coach/*     → authenticated + role === "coach"
- *   /internal/*  → authenticated + sessionHasAdminRole (JWT metadata `role === "admin"`)
+ *   /internal/*  → authenticated + sessionHasAdminRole (`app_metadata.role === "admin"`)
  *   /demo        → demo mode only; redirects to / in production
  *
  * Unauthenticated users are redirected to /login?next=<intended-path> so the

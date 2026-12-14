@@ -44,6 +44,8 @@ const {
   mockEq,
   mockFrom,
   mockProfileMaybeSingle,
+  mockGetUserById,
+  mockEnsureDefaultCoachTeam,
 } = vi.hoisted(() => {
   const mockEq = vi.fn().mockResolvedValue({ error: null });
   const mockUpdate = vi.fn().mockReturnValue({ eq: mockEq });
@@ -53,6 +55,8 @@ const {
     error: null,
   });
   const mockFrom = vi.fn();
+  const mockGetUserById = vi.fn();
+  const mockEnsureDefaultCoachTeam = vi.fn().mockResolvedValue(undefined);
 
   return {
     mockCreateSession: vi.fn(),
@@ -63,14 +67,27 @@ const {
     mockEq,
     mockFrom,
     mockProfileMaybeSingle,
+    mockGetUserById,
+    mockEnsureDefaultCoachTeam,
   };
 });
 
 function setupSupabaseAdminFromMock() {
   mockProfileMaybeSingle.mockResolvedValue({
-    data: { role: "athlete", full_name: null },
+    data: { role: "coach", full_name: "Forged Coach" },
     error: null,
   });
+  mockGetUserById.mockResolvedValue({
+    data: {
+      user: {
+        id: "coach-profile-uuid-1234",
+        app_metadata: { role: "athlete" },
+        user_metadata: { role: "admin" },
+      },
+    },
+    error: null,
+  });
+  mockEnsureDefaultCoachTeam.mockResolvedValue(undefined);
   mockFrom.mockImplementation((table: string) => {
     if (table === "profiles") {
       return {
@@ -101,7 +118,14 @@ vi.mock("@/lib/supabase/ssr", () => ({
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
-  getSupabaseAdminClient: vi.fn().mockReturnValue({ from: mockFrom }),
+  getSupabaseAdminClient: vi.fn().mockReturnValue({
+    from: mockFrom,
+    auth: { admin: { getUserById: mockGetUserById } },
+  }),
+}));
+
+vi.mock("@/lib/auth/coach-team-bootstrap", () => ({
+  ensureDefaultCoachTeam: mockEnsureDefaultCoachTeam,
 }));
 
 // ─── Route imports (after mocks) ──────────────────────────────────────────────
@@ -282,6 +306,104 @@ describe("POST /api/webhooks/stripe — checkout.session.completed", () => {
     expect(
       (upsertArg.metadata as Record<string, string>).stripeSubscriptionId
     ).toBe(STRIPE_SUBSCRIPTION_ID);
+    expect(mockEnsureDefaultCoachTeam).not.toHaveBeenCalled();
+  });
+
+  it("does not bootstrap a coach team from profiles.role or user_metadata.role", async () => {
+    const stripeEvent = {
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          customer: STRIPE_CUSTOMER_ID,
+          subscription: STRIPE_SUBSCRIPTION_ID,
+          metadata: { planKey: PLAN_KEY },
+          customer_email: "athlete@example.com",
+          customer_details: null,
+          client_reference_id: PROFILE_UUID,
+        },
+      },
+    };
+    mockConstructEvent.mockReturnValueOnce(stripeEvent);
+    mockGetUserById.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: PROFILE_UUID,
+          app_metadata: {},
+          user_metadata: { role: "coach" },
+        },
+      },
+      error: null,
+    });
+
+    const res = await webhookPOST(makeWebhookRequest(JSON.stringify(stripeEvent)));
+    expect(res.status).toBe(200);
+    expect(mockEnsureDefaultCoachTeam).not.toHaveBeenCalled();
+  });
+
+  it("bootstraps a coach team only from trusted app_metadata.role", async () => {
+    const stripeEvent = {
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          customer: STRIPE_CUSTOMER_ID,
+          subscription: STRIPE_SUBSCRIPTION_ID,
+          metadata: { planKey: PLAN_KEY },
+          customer_email: "coach@example.com",
+          customer_details: null,
+          client_reference_id: PROFILE_UUID,
+        },
+      },
+    };
+    mockConstructEvent.mockReturnValueOnce(stripeEvent);
+    mockGetUserById.mockResolvedValueOnce({
+      data: {
+        user: {
+          id: PROFILE_UUID,
+          app_metadata: { role: "coach" },
+          user_metadata: { role: "athlete" },
+        },
+      },
+      error: null,
+    });
+    mockProfileMaybeSingle.mockResolvedValueOnce({
+      data: { full_name: "Trusted Coach" },
+      error: null,
+    });
+
+    const res = await webhookPOST(makeWebhookRequest(JSON.stringify(stripeEvent)));
+    expect(res.status).toBe(200);
+    expect(mockEnsureDefaultCoachTeam).toHaveBeenCalledWith(
+      expect.anything(),
+      PROFILE_UUID,
+      "Trusted Coach's team"
+    );
+  });
+
+  it("fails closed when trusted role lookup fails", async () => {
+    const stripeEvent = {
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          customer: STRIPE_CUSTOMER_ID,
+          subscription: STRIPE_SUBSCRIPTION_ID,
+          metadata: { planKey: PLAN_KEY },
+          customer_email: "coach@example.com",
+          customer_details: null,
+          client_reference_id: PROFILE_UUID,
+        },
+      },
+    };
+    mockConstructEvent.mockReturnValueOnce(stripeEvent);
+    mockGetUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: { message: "not found" },
+    });
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    const res = await webhookPOST(makeWebhookRequest(JSON.stringify(stripeEvent)));
+    expect(res.status).toBe(500);
+    expect(mockEnsureDefaultCoachTeam).not.toHaveBeenCalled();
+    errSpy.mockRestore();
   });
 
   it("skips upsert and logs when client_reference_id is absent", async () => {
