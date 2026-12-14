@@ -10,12 +10,21 @@ export type DeliveryResult =
       attempts: number;
     };
 
+/**
+ * Reporting modes, set by ATHLETE_HOUZE_REPORTING_MODE:
+ * - off (default): nothing is sent.
+ * - canary: only the configured synthetic canary account is reported.
+ * - linked: athletes who paired their Vanta account with Athlete Houze in
+ *   Settings are reported, plus the canary account if one is configured.
+ */
+export type ReportingMode = "canary" | "linked";
+
 export type ReporterConfig = {
   endpoint: string;
   hmacSecret: string;
-  mode: "canary";
-  canaryExternalAthleteId: string;
-  canarySourceAthleteId: string;
+  mode: ReportingMode;
+  canaryExternalAthleteId?: string;
+  canarySourceAthleteId?: string;
   maxAttempts?: number;
   fetchImpl?: typeof fetch;
 };
@@ -34,6 +43,11 @@ export type VantaAssessmentReport = {
   analysisStatus: string;
   manualReviewRequired: boolean;
   environment?: "local" | "test" | "staging" | "preview" | "production";
+  /**
+   * True only for the operator canary account. Reports for athletes who
+   * paired with Athlete Houze are real data and carry no synthetic marker.
+   */
+  syntheticTestData?: boolean;
 };
 
 function sleep(ms: number): Promise<void> {
@@ -50,18 +64,23 @@ export function loadAthleteHouzeReporterConfig(
   const endpoint = env.ATHLETE_HOUZE_REPORT_URL?.trim();
   const hmacSecret = env.ATHLETE_HOUZE_REPORT_HMAC_SECRET?.trim();
   const mode = env.ATHLETE_HOUZE_REPORTING_MODE?.trim().toLowerCase();
-  if (!endpoint || !hmacSecret || mode !== "canary") return null;
+  if (!endpoint || !hmacSecret) return null;
+  if (mode !== "canary" && mode !== "linked") return null;
   const canaryExternalAthleteId =
-    env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID?.trim();
+    env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID?.trim() || undefined;
   const canarySourceAthleteId =
-    env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID?.trim();
-  if (!canaryExternalAthleteId || !canarySourceAthleteId) return null;
+    env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID?.trim() || undefined;
+  const canaryConfigured = Boolean(
+    canaryExternalAthleteId && canarySourceAthleteId,
+  );
+  if (mode === "canary" && !canaryConfigured) return null;
   return {
     endpoint,
     hmacSecret,
-    mode: "canary",
-    canaryExternalAthleteId,
-    canarySourceAthleteId,
+    mode,
+    ...(canaryConfigured
+      ? { canaryExternalAthleteId, canarySourceAthleteId }
+      : {}),
   };
 }
 
@@ -212,7 +231,9 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
         },
       ],
       domainHints: ["physical_capacity", "movement_quality"],
-      attributes: { synthetic_test_data: true },
+      ...(input.syntheticTestData === false
+        ? {}
+        : { attributes: { synthetic_test_data: true } }),
     },
     units: {
       overallScore: "score",
@@ -232,20 +253,53 @@ export function buildVantaAssessmentReport(input: VantaAssessmentReport) {
   };
 }
 
+export type AthleteHouzeLinkLookup = (
+  sourceAthleteId: string,
+) => Promise<boolean>;
+
 export async function reportVantaAssessmentToAthleteHouze(
-  input: Omit<VantaAssessmentReport, "externalAthleteId">,
+  input: Omit<VantaAssessmentReport, "externalAthleteId" | "syntheticTestData">,
+  options: { isLinked?: AthleteHouzeLinkLookup } = {},
 ): Promise<DeliveryResult | { ok: false; skipped: true; reason: string }> {
   const config = loadAthleteHouzeReporterConfig();
   if (!config) {
     return { ok: false, skipped: true, reason: "reporter_disabled" };
   }
-  if (input.sourceAthleteId !== config.canarySourceAthleteId) {
+  if (
+    config.canarySourceAthleteId &&
+    config.canaryExternalAthleteId &&
+    input.sourceAthleteId === config.canarySourceAthleteId
+  ) {
+    return sendAthleteHouzeReport(
+      buildVantaAssessmentReport({
+        ...input,
+        externalAthleteId: config.canaryExternalAthleteId,
+        syntheticTestData: true,
+      }),
+      config,
+    );
+  }
+  if (config.mode !== "linked") {
     return { ok: false, skipped: true, reason: "not_synthetic_canary" };
   }
+  let linked = false;
+  try {
+    linked = options.isLinked
+      ? await options.isLinked(input.sourceAthleteId)
+      : false;
+  } catch {
+    linked = false;
+  }
+  if (!linked) {
+    return { ok: false, skipped: true, reason: "not_linked" };
+  }
+  // A paired athlete is identified to Athlete Houze by their Vanta user id,
+  // the same id Vanta sent when the pairing code was redeemed.
   return sendAthleteHouzeReport(
     buildVantaAssessmentReport({
       ...input,
-      externalAthleteId: config.canaryExternalAthleteId,
+      externalAthleteId: input.sourceAthleteId,
+      syntheticTestData: false,
     }),
     config,
   );

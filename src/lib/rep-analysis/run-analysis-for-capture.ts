@@ -34,6 +34,7 @@ import {
   reportVantaAssessmentToAthleteHouze,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
+import { athleteHouzeLinkLookup } from "@/lib/athlete-houze-link-store";
 
 export interface RunAnalysisForCaptureResult {
   repCaptureId: string;
@@ -241,7 +242,7 @@ export async function runAnalysisForCaptureId(
         analysisStatus: payload.analysis.status ?? "unknown",
         manualReviewRequired: contracted.confidenceRating.requiresReview,
         environment: sourceEnvironment(),
-      });
+      }, { isLinked: athleteHouzeLinkLookup(supabase) });
       if (opts.requireAthleteHouzeDelivery && !delivery.ok) {
         const reason = "skipped" in delivery
           ? delivery.reason

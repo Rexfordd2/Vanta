@@ -8,6 +8,8 @@
  * Sections:
  *   1. Profile — display name, full name, first/last name
  *   2. Password — change password with current-password confirmation
+ *   3. Privacy and data requests
+ *   4. Athlete Houze sharing — pair with a one-time code, or stop sharing
  *
  * Each section is an independent form with its own submit button, loading
  * state, and inline success/error feedback. The page itself has a single
@@ -34,6 +36,7 @@ import {
   type PrivacyActionResult,
 } from "@/app/app/privacy-actions";
 import { logoutAction } from "@/app/(auth)/actions";
+import { AthleteHouzeSharingCard } from "@/components/athlete/athlete-houze-sharing-card";
 import { BRAND } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import {
@@ -413,6 +416,7 @@ export function RealSettingsScreen() {
         <ProfileForm profile={profile} />
         <PasswordForm />
         <PrivacyAndDataForms />
+        <AthleteHouzeSharingCard />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
           <form action={logoutAction} className="w-full">

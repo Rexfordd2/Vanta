@@ -1018,6 +1018,28 @@ export interface Database {
         Update: Partial<Database["public"]["Tables"]["analytics_events"]["Insert"]>;
         Relationships: [];
       };
+      athlete_houze_links: {
+        Row: WithTimestamps & {
+          athlete_id: string;
+          status: "linked" | "disconnected";
+          houze_identity_id: string | null;
+          linked_at: string | null;
+          disconnected_at: string | null;
+          consent_text_version: string;
+        };
+        Insert: {
+          athlete_id: string;
+          status: "linked" | "disconnected";
+          houze_identity_id?: string | null;
+          linked_at?: string | null;
+          disconnected_at?: string | null;
+          consent_text_version?: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["athlete_houze_links"]["Insert"]>;
+        Relationships: [];
+      };
       privacy_requests: {
         Row: WithTimestamps & {
           id: string;

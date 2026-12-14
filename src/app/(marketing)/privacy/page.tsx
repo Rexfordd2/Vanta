@@ -40,7 +40,7 @@ export default function PrivacyPage() {
           body: [
             "Coach accounts can access athlete data associated with their team or invited athlete seats. Athletes can access their own captures and feedback. Inviting an athlete does not make a profile or video public.",
             "Infrastructure and product service providers may process data on our behalf under contractual obligations. Billing providers receive payment data only when live checkout is enabled.",
-            "Real-athlete reporting to Athlete Houze, NIL Roster, or other third parties is disabled unless a future athlete-specific linking and consent flow is expressly enabled. Synthetic canary events are kept separate from real-athlete records.",
+            "Vanta shares assessment results with Athlete Houze only for an athlete who links their account in Settings, using a one-time code from Athlete Houze, and confirms sharing. Shared results include the movement, scores, confidence, and when the assessment happened. Videos, email addresses, and contact details are not shared. Athletes can stop sharing in Settings at any time. Athletes under 13 cannot link, and athletes 13 to 17 need guardian consent on file. Reporting to NIL Roster or other third parties is not enabled. Synthetic canary events are kept separate from real-athlete records.",
           ],
         },
         {
