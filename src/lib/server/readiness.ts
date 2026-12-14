@@ -5,8 +5,8 @@
  * It reads server-only env vars and may hit the database.
  *
  * Called by:
- *   - GET /api/internal/readiness  (JSON — Bearer gate when INTERNAL_READINESS_SECRET is set)
- *   - /internal/readiness          (Server Component — admin via JWT user_metadata.role in middleware)
+ *   - GET /api/internal/readiness  (JSON — Bearer gate; closed when the secret is absent)
+ *   - /internal/readiness          (Server Component — admin via JWT app_metadata.role in middleware)
  */
 
 import { timingSafeEqual } from "node:crypto";
@@ -81,14 +81,13 @@ function checkStripePublishableKey(): ReadinessCheck {
 }
 
 function checkAnalyticsEndpoint(): ReadinessCheck {
-  const val = process.env.NEXT_PUBLIC_ANALYTICS_ENDPOINT;
-  const ok = Boolean(val);
+  const ok = Boolean(process.env.NEXT_PUBLIC_ANALYTICS_ENDPOINT?.trim());
   return {
     id: "analytics_endpoint",
     label: "Analytics endpoint (NEXT_PUBLIC_ANALYTICS_ENDPOINT)",
     status: ok ? "ok" : "warn",
     message: ok
-      ? `Set to "${val}" — client queue will flush to Supabase.`
+      ? "Present — client queue will flush to the configured endpoint."
       : "Not set — events are queued in localStorage only; no historical data persists.",
   };
 }
@@ -137,6 +136,16 @@ function checkNextPublicAppUrl(): ReadinessCheck {
 
   // Localhost is the .env.example default; it's a silent misconfiguration if
   // accidentally deployed — all invite/reset email links become unreachable.
+  if (u.username || u.password) {
+    return {
+      id: "next_public_app_url",
+      label: "App URL (NEXT_PUBLIC_APP_URL)",
+      status: "warn",
+      message:
+        "Set, but the value contains URL credentials. Those credentials are omitted from this check.",
+    };
+  }
+
   if (u.hostname === "localhost" || u.hostname === "127.0.0.1") {
     return {
       id: "next_public_app_url",
@@ -230,12 +239,12 @@ async function checkStorageBuckets(): Promise<ReadinessCheck> {
         "rep-videos and rep-thumbnails exist and are reachable via service role. " +
         "Run node scripts/verify-storage.mjs for a full probe-upload verification.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "storage_buckets",
       label: "Storage buckets (rep-videos, rep-thumbnails)",
       status: "fail",
-      message: `Unexpected error checking storage: ${String(err)}`,
+      message: "Unexpected error checking storage. The raw error was not included.",
     };
   }
 }
@@ -292,12 +301,12 @@ async function checkCoreSchema(): Promise<ReadinessCheck> {
         "profiles and rep_captures tables are reachable via service role — " +
         "core schema migration is applied.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "core_schema",
       label: "Core DB schema (profiles, rep_captures)",
       status: "fail",
-      message: `Unexpected error contacting Supabase: ${String(err)}`,
+      message: "Unexpected error contacting Supabase. The raw error was not included.",
     };
   }
 }
@@ -334,12 +343,12 @@ async function checkAnalyticsTable(): Promise<ReadinessCheck> {
       status: "ok",
       message: "analytics_events table exists and is reachable via service role.",
     };
-  } catch (err) {
+  } catch {
     return {
       id: "analytics_table",
       label: "analytics_events table reachable",
       status: "fail",
-      message: `Unexpected error contacting Supabase: ${String(err)}`,
+      message: "Unexpected error contacting Supabase. The raw error was not included.",
     };
   }
 }
@@ -383,20 +392,19 @@ export async function getProductionReadiness(): Promise<ProductionReadiness> {
 // ─── Token gate (server-side only) ───────────────────────────────────────────
 
 /**
- * Returns true when the caller is authorised to view readiness data.
+ * Returns true only when a configured readiness secret matches the bearer token.
  *
- * Rules:
- * - If INTERNAL_READINESS_SECRET is not set → allow (dev / open internal use).
- * - If it is set → the provided token must match exactly via timingSafeEqual
- *   to prevent timing-based token enumeration attacks.
+ * A missing, empty, or whitespace-only INTERNAL_READINESS_SECRET denies access.
+ * Diagnostic routes must not become public because an operator forgot the secret.
+ * The comparison uses timingSafeEqual and does not distinguish a missing secret
+ * from a wrong token.
  */
 export function isReadinessAuthorised(token: string | null | undefined): boolean {
   const secret = process.env.INTERNAL_READINESS_SECRET;
-  if (!secret) return true;
-  if (!token) return false;
-  const a = Buffer.from(token);
-  const b = Buffer.from(secret);
-  // timingSafeEqual requires same-length buffers; unequal lengths always fail.
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
+  if (typeof secret !== "string" || secret.trim() === "") return false;
+  if (typeof token !== "string" || token.length === 0) return false;
+  const provided = Buffer.from(token);
+  const expected = Buffer.from(secret);
+  if (provided.length !== expected.length) return false;
+  return timingSafeEqual(provided, expected);
 }

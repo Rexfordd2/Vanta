@@ -1431,11 +1431,16 @@ async function ensureAuthUser(email, password, metadata) {
     (candidate) => candidate.email?.toLowerCase() === email.toLowerCase()
   );
 
+  const role = metadata?.role;
+  const appMetadata =
+    role === "athlete" || role === "coach" || role === "admin" ? { role } : {};
+
   if (existing) {
     await supabase.auth.admin.updateUserById(existing.id, {
       email,
       password,
       email_confirm: true,
+      app_metadata: appMetadata,
       user_metadata: metadata,
     });
 
@@ -1446,6 +1451,7 @@ async function ensureAuthUser(email, password, metadata) {
     email,
     password,
     email_confirm: true,
+    app_metadata: appMetadata,
     user_metadata: metadata,
   });
 

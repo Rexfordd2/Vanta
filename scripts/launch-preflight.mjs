@@ -371,16 +371,16 @@ function runStorageVerify() {
 // ─── Section E: Auth role verification ───────────────────────────────────────
 
 function runLaunchRoleVerify() {
-  header("Auth roles — optional [E]");
+  header(closedBeta ? "Auth roles — required [E]" : "Auth roles — optional [E]");
   const script = path.join(__dirname, "verify-launch-roles.mjs");
   const r = spawnSync(process.execPath, [script], {
     cwd: ROOT,
     stdio: "inherit",
-    env: process.env,
+    env: { ...process.env, LAUNCH_REQUIRE_VERIFIED_ROLES: closedBeta ? "1" : process.env.LAUNCH_REQUIRE_VERIFIED_ROLES },
     shell: false,
   });
   if (r.status === 0) {
-    ok("verify-launch-roles.mjs exited 0");
+    ok("Trusted Auth role fixtures verified");
   } else {
     fail(
       `verify-launch-roles.mjs failed (exit ${r.status ?? "?"})`,
@@ -389,7 +389,7 @@ function runLaunchRoleVerify() {
       "  Set role field, e.g.: { \"role\": \"coach\" }\n" +
       "  (Do NOT use user_metadata.role; it is user-editable and not trusted.)\n" +
       "After editing, the user must sign out and back in to refresh their JWT.\n" +
-      "Alternatively, unset the LAUNCH_VERIFY_ROLE_* variable to skip the check."
+      "Required closed-beta role fixtures cannot be skipped."
     );
   }
 }

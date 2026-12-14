@@ -2,25 +2,19 @@ import type { User } from "@supabase/supabase-js";
 import type { UserRole } from "@/lib/supabase/database.types";
 
 /**
- * Vanta role from the Supabase session JWT.
+ * Supabase user_metadata is editable by the signed-in user and is NEVER
+ * sufficient authorization for athlete/coach/admin routes or actions.
+ * Role must be asserted by the trusted Auth Admin API in app_metadata.
  *
- * Prefer **`app_metadata.role`** (service-role–managed, not user-editable) when
- * present, then fall back to **`user_metadata.role`** so route guards, login
- * redirects, and `/api/invite` stay aligned after sign-up.
- *
- * Operational note: grant admin by setting either metadata's `role` to `"admin"`
- * (Supabase Dashboard → Authentication → Users, or Admin API). Keeping
- * `profiles.role` in sync is optional for UX/queries but does **not** gate `/internal/*`.
+ * Existing accounts that only have user_metadata.role need an operator-
+ * reviewed, separately tested migration before this is released. Do not
+ * copy user-supplied roles blindly into app_metadata.
  */
 export function getSessionRole(user: User | null): UserRole | null {
-  const app = user?.app_metadata?.role;
-  if (app === "athlete" || app === "coach" || app === "admin") return app;
-  const um = user?.user_metadata?.role;
-  if (um === "athlete" || um === "coach" || um === "admin") return um;
-  return null;
+  const role = user?.app_metadata?.role;
+  return role === "athlete" || role === "coach" || role === "admin" ? role : null;
 }
 
-/** True when the JWT carries admin role (`app_metadata` preferred). */
 export function sessionHasAdminRole(user: User | null): boolean {
   return getSessionRole(user) === "admin";
 }
