@@ -87,7 +87,7 @@ and nothing has been tested on a real iPhone or Android phone.
 
 ## 3. V1 against V2 accuracy
 
-The plan asks for a frozen, independently labeled, consented corpus. None exists yet. The only real
+The plan asks for a frozen, independently labeled, consented corpus. None exists yet. How to build it is in `VANTA_V2_LABELED_CORPUS_PLAN.md`. The only real
 footage measured so far is one founder clip (a sled push), which has no independent labels.
 
 | Measure | V1 | V2 | Result |
@@ -133,6 +133,8 @@ repository, GitHub Actions runner without a GPU):
 | Half-in-frame frames set aside | used | 47 set aside |
 
 ## 4. Devices and performance
+
+The test list is in `VANTA_V2_DEVICE_TEST_PLAN.md`.
 
 | Criterion | Result | Notes |
 |---|---|---|

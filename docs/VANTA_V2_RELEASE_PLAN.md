@@ -18,8 +18,8 @@
 
 | Gate | What it needs | Owner |
 |---|---|---|
-| A. Labeled corpus | A frozen set of consented clips across the four canonical movements, the 15 challenges and the Arena camera games, labeled independently of Vanta (landmarks or angles on sampled frames, event times, rep counts; timing-gate or jump-mat references for speed and height). Stored only in the private bench repository. | Founder (consent, recording); engineering (harness) |
-| B. Real devices | Capture, Vision, Ghost, correction card, PDF and MP4 export on at least one recent and one older iPhone (Safari) and Android phone (Chrome): frame coverage, model start-up, inference time, memory, battery, export playback. | Founder or testers with devices |
+| A. Labeled corpus | A frozen set of consented clips across the four canonical movements, the 15 challenges and the Arena camera games, labeled independently of Vanta (landmarks or angles on sampled frames, event times, rep counts; timing-gate or jump-mat references for speed and height). Stored only in the private bench repository. | Founder (consent, recording); engineering (harness). Plan: `VANTA_V2_LABELED_CORPUS_PLAN.md` |
+| B. Real devices | Capture, Vision, Ghost, correction card, PDF and MP4 export on at least one recent and one older iPhone (Safari) and Android phone (Chrome): frame coverage, model start-up, inference time, memory, battery, export playback. | Founder or testers with devices. Plan: `VANTA_V2_DEVICE_TEST_PLAN.md` |
 | C. Accuracy thresholds | Agreed error limits per metric (for example joint angle, event time, rep count) that V2 must meet on the corpus, and must beat or match V1 on. | Founder with engineering |
 | D. Storage decision | Whether to store V2 results, correction verdicts and coach assignments (proposed migration in `docs/migrations-proposed/`), and whether rankings and personal bests move to V2 scores. | Founder |
 | E. Arena review | Confirmation that V2 results still can't affect prize eligibility or ranked hardware-only games, and a decision on when (if ever) V2 technique scores may rank. | Founder; legal review if prizes are involved |
