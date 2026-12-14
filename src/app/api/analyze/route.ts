@@ -72,6 +72,7 @@ import {
   reportVantaAssessmentToAthleteHouze,
   sourceEnvironment,
 } from "@/lib/athlete-houze-reporter";
+import { athleteHouzeLinkLookup } from "@/lib/athlete-houze-link-store";
 
 // ─── Request Validation ───────────────────────────────────────────────────────
 
@@ -487,7 +488,7 @@ export async function POST(req: NextRequest) {
       analysisStatus: payload.analysis.status ?? "unknown",
       manualReviewRequired: validated.data.confidenceRating.requiresReview,
       environment: sourceEnvironment(),
-    });
+    }, { isLinked: athleteHouzeLinkLookup(supabase) });
   } catch {
     // Fail open for the accepted Vanta transaction.
   }

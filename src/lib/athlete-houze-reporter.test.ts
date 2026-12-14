@@ -46,7 +46,7 @@ describe("Athlete Houze Vanta reporter", () => {
     expect(first.eventId).toBe(second.eventId);
     expect(first.idempotencyKey).toBe(second.idempotencyKey);
     expect(first.sourceSystem).toBe("vanta");
-    expect(first.evidencePayload.attributes.synthetic_test_data).toBe(true);
+    expect(first.evidencePayload.attributes?.synthetic_test_data).toBe(true);
     expect(JSON.stringify(first)).not.toContain("email");
     expect(JSON.stringify(first)).not.toContain("phone");
     expect(JSON.stringify(first)).not.toContain("school");
@@ -110,5 +110,110 @@ describe("Athlete Houze Vanta reporter", () => {
       .update(JSON.stringify(report))
       .digest("hex");
     expect(request.headers["x-ah-signature"]).toBe(`sha256=${expected}`);
+  });
+
+  it("reports a linked real athlete without the synthetic marker", async () => {
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    process.env.ATHLETE_HOUZE_REPORTING_MODE = "linked";
+    delete process.env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID;
+    delete process.env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID;
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response('{"status":"accepted"}', { status: 201 }));
+    const realAthlete = "00000000-0000-4000-8000-000000000555";
+    const isLinked = vi.fn(async (id: string) => id === realAthlete);
+
+    try {
+      const { externalAthleteId: _externalAthleteId, ...sourceAssessment } =
+        assessment;
+      const result = await reportVantaAssessmentToAthleteHouze(
+        { ...sourceAssessment, sourceAthleteId: realAthlete },
+        { isLinked },
+      );
+      expect(result).toMatchObject({ ok: true, status: 201 });
+      expect(isLinked).toHaveBeenCalledWith(realAthlete);
+      const [, request] = fetchSpy.mock.calls[0]!;
+      const body = JSON.parse(String((request as RequestInit).body));
+      expect(body.externalAthleteId).toBe(realAthlete);
+      expect(body.evidencePayload.attributes).toBeUndefined();
+      expect(JSON.stringify(body)).not.toContain("synthetic_test_data");
+    } finally {
+      fetchSpy.mockRestore();
+      process.env = prior;
+    }
+  });
+
+  it("does not report an athlete who has not linked, or when the lookup fails", async () => {
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    process.env.ATHLETE_HOUZE_REPORTING_MODE = "linked";
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const { externalAthleteId: _externalAthleteId, ...sourceAssessment } =
+        assessment;
+      await expect(
+        reportVantaAssessmentToAthleteHouze(sourceAssessment, {
+          isLinked: async () => false,
+        }),
+      ).resolves.toEqual({ ok: false, skipped: true, reason: "not_linked" });
+      await expect(
+        reportVantaAssessmentToAthleteHouze(sourceAssessment, {
+          isLinked: async () => {
+            throw new Error("db down");
+          },
+        }),
+      ).resolves.toEqual({ ok: false, skipped: true, reason: "not_linked" });
+      await expect(
+        reportVantaAssessmentToAthleteHouze(sourceAssessment),
+      ).resolves.toEqual({ ok: false, skipped: true, reason: "not_linked" });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      process.env = prior;
+    }
+  });
+
+  it("never reports real athletes in canary mode, even if linked", async () => {
+    const prior = { ...process.env };
+    process.env.ATHLETE_HOUZE_REPORT_URL = "https://example.test/api/app-reports";
+    process.env.ATHLETE_HOUZE_REPORT_HMAC_SECRET = "test-secret";
+    process.env.ATHLETE_HOUZE_REPORTING_MODE = "canary";
+    process.env.ATHLETE_HOUZE_REPORT_CANARY_EXTERNAL_ID = "vanta-canary-0001";
+    process.env.ATHLETE_HOUZE_REPORT_CANARY_SOURCE_ATHLETE_ID =
+      assessment.sourceAthleteId;
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    try {
+      const { externalAthleteId: _externalAthleteId, ...sourceAssessment } =
+        assessment;
+      const result = await reportVantaAssessmentToAthleteHouze(
+        { ...sourceAssessment, sourceAthleteId: "00000000-0000-4000-8000-000000000556" },
+        { isLinked: async () => true },
+      );
+      expect(result).toEqual({ ok: false, skipped: true, reason: "not_synthetic_canary" });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+      process.env = prior;
+    }
+  });
+
+  it("loads linked mode without canary ids", () => {
+    expect(
+      loadAthleteHouzeReporterConfig({
+        ATHLETE_HOUZE_REPORT_URL: "https://example.test/api/app-reports",
+        ATHLETE_HOUZE_REPORT_HMAC_SECRET: "test-secret",
+        ATHLETE_HOUZE_REPORTING_MODE: "linked",
+      }),
+    ).toMatchObject({ mode: "linked" });
+    expect(
+      loadAthleteHouzeReporterConfig({
+        ATHLETE_HOUZE_REPORT_URL: "https://example.test/api/app-reports",
+        ATHLETE_HOUZE_REPORT_HMAC_SECRET: "test-secret",
+        ATHLETE_HOUZE_REPORTING_MODE: "production",
+      }),
+    ).toBeNull();
   });
 });
