@@ -228,6 +228,21 @@ describe("POST /api/internal/enrollment-invite", () => {
     );
   });
 
+  it("reports operator invite incomplete when trusted Auth update fails", async () => {
+    mockUpdateUserById.mockResolvedValueOnce({
+      data: null,
+      error: new Error("synthetic failure"),
+    });
+    const request = new Request("http://localhost:3000/api/internal/enrollment-invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "coach@example.com", role: "coach" }),
+    });
+    const response = await POST(request as never);
+    expect(response.status).toBe(502);
+    expect((await response.json()).ok).toBe(false);
+  });
+
   it("rejects invalid roles (no public role selection path)", async () => {
     const request = new Request(
       "http://localhost:3000/api/internal/enrollment-invite",
