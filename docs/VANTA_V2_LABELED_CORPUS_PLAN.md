@@ -114,7 +114,7 @@ corpus still goes ahead.
   assistant), neither of whom sees Vanta's output. Disagreements are settled by a third person.
   Agreement between the two is reported too, because it sets the floor on how accurate Vanta can
   be shown to be.
-- **Landmarks:** 17 body points (shoulders, elbows, wrists, hips, knees, ankles, heels, toes, nose,
+- **Landmarks:** 19 body points (shoulders, elbows, wrists, hips, knees, ankles, heels, toes, nose,
   ears) on every key-event frame plus 10 random frames per clip. Points that can't be seen are
   marked hidden, not guessed.
 - **Events:** the frame number of each event the profile measures (section 1), on the 60 fps clip
@@ -123,8 +123,9 @@ corpus still goes ahead.
 - **Technique verdicts:** for each criterion in the profile's scoring contract
   (`VANTA_V2_SCORING_REGISTRY.md`), met, not met or can't tell, plus the one correction the coach
   would give first.
-- **Tool: Founder decision.** A free, self-hosted annotation tool (CVAT is the usual choice) or a
-  small labeling page in the private bench repository. Either exports to the format below.
+- **Tool:** the labeling page in the private bench repository (`labeler/index.html`, built
+  2026-12-14 at the founder's choice). It runs in a browser on the labeler's computer, never
+  uploads clips, checks each file and compares two labelers (`labeler/README.md` there).
 
 ### Label file (one per clip, JSON, in the private repository)
 
