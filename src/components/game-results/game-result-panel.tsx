@@ -232,6 +232,7 @@ export function GameResultPanel({ repCaptureId, game, targetBpm, fetchVision, li
         report={report}
         playerRef={playerRef}
         onVision={setVision}
+        tempoBpm={targetBpm ?? null}
       />
     </section>
   );

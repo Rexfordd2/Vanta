@@ -10,7 +10,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { getAthleteReportNameAction } from "@/app/app/report-actions";
-import { pickPersonalBest, pickPreviousAttempt, type GhostCandidate } from "@/lib/ghost";
+import { pickPersonalBest, pickPreviousAttempt } from "@/lib/ghost";
 import type { GhostCandidateList } from "@/lib/rep-analysis/ghost-candidates";
 import { buildAssessmentReport, buildBeforeAfterReport, type GhostReportInput, type ReviewInput, type StoredAssessment } from "@/lib/reports/build";
 import { captureReportFrames, omittedFrames } from "@/lib/reports/frames";
@@ -18,8 +18,9 @@ import { REPORT_FORMAT_LABELS, type ReportFormat, type ReportFrameImage, type Re
 import type { HudInput, HudMode } from "@/lib/vision/hud";
 import type { AngleId } from "@/lib/vision/readings";
 import { DEFAULT_LAYERS, type SceneGhostInput } from "@/lib/vision/scene";
-import { buildStoredVision, STORED_PROVENANCE, type StoredVision } from "@/lib/vision/stored";
+import { STORED_PROVENANCE, type StoredVision } from "@/lib/vision/stored";
 import type { RepVisionFetch } from "@/components/vision/stored-rep-vision";
+import { loadStoredAttempt } from "@/components/vision/load-stored-attempt";
 import { ReportView } from "./report-view";
 
 export interface VisionReportContext {
@@ -34,38 +35,6 @@ export interface VisionReportContext {
 }
 
 type CandidatesFetch = (repCaptureId: string) => Promise<{ ok: true; list: GhostCandidateList } | { ok: false; reason: string }>;
-
-function videoMeta(url: string): Promise<{ w: number; h: number; durationMs: number }> {
-  return new Promise((resolve, reject) => {
-    const v = document.createElement("video");
-    v.preload = "metadata";
-    v.muted = true;
-    v.playsInline = true;
-    v.onloadedmetadata = () => {
-      resolve({ w: v.videoWidth, h: v.videoHeight, durationMs: v.duration * 1000 });
-      v.removeAttribute("src");
-      v.load();
-    };
-    v.onerror = () => reject(new Error("unreadable"));
-    v.src = url;
-  });
-}
-
-/** Rebuilds one of the athlete's own stored attempts. Null when it can't be measured here. */
-async function loadAttempt(fetchVision: RepVisionFetch, c: GhostCandidate, movementLabel: string): Promise<StoredAssessment | null> {
-  const r = await fetchVision(c.repId);
-  if (!r.ok || !r.poseFrames?.length) return null;
-  try {
-    const m = await videoMeta(r.signedUrl);
-    const v = buildStoredVision(
-      { frames: r.poseFrames, cameraAngle: c.cameraAngle, challengeId: c.challengeId, arenaGame: c.arenaGame, movementId: c.movementId },
-      { displayWidth: m.w, displayHeight: m.h, durationMs: m.durationMs, sourceFrameRateHz: null },
-    );
-    return { repId: c.repId, capturedAt: c.capturedAt, movementLabel, record: v.record, score: v.score };
-  } catch {
-    return null;
-  }
-}
 
 const framesOf = (m: ReportModel): ReportFrameSlot[] => m.sections.flatMap((s) => s.blocks).flatMap((b) => (b.kind === "frames" ? b.frames : []));
 
@@ -124,8 +93,8 @@ export function VisionReportPanel({
         if (r.ok) {
           const prev = pickPreviousAttempt(r.list.subject, r.list.candidates);
           const pb = pickPersonalBest(r.list.subject, r.list.candidates);
-          if (prev) previous = await loadAttempt(fetchVision, prev, context.movementLabel);
-          if (pb && pb.repId !== prev?.repId) best = await loadAttempt(fetchVision, pb, context.movementLabel);
+          if (prev) previous = await loadStoredAttempt(fetchVision, prev, context.movementLabel);
+          if (pb && pb.repId !== prev?.repId) best = await loadStoredAttempt(fetchVision, pb, context.movementLabel);
         }
         earlierRef.current = { previous, best };
       }

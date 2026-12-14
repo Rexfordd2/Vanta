@@ -38,6 +38,8 @@ import type { SceneGhostInput } from "@/lib/vision/scene";
 import { buildStoredVision, type StoredVision, type StoredVisionInput } from "@/lib/vision/stored";
 import type { CoachAnnotation } from "@/lib/vision/annotations";
 import { VisionReportPanel, type VisionReportContext } from "@/components/reports/vision-report-panel";
+import { CorrectionLoopCard } from "@/components/progression/correction-loop-card";
+import { FLAGS } from "@/config/feature-flags";
 import { StoredRepVision, type RepVisionFetch } from "./stored-rep-vision";
 import { VantaVisionPlayer, type VantaVisionHandle } from "./vanta-vision-player";
 import { formatMediaTime } from "./vision-timeline";
@@ -79,6 +81,7 @@ export function VantaGhostStudio({
   report,
   playerRef: outerPlayerRef,
   onVision,
+  tempoBpm,
 }: {
   repCaptureId: string;
   fetchVision: RepVisionFetch;
@@ -96,6 +99,8 @@ export function VantaGhostStudio({
   playerRef?: React.RefObject<VantaVisionHandle | null>;
   /** The athlete clip's measurement record and score, once built. */
   onVision?: (v: StoredVision) => void;
+  /** Rhythm games: the tempo this attempt used, for the next practice tempo. */
+  tempoBpm?: number | null;
 }) {
   const innerPlayerRef = useRef<VantaVisionHandle>(null);
   const playerRef = outerPlayerRef ?? innerPlayerRef;
@@ -253,6 +258,33 @@ export function VantaGhostStudio({
         ghost={ghostInput}
         onReady={setClipUrl}
       />
+
+      {FLAGS.v2MotionCapture && athlete && hudShowsPose(mode) ? (
+        <CorrectionLoopCard
+          repCaptureId={repCaptureId}
+          athlete={athlete}
+          movementLabel={report?.movementLabel ?? "this movement"}
+          capturedAt={report?.capturedAt ?? null}
+          mode={mode}
+          viewer={viewer}
+          rhythm={!!beats?.length}
+          tempoBpm={tempoBpm}
+          fetchVision={fetchVision}
+          listCandidates={listCandidates}
+          onSeek={(t) => {
+            playerRef.current?.pause();
+            playerRef.current?.seek(t);
+          }}
+          onShowCorrectionGhost={
+            kinds.includes("correction")
+              ? () => {
+                  setKind("correction");
+                  void openGhost();
+                }
+              : undefined
+          }
+        />
+      ) : null}
 
       {athlete ? (
         <section aria-label="Vanta Ghost" className="space-y-3 rounded-md border border-edge/60 p-3" data-testid="vanta-ghost-panel">
