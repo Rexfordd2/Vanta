@@ -28,7 +28,10 @@ import {
   getMovementLabel,
   getMovementTarget,
   type CoachReviewState,
+  type EffectiveRepView,
 } from "@/lib/coach-workspace";
+import { WeeklyReportButton } from "@/components/reports/weekly-report-button";
+import type { WeeklyRep } from "@/lib/reports/build";
 import { getCuesForFault } from "@/modules/cues/library";
 import {
   getCoachRepVideoPlaybackAction,
@@ -766,6 +769,20 @@ export function CoachAthletesScreen() {
   );
 }
 
+/** Reps on the coach's own roster, as the weekly report reads them: effective grade after any override. */
+function weeklyRepsOf(views: readonly EffectiveRepView[], nameOf: (athleteId: string) => string): WeeklyRep[] {
+  return views.map((v) => ({
+    athleteId: v.rep.athleteId,
+    athleteName: nameOf(v.rep.athleteId),
+    capturedAt: v.rep.createdAt,
+    movementLabel: getMovementLabel(v.rep.movementId),
+    methodKey: v.rep.analysisSource ?? "unknown",
+    score: Number.isFinite(v.score) ? v.score : null,
+    review: v.status === "pending" ? "awaiting_review" : v.review ? "coach_reviewed" : "automated",
+    confidence: v.rep.result.confidenceRating.level,
+  }));
+}
+
 export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
   const { ready, getAthleteDetail, updateMission, assignMission, saveAthleteNote } =
     useCoachWorkspace();
@@ -894,6 +911,15 @@ export function CoachAthleteDetailScreen({ athleteId }: { athleteId: string }) {
             <MetricCell label="Latest coaching priority" value={latestCoachingPriority} />
             <MetricCell label="Velocity summary" value={velocitySummary} />
           </MetricGrid>
+
+          {FLAGS.v2MotionCapture ? (
+            <WeeklyReportButton
+              title={detail.athlete.name}
+              team={false}
+              gradeBasis="after_override"
+              reps={weeklyRepsOf(detail.reps, () => detail.athlete.name)}
+            />
+          ) : null}
 
           <Card flush>
             <div className="p-4">
@@ -1348,6 +1374,16 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
                   mode="core"
                   noteAuthor="coach"
                   viewer="coach"
+                  report={{
+                    athleteName: athlete.name,
+                    movementLabel: getMovementLabel(rep.movementId),
+                    capturedAt: rep.createdAt,
+                    review: {
+                      provenance: effective.review && effective.status !== "pending" ? "coach_reviewed" : "automated",
+                      requiresReview: effective.status === "pending",
+                    },
+                    coachNote: effective.review?.note || null,
+                  }}
                 />
               </div>
             </Card>
@@ -1788,7 +1824,7 @@ export function CoachReviewRepScreen({ repId }: { repId: string }) {
 }
 
 export function CoachInsightsScreen() {
-  const { ready, insights, dashboard } = useCoachWorkspace();
+  const { ready, insights, dashboard, state } = useCoachWorkspace();
 
   if (!ready || !insights || !dashboard) {
     return <LoadingScreen title={BRAND.nav.coach.trends} />;
@@ -1811,6 +1847,21 @@ export function CoachInsightsScreen() {
         <MetricCell label="Pending review" value={dashboard.pendingReviewCount} />
         <MetricCell label="Top fault" value={insights.faultPatterns[0]?.name ?? "—"} />
       </MetricGrid>
+
+      {FLAGS.v2MotionCapture && state ? (
+        <div className="mb-8">
+          <WeeklyReportButton
+            title={state.teamName || "Team"}
+            team
+            gradeBasis="after_override"
+            label="Team weekly report"
+            reps={weeklyRepsOf(
+              state.reps.map((rep) => getEffectiveRepView(state, rep)),
+              (id) => state.athletes.find((a) => a.id === id)?.name ?? "Athlete",
+            )}
+          />
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card flush>

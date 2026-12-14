@@ -39,6 +39,7 @@ export function StoredRepVision({
   playerRef,
   onVision,
   ghost,
+  onReady,
 }: {
   repCaptureId: string;
   fetchVision: RepVisionFetch;
@@ -52,6 +53,8 @@ export function StoredRepVision({
   onVision?: (v: StoredVision) => void;
   /** Vanta Ghost reference drawn over this rep. */
   ghost?: SceneGhostInput | null;
+  /** The clip's signed URL once opened, for on-device stills in reports. */
+  onReady?: (url: string) => void;
 }) {
   const [state, setState] = useState<{ kind: "idle" } | { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; url: string; frames: LandmarkFrame[] | null }>({ kind: "idle" });
   const [vision, setVision] = useState<StoredVision | null>(null);
@@ -63,7 +66,8 @@ export function StoredRepVision({
     const r = await fetchVision(repCaptureId);
     if (!r.ok) return setState({ kind: "error", message: REASONS[r.reason] ?? "The breakdown couldn't load." });
     setState({ kind: "ready", url: r.signedUrl, frames: r.poseFrames });
-  }, [fetchVision, repCaptureId]);
+    onReady?.(r.signedUrl);
+  }, [fetchVision, repCaptureId, onReady]);
 
   const sourceFor = useCallback(
     (video: HTMLVideoElement) => {

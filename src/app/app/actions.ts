@@ -2334,6 +2334,8 @@ export interface AthleteHistoryItem {
   confidenceLevel: ConfidenceLevel | null;
   /** True when the analysis was routed to a coach for sign-off. */
   requiresCoachReview: boolean;
+  /** True once a coach signed off a rep that needed review. */
+  coachReviewed: boolean;
   topIssue: string | null;
   velocityAvgMps: number | null;
   loadLabel: string | null;
@@ -2366,7 +2368,7 @@ export async function listAthleteHistoryAction(
   const { data: analyses } = await supabase
     .from("rep_analyses")
     .select(
-      "rep_capture_id, primary_score, analyzed_at, raw_output, confidence_summary, manual_review_required"
+      "rep_capture_id, primary_score, analyzed_at, raw_output, confidence_summary, manual_review_required, published_to_athlete"
     )
     .in("rep_capture_id", captureIds);
 
@@ -2456,6 +2458,7 @@ export async function listAthleteHistoryAction(
       movementScoreLabel,
       confidenceLevel,
       requiresCoachReview,
+      coachReviewed: requiresCoachReview && analysis?.published_to_athlete === true,
       topIssue,
       velocityAvgMps,
       loadLabel,

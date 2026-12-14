@@ -93,7 +93,7 @@ const lastPresented = new WeakMap<HTMLVideoElement, number>();
  * last presented frame's time is used. Without frame callbacks the reported currentTime
  * is the best available, and the result says so.
  */
-function seekPresented(video: HTMLVideoElement, tMs: number, sourceFrameMs: number, signal?: AbortSignal): Promise<{ tMs: number; presented: boolean }> {
+export function seekPresented(video: HTMLVideoElement, tMs: number, sourceFrameMs: number, signal?: AbortSignal): Promise<{ tMs: number; presented: boolean }> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new DOMException("Export cancelled", "AbortError"));
     let done = false;

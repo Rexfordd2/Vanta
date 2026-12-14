@@ -617,6 +617,12 @@ export function RealRepResultScreen() {
               mode={hudModeFor({ gameModeId: data.gameModeId, arenaGame: data.arenaGame })}
               noteAuthor="athlete"
               viewer="athlete"
+              report={{
+                movementLabel: movementName,
+                capturedAt: data.capturedAt,
+                review: { provenance: data.resultProvenance, requiresReview: data.requiresReview && !data.publishedToAthlete },
+                coachNote: data.coachReviewNote ?? null,
+              }}
             />
           </section>
         ) : null}

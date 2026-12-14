@@ -65,6 +65,7 @@ import {
   uploadRepPoseSidecarFromClient,
 } from "@/lib/supabase/upload-client";
 import { FLAGS } from "@/config/feature-flags";
+import { WeeklyReportButton } from "@/components/reports/weekly-report-button";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import {
@@ -1929,6 +1930,24 @@ export function AthleteProgressScreen() {
               value={filteredHistory.filter((item) => item.velocityAvgMps != null).length}
             />
           </MetricGrid>
+
+          {FLAGS.v2MotionCapture && !history.error && !history.loading ? (
+            <WeeklyReportButton
+              title={state.athleteName}
+              team={false}
+              gradeBasis="saved_automated"
+              reps={history.items.map((item) => ({
+                athleteId: "self",
+                athleteName: state.athleteName,
+                capturedAt: item.capturedAt,
+                movementLabel: EXERCISE_LABELS[item.exerciseType] ?? item.movementId,
+                methodKey: item.analysisSource,
+                score: item.movementScore,
+                review: item.coachReviewed ? "coach_reviewed" : item.requiresCoachReview ? "awaiting_review" : "automated",
+                confidence: item.confidenceLevel,
+              }))}
+            />
+          ) : null}
 
           <Card flush>
             <div className="p-4 flex flex-col gap-3">

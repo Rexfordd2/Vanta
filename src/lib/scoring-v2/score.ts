@@ -35,7 +35,7 @@ import {
 
 export const CONFIDENCE_LEVELS = { high: 75, medium: 50 } as const;
 
-const EVIDENCE_RANK: Record<EvidenceQuality, number> = { validated_tool: 4, research: 3, guideline: 3, athlete_target: 2, game_rule: 1 };
+export const EVIDENCE_RANK: Record<EvidenceQuality, number> = { validated_tool: 4, research: 3, guideline: 3, athlete_target: 2, game_rule: 1 };
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 

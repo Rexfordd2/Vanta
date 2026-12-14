@@ -18,6 +18,8 @@ import { ArenaChallengeSharePanel } from "@/components/arena/arena-challenge-joi
 import { ArenaFailedAttemptCard } from "@/components/arena/arena-failed-attempt-card";
 import type { ArenaFailedAttemptView } from "@/lib/arena/party-ui";
 import { track } from "@/lib/analytics";
+import { FLAGS } from "@/config/feature-flags";
+import { ArenaReportButton } from "@/components/reports/arena-report-button";
 
 function prCopy(status: ArenaPackResultView["prStatus"]): string {
   switch (status) {
@@ -236,6 +238,7 @@ export function ArenaPackResultScreen({
                 Share result
               </Button>
             </div>
+            {FLAGS.v2MotionCapture ? <ArenaReportButton result={result} /> : null}
             {issued ? <ArenaChallengeSharePanel {...issued} /> : null}
             {note ? <p className="text-sm text-fg-muted">{note}</p> : null}
           </>

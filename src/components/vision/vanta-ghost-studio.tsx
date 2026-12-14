@@ -37,6 +37,7 @@ import { anglesForProfile } from "@/lib/vision/readings";
 import type { SceneGhostInput } from "@/lib/vision/scene";
 import { buildStoredVision, type StoredVision, type StoredVisionInput } from "@/lib/vision/stored";
 import type { CoachAnnotation } from "@/lib/vision/annotations";
+import { VisionReportPanel, type VisionReportContext } from "@/components/reports/vision-report-panel";
 import { StoredRepVision, type RepVisionFetch } from "./stored-rep-vision";
 import { VantaVisionPlayer, type VantaVisionHandle } from "./vanta-vision-player";
 import { formatMediaTime } from "./vision-timeline";
@@ -75,6 +76,7 @@ export function VantaGhostStudio({
   noteAuthor,
   viewer,
   referenceReactRounds,
+  report,
 }: {
   repCaptureId: string;
   fetchVision: RepVisionFetch;
@@ -86,10 +88,13 @@ export function VantaGhostStudio({
   viewer: "athlete" | "coach";
   /** React: an earlier attempt's rounds, from the game's own clock, when the caller has them. */
   referenceReactRounds?: readonly ReactRoundOutcome[] | null;
+  /** Phase 6: what a performance report needs beyond the clip; omit to hide reports. */
+  report?: VisionReportContext;
 }) {
   const playerRef = useRef<VantaVisionHandle>(null);
   const refPlayer = useRef<VantaVisionHandle>(null);
   const [athlete, setAthlete] = useState<StoredVision | null>(null);
+  const [clipUrl, setClipUrl] = useState<string | null>(null);
   const beats = hudExtras?.beats;
   const kinds = ghostKindsFor(mode);
   const [kind, setKind] = useState<GhostKind | null>(null);
@@ -231,6 +236,7 @@ export function VantaGhostStudio({
         onVision={setAthlete}
         onTime={onAthleteTime}
         ghost={ghostInput}
+        onReady={setClipUrl}
       />
 
       {athlete ? (
@@ -478,6 +484,23 @@ export function VantaGhostStudio({
             </>
           ) : null}
         </section>
+      ) : null}
+
+      {athlete && report ? (
+        <VisionReportPanel
+          repCaptureId={repCaptureId}
+          url={clipUrl}
+          athlete={athlete}
+          mode={mode}
+          hudExtras={hudExtras}
+          angleIds={angleIds}
+          ghost={ghostInput}
+          ghostReport={session?.available ? { provenanceText: session.provenanceText, largest: session.comparison?.largest ?? [], timing: session.alignment?.timing } : null}
+          fetchVision={fetchVision}
+          listCandidates={listCandidates}
+          context={report}
+          viewer={viewer}
+        />
       ) : null}
     </div>
   );
