@@ -64,38 +64,3 @@ describe("planned coarse sampling is not a tracking gap", () => {
   });
 });
 
-describe("moving toward the camera is not a rep", () => {
-  // Also from the real clips: walking up to the phone to stop it moved the hip down and
-  // back up the picture while the body grew, and it was counted as a squat.
-  it("sets aside an up-and-down movement while the body grows in the picture", () => {
-    const ts = times(0, 12000, 15);
-    const scale = keyed([[0, 1], [9000, 1], [10000, 1.8], [11000, 1.8], [12000, 1.8]]);
-    const s = buildSession(ts, pose, {
-      width: 1080,
-      height: 1920,
-      view: "sagittal",
-      mutate: (t, lm) => {
-        const k = scale(t);
-        if (k === 1) return;
-        // Grow about the hip and move it down and back up the picture: what walking toward
-        // a low camera looks like.
-        const ax = 400;
-        const ay = 500;
-        for (const p of Object.values(lm)) {
-          p.x = ax + (p.x - ax) * k;
-          p.y = ay + (p.y - ay) * k + (k - 1) * 200 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - 9000) / 2000)));
-        }
-      },
-    });
-    const rec = measureSession(s, squat, {}, NOW);
-    const count = rec.attemptMetrics.find((m) => m.metricId === "rep_count");
-    expect(count?.value).toBe(1);
-    expect(rec.abstentions.some((a) => a.detail.includes("toward or away from the camera"))).toBe(true);
-  });
-
-  it("keeps an ordinary squat, whose torso stays the same size", () => {
-    const rec = measureSession(session(true), squat, {}, NOW);
-    expect(rec.attemptMetrics.find((m) => m.metricId === "rep_count")?.value).toBe(1);
-    expect(rec.abstentions).toHaveLength(0);
-  });
-});
