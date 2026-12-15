@@ -148,8 +148,16 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
     return q ? toBl(ctx, q.y) : null;
   });
   const conf = ctx.frames.length ? samples.length / ctx.frames.length : 0;
-  const segs = segmentReps(runs, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60 });
   const sagittal = ctx.view === "sagittal";
+  const joint = cfg.joint;
+  const jointAt =
+    sagittal && joint
+      ? (t: number) => {
+          const f = frameAt(ctx, t);
+          return f ? jointAngle(f, ctx.size, joint) : null;
+        }
+      : undefined;
+  const segs = segmentReps(runs, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60, jointAt });
   let prevAscentEnd: number | null = null;
   const vel: number[] = [];
   segs.forEach((r, i) => {

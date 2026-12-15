@@ -144,9 +144,10 @@ runs on the mid tier.
 | V2 frames with a pose | 339 (16.5 Hz) | 264 (8.6 Hz) |
 | Mean tracking confidence | 0.80 | 0.77 |
 | Reps, engine 2.1.0 (before the fix) | 3, each slow rep cut short | 4 (two false, two cut short) |
-| Reps, engine 2.1.1 | 3 | 2 |
-| Knee range of motion per rep, 2.1.1 | 95°, 95°, 79° | 80°, 87° |
-| Thigh angle from level at the bottom, 2.1.1 | 7.6°, 4.2°, 5.3° | 8.1°, −11.7° |
+| Reps, engine 2.1.1 and 2.1.2 | 3 | 2 |
+| Knee range of motion per rep, 2.1.2 | 95°, 95°, 79° | 81°, 87° |
+| Thigh angle from level at the bottom, 2.1.2 | 7.6°, 4.2°, 5.3° | 8.1°, −11.7° |
+| Clip B first lowering / last rising | — | 13.0 s / 2.2 s in 2.1.1; 5.5 s / 0.8 s in 2.1.2 |
 
 Fixed in 2.1.1 (`fae7e85`): the capture plan samples slow stretches at its coarse rate (5 Hz) and
 fast ones at its dense rate (15 Hz). The measurement engine had treated each coarse step as a
@@ -155,11 +156,19 @@ lowering times and ranges far too small, and leftover fragments at the clip edge
 Gaps are now judged against the interval the plan used there
 (`src/tests/measurement/measurement-planned-sampling.test.ts`).
 
+Fixed in 2.1.2: on clip B the first lowering (13.0 s) and the last rising (2.2 s) had stretched
+into the phone setup and the walk to the camera, because the rep's top was taken from those
+moments. A rep now starts and ends at the still standing next to it: the hip holding its height
+for 0.5 s within 10% of the travel, in the upper half of the travel, with the knee within 20° of
+its straightest. Checked offline on the saved sessions of both clips
+(`scripts/v2-capture-benchmark/remeasure.ts`): clip B now reads 5.5 s and 0.8 s, which match one
+still per second, and clip A is unchanged. Without the knee check, a moment's hold part-way down
+clip A's slow lowerings was taken for the standing. A deliberate pause in the upper half of a rep
+would still be read as standing. An earlier rule based on the torso's size in the picture was
+tried and removed: an ordinary squat shrinks the shoulder-to-hip length by about a third, so it
+threw out every real rep.
+
 Still open:
-- On clip B the first rep's lowering reads 13.0 s and the last rep's rising 2.2 s. Both stretch into
-  the setup and the walk to the camera, so lowering and rising times at the edges of a clip are not
-  trusted. A rule based on the torso's size in the picture was tried and removed: an ordinary
-  squat shrinks the shoulder-to-hip length by about a third, so it threw out every real rep.
 - On clip A the ankle and foot points sit on the lower shin in the overlay frames (loose trousers).
 - Region coverage counts a region only when both sides are visible, so in a side view the far
   knee and elbow keep knee and elbow coverage low (0.16 on both clips). It is not a tracking failure.

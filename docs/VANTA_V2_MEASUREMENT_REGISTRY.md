@@ -2,7 +2,7 @@
 
 <!-- Generated from src/lib/measurement by scripts/generate-measurement-registry.mjs. Do not edit by hand. -->
 
-Schema `vanta.measurement.v2.0`, engine `2.1.1-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
+Schema `vanta.measurement.v2.0`, engine `2.1.2-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
 
 ## Rules every profile follows
 

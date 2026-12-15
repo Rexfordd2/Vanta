@@ -64,3 +64,63 @@ describe("planned coarse sampling is not a tracking gap", () => {
   });
 });
 
+
+describe("setup and walk-up at the clip edges don't stretch a rep", () => {
+  // From the real clips: the phone is set down (the body sits higher in the picture for a
+  // moment), the athlete stands still, squats slowly, stands, then walks up to stop the
+  // recording (the body rises in the picture again). The rep must start and end at the
+  // still standing, not at those moments.
+  const d = keyed([[0, 0], [8000, 0], [12000, 1], [12400, 1], [13400, 0], [20000, 0]]);
+  const lift = keyed([[0, -150], [1500, -150], [2500, 0], [14500, 0], [15500, -200], [20000, -200]]);
+  function edgeSession() {
+    const ts = times(0, 20000, 15);
+    return buildSession(ts, (t) => ({ ankle: { x: 400, y: 1000 }, shin: 30 * d(t), thigh: 95 * d(t), trunk: 35 * d(t) }), {
+      width: 1080,
+      height: 1920,
+      view: "sagittal",
+      mutate: (t, lm) => {
+        const dy = lift(t);
+        for (const p of Object.values(lm)) p.y += dy;
+      },
+    });
+  }
+
+  it("starts the lowering at the end of the standing, not at the setup", () => {
+    const rec = measureSession(edgeSession(), squat, {}, NOW);
+    expect(rec.reps).toHaveLength(1);
+    const ecc = metric(rec, "eccentric_s")?.value as number;
+    // True lowering is 8.0 → 12.0 s; the bands trim a little at each end.
+    expect(ecc).toBeGreaterThan(2.5);
+    expect(ecc).toBeLessThan(4.2);
+    expect(rec.reps[0]!.startMs).toBeGreaterThan(7900);
+  });
+
+  it("doesn't take a hold part-way down for the standing", () => {
+    // Clip A held its height for a moment part-way down a slow lowering; the knee was at
+    // about 110°, so that hold must not become the top of the rep.
+    const dh = keyed([[0, 0], [8000, 0], [9000, 0.4], [9700, 0.4], [12000, 1], [12400, 1], [13400, 0], [20000, 0]]);
+    const ts = times(0, 20000, 15);
+    const s = buildSession(ts, (t) => ({ ankle: { x: 400, y: 1000 }, shin: 30 * dh(t), thigh: 95 * dh(t), trunk: 35 * dh(t) }), {
+      width: 1080,
+      height: 1920,
+      view: "sagittal",
+      mutate: (t, lm) => {
+        const dy = lift(t);
+        for (const p of Object.values(lm)) p.y += dy;
+      },
+    });
+    const rec = measureSession(s, squat, {}, NOW);
+    expect(rec.reps).toHaveLength(1);
+    expect(rec.reps[0]!.startMs).toBeLessThan(9000);
+    // Read where the standing ends and the knees start to bend; the hold was at about 110°.
+    expect(metric(rec, "top_joint_angle_deg")?.value as number).toBeGreaterThan(155);
+  });
+
+  it("ends the rising when standing is reached, not during the walk-up", () => {
+    const rec = measureSession(edgeSession(), squat, {}, NOW);
+    const conc = metric(rec, "concentric_s")?.value as number;
+    // True rising is 12.4 → 13.4 s.
+    expect(conc).toBeLessThan(1.2);
+    expect(rec.reps[0]!.endMs).toBeLessThan(13600);
+  });
+});
