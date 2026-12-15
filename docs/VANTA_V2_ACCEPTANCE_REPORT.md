@@ -132,26 +132,37 @@ repository, GitHub Actions runner without a GPU):
 | Pose sidecar size | — | 727 KB |
 | Half-in-frame frames set aside | used | 47 set aside |
 
-**Real-model capture on a squat clip (2026-12-15)**: a founder clip, side view, about 20.6 s of
-bodyweight squats, 30 fps, 617 frames (private bench repository, results
-`20261215T201236Z-323df54-gpu-untimed`, mid tier, untimed CPU run). No independent labels; the rep
-count below was checked only against one still per second.
+**Real-model capture on two squat clips (2026-12-15)**: founder clips, side view, bodyweight
+squats, 30 fps (private bench repository). Clip A: 20.6 s, 617 frames, loose trousers. Clip B:
+32.0 s, 961 frames, shorts, with camera setup at the start and a walk up to the camera at the end.
+No independent labels; true rep counts are from one still per second (A: 3, B: 2). Untimed CPU
+runs on the mid tier.
 
-| Measure | V1 | V2 |
+| Measure | Clip A | Clip B |
 |---|---|---|
-| Frames with a pose | 16 (0.8 Hz) | 314 of 314 sampled (15.3 Hz, dense windows 20.4 Hz) |
-| Mean tracking confidence | — | 0.80 |
-| Region coverage | — | head, shoulders, torso, hips 1.00; ankles 0.48; heels and toes 0.64; knees 0.16; elbows 0.03 |
-| Inference per frame, p50 / p95 | — | 1,030 / 1,082 ms (CPU) |
-| Reps found (squat tempo profile) | — | 3 (stills show 3) |
-| Lowering / bottom pause / rising, mean | — | 1.34 s / 0.57 s / 0.86 s |
-| Thigh angle from level at the bottom | — | 2.8°, 4.4°, 9.9° |
+| V1 frames with a pose | 16 (0.8 Hz) | 0 (`extraction_timeout`) |
+| V2 frames with a pose | 339 (16.5 Hz) | 264 (8.6 Hz) |
+| Mean tracking confidence | 0.80 | 0.77 |
+| Reps, engine 2.1.0 (before the fix) | 3, each slow rep cut short | 4 (two false, two cut short) |
+| Reps, engine 2.1.1 | 3 | 2 |
+| Knee range of motion per rep, 2.1.1 | 95°, 95°, 79° | 80°, 87° |
+| Thigh angle from level at the bottom, 2.1.1 | 7.6°, 4.2°, 5.3° | 8.1°, −11.7° |
 
-Seen on the overlay frames: the ankle and foot points sit on the lower shin, above the feet, in
-all three frames (loose trousers hide the ankles). Knee angles on this clip are therefore not
-trusted. Reps 2 and 3 started from a part-bent position after a slow lead-in, so their
-`top_joint_angle_deg` (113°, 108°) and range of motion (39°, 32°) are measured from that position,
-not from standing; rep 1 started from standing (169°, 105°).
+Fixed in 2.1.1 (`fae7e85`): the capture plan samples slow stretches at its coarse rate (5 Hz) and
+fast ones at its dense rate (15 Hz). The measurement engine had treated each coarse step as a
+dropped frame, so a slow lowering was cut at the next dense window: reps began part-way down, with
+lowering times and ranges far too small, and leftover fragments at the clip edges became false reps.
+Gaps are now judged against the interval the plan used there
+(`src/tests/measurement/measurement-planned-sampling.test.ts`).
+
+Still open:
+- On clip B the first rep's lowering reads 13.0 s and the last rep's rising 2.2 s. Both stretch into
+  the setup and the walk to the camera, so lowering and rising times at the edges of a clip are not
+  trusted. A rule based on the torso's size in the picture was tried and removed: an ordinary
+  squat shrinks the shoulder-to-hip length by about a third, so it threw out every real rep.
+- On clip A the ankle and foot points sit on the lower shin in the overlay frames (loose trousers).
+- Region coverage counts a region only when both sides are visible, so in a side view the far
+  knee and elbow keep knee and elbow coverage low (0.16 on both clips). It is not a tracking failure.
 
 ## 4. Devices and performance
 
