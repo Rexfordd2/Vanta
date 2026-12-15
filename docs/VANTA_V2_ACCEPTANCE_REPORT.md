@@ -132,6 +132,27 @@ repository, GitHub Actions runner without a GPU):
 | Pose sidecar size | — | 727 KB |
 | Half-in-frame frames set aside | used | 47 set aside |
 
+**Real-model capture on a squat clip (2026-12-15)**: a founder clip, side view, about 20.6 s of
+bodyweight squats, 30 fps, 617 frames (private bench repository, results
+`20261215T201236Z-323df54-gpu-untimed`, mid tier, untimed CPU run). No independent labels; the rep
+count below was checked only against one still per second.
+
+| Measure | V1 | V2 |
+|---|---|---|
+| Frames with a pose | 16 (0.8 Hz) | 314 of 314 sampled (15.3 Hz, dense windows 20.4 Hz) |
+| Mean tracking confidence | — | 0.80 |
+| Region coverage | — | head, shoulders, torso, hips 1.00; ankles 0.48; heels and toes 0.64; knees 0.16; elbows 0.03 |
+| Inference per frame, p50 / p95 | — | 1,030 / 1,082 ms (CPU) |
+| Reps found (squat tempo profile) | — | 3 (stills show 3) |
+| Lowering / bottom pause / rising, mean | — | 1.34 s / 0.57 s / 0.86 s |
+| Thigh angle from level at the bottom | — | 2.8°, 4.4°, 9.9° |
+
+Seen on the overlay frames: the ankle and foot points sit on the lower shin, above the feet, in
+all three frames (loose trousers hide the ankles). Knee angles on this clip are therefore not
+trusted. Reps 2 and 3 started from a part-bent position after a slow lead-in, so their
+`top_joint_angle_deg` (113°, 108°) and range of motion (39°, 32°) are measured from that position,
+not from standing; rep 1 started from standing (169°, 105°).
+
 ## 4. Devices and performance
 
 The test list is in `VANTA_V2_DEVICE_TEST_PLAN.md`.
