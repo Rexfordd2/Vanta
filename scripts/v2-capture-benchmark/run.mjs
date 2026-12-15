@@ -25,6 +25,7 @@ if (!clipsArg || !outArg) {
 const clips = JSON.parse(fs.readFileSync(clipsArg, "utf8"));
 const outDir = path.resolve(outArg);
 fs.mkdirSync(path.join(outDir, "frames"), { recursive: true });
+fs.mkdirSync(path.join(outDir, "sessions"), { recursive: true });
 
 const bundle = await build({
   entryPoints: [path.join(__dirname, "browser-entry.ts")],
@@ -115,6 +116,8 @@ for (const clip of clips) {
           [url, name, clip.movementId, clip.cameraAngle, clip.exerciseType ?? null, tier, loopBudgetMs]
         );
       }
+      const session = await page.evaluate(() => window.__vantaBench.lastSession());
+      if (session) fs.writeFileSync(path.join(outDir, "sessions", `${clip.id}.json`), JSON.stringify(session));
       const frames = await page.evaluate(() => window.__vantaBench.renderVerification());
       for (const f of frames) {
         const file = `${clip.id}-${f.role}-${Math.round(f.timestampMs)}ms.png`;

@@ -247,6 +247,9 @@ window.__vantaBench = {
   runV1,
   runV2,
   renderVerification,
+  // The last V2 session (landmarks per frame), saved to the private bench repo so the
+  // measurement engine can be re-run on real footage without another capture.
+  lastSession: () => lastV2?.result.session ?? null,
   heap: readJsHeapBytes,
   dispose: disposePoseLandmarker,
 };
