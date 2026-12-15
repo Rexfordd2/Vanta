@@ -10,7 +10,7 @@ import type { CameraView, MotionCaptureSession, MotionFrame } from "@/lib/motion
 import type { FrameSize, Pt } from "./geometry";
 import { bodyLengthPx } from "./body";
 import { resolveCalibration, type CalibrationInput } from "./calibration";
-import { localHalfIntervalMs, median, medianRateHz, splitRuns, type Run, type Sample } from "./series";
+import { localHalfIntervalMs, median, medianRateHz, splitRuns, type GapLimit, type Run, type Sample } from "./series";
 import type { CalibrationResult, MeasurementUnit } from "./types";
 
 /** A gap longer than this many median frame intervals splits a series. */
@@ -22,7 +22,15 @@ export interface MeasureContext {
   size: FrameSize;
   view: CameraView;
   rateHz: number;
+  /** GAP_FACTOR × the median frame interval: a tolerance, and the gap limit when no plan applies. */
   maxGapMs: number;
+  /**
+   * The gap limit for a pair of frames. The capture plan samples slow stretches at its coarse
+   * rate and fast ones at its dense rate, so a coarse step is planned sampling, not a dropped
+   * frame: a pair splits a series only when it is GAP_FACTOR × the interval planned there
+   * apart (never less than GAP_FACTOR × the median interval).
+   */
+  gapLimitMs: GapLimit;
   bodyLengthPx: number | null;
   calibration: CalibrationResult;
   framesAvailable: number;
@@ -48,10 +56,29 @@ export function buildContext(
     view,
     rateHz,
     maxGapMs: interval * GAP_FACTOR,
+    gapLimitMs: plannedGapLimit(session, interval),
     bodyLengthPx: bl,
     calibration: resolveCalibration(opts.calibration, { size, view, bodyLengthPx: bl }),
     framesAvailable: all.length,
     framesExcludedPartial: all.length - frames.length,
+  };
+}
+
+/**
+ * Gap limit from the capture plan. Without dense windows the plan doesn't say where it
+ * sampled slower, so the median-interval limit applies everywhere.
+ */
+export function plannedGapLimit(session: MotionCaptureSession, medianIntervalMs: number): GapLimit {
+  const fixed = medianIntervalMs * GAP_FACTOR;
+  const plan = session.sampling;
+  const windows = plan?.denseWindows ?? [];
+  if (!plan || !windows.length || !(plan.coarseRateHz > 0) || !(plan.denseRateHz > 0)) return fixed;
+  const dense = Math.max(medianIntervalMs, 1000 / plan.denseRateHz) * GAP_FACTOR;
+  const coarse = Math.max(medianIntervalMs, 1000 / plan.coarseRateHz) * GAP_FACTOR;
+  return (a, b) => {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    return windows.some((w) => lo >= w.startMs && hi <= w.endMs) ? dense : coarse;
   };
 }
 
@@ -62,7 +89,7 @@ export function seriesOf(ctx: MeasureContext, fn: (f: MotionFrame) => number | n
     const v = fn(f);
     if (v != null && Number.isFinite(v)) samples.push({ t: f.timestampMs, v });
   }
-  return { samples, runs: splitRuns(samples, ctx.maxGapMs) };
+  return { samples, runs: splitRuns(samples, ctx.gapLimitMs) };
 }
 
 /** Pixel position → body lengths. Callers check ctx.bodyLengthPx first. */

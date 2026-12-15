@@ -13,14 +13,21 @@ export interface Sample {
 
 export type Run = Sample[];
 
-export function splitRuns(samples: readonly Sample[], maxGapMs: number): Run[] {
+/** A fixed gap limit, or one that depends on where the pair of samples falls. */
+export type GapLimit = number | ((aMs: number, bMs: number) => number);
+
+export function gapLimitAt(limit: GapLimit, aMs: number, bMs: number): number {
+  return typeof limit === "number" ? limit : limit(aMs, bMs);
+}
+
+export function splitRuns(samples: readonly Sample[], maxGapMs: GapLimit): Run[] {
   const sorted = [...samples].filter((s) => Number.isFinite(s.t) && Number.isFinite(s.v)).sort((a, b) => a.t - b.t);
   const runs: Run[] = [];
   let cur: Run = [];
   for (const s of sorted) {
     const prev = cur[cur.length - 1];
     if (prev && s.t === prev.t) continue;
-    if (prev && s.t - prev.t > maxGapMs) {
+    if (prev && s.t - prev.t > gapLimitAt(maxGapMs, prev.t, s.t)) {
       runs.push(cur);
       cur = [];
     }

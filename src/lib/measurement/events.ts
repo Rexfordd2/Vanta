@@ -55,7 +55,7 @@ export function detectOnset(ctx: MeasureContext): OnsetResult {
     const h = hipCentre(f, ctx.size);
     if (h) pts.push({ t: f.timestampMs, x: toBl(ctx, h.x), y: toBl(ctx, h.y) });
   }
-  const runs = splitRuns(pts.map((p) => ({ t: p.t, v: 0 })), ctx.maxGapMs);
+  const runs = splitRuns(pts.map((p) => ({ t: p.t, v: 0 })), ctx.gapLimitMs);
   const first = runs[0];
   if (!first || first.length < ONSET.minBaselineSamples) return { ok: false, reason: "too_few_frames", detail: "Too few frames at the start." };
   const runTimes = new Set(first.map((s) => s.t));
@@ -132,7 +132,7 @@ export function detectContacts(ctx: MeasureContext, side: Side): { contacts: Con
   const ground = quantile(pts.map((p) => p.y), 0.9);
   if (ground == null) return { contacts: [], visibleShare };
   const contacts: Contact[] = [];
-  for (const xrun of splitRuns(pts.map((p) => ({ t: p.t, v: p.x })), ctx.maxGapMs)) {
+  for (const xrun of splitRuns(pts.map((p) => ({ t: p.t, v: p.x })), ctx.gapLimitMs)) {
     const vx = differentiateRun(xrun);
     const yOf = new Map(pts.map((p) => [p.t, p.y]));
     const flags = xrun.map((s, i) => (yOf.get(s.t)! >= ground - CONTACT.groundBandBl) && Math.abs(vx[i]?.v ?? Infinity) <= CONTACT.maxFootSpeedBlPerS);
@@ -230,7 +230,7 @@ export function detectAirborne(ctx: MeasureContext): { spans: Airborne[]; ground
   if (ground == null) return { spans: [], groundBl: null };
   const both = new Map(pts.map((p) => [p.t, p.both]));
   const spans: Airborne[] = [];
-  for (const run of splitRuns(pts.map((p) => ({ t: p.t, v: p.y })), ctx.maxGapMs)) {
+  for (const run of splitRuns(pts.map((p) => ({ t: p.t, v: p.y })), ctx.gapLimitMs)) {
     const air = run.map((s) => s.v < ground - AIRBORNE.liftBl);
     let i = 0;
     while (i < run.length) {

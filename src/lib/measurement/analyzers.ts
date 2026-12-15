@@ -7,7 +7,8 @@ import type { MotionFrame } from "@/lib/motion-capture/types";
 import { betterSide, hipCentre, point, shoulderCentre, type Side } from "./body";
 import { METRICS, type MetricId } from "./catalog";
 import { frameAt, halfInterval, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
-import { segmentReps } from "./cycles";
+import { segmentReps, type SegmentedRep } from "./cycles";
+import { distance } from "./geometry";
 import {
   jumpSpans,
   detectContacts,
@@ -23,7 +24,7 @@ import {
 import { abstained, cvPercent, measured, velocityLossPercent } from "./metric";
 import type { MeasurementProfile } from "./profile-types";
 import { BODY_LINE, HIP, jointAngle, KNEE, kneeFppa, kneeMedialAngle, shinAngle, thighAboveHorizontal, trunkInclination } from "./posture";
-import { mean, median, splitRuns, stdev } from "./series";
+import { gapLimitAt, mean, median, splitRuns, stdev } from "./series";
 import type { AbstainReason, MeasuredEvent, MetricValue, PhaseSpan, RepRecord } from "./types";
 
 export interface MeasureInputs {
@@ -139,6 +140,27 @@ function rhythm(eventTimes: TimedPoint[], inputs: MeasureInputs, out: Out) {
 
 // ── Cyclic ───────────────────────────────────────────────────────────────────
 
+/**
+ * Largest torso-length ratio (shoulder centre to hip centre, in pixels) allowed inside one
+ * rep. A rep happens in place, so the torso keeps its size in the picture; walking toward
+ * or away from the camera (setting the phone down, coming back to stop it) changes it a
+ * lot and moves the hip up or down the picture in a way that looks like a rep.
+ */
+export const MAX_REP_TORSO_SCALE_RATIO = 1.3;
+
+function torsoScaleRatio(ctx: MeasureContext, r: SegmentedRep): number | null {
+  const lens: number[] = [];
+  for (const f of ctx.frames) {
+    if (f.timestampMs < r.topStart.t || f.timestampMs > r.topEnd.t) continue;
+    const s = shoulderCentre(f, ctx.size);
+    const h = hipCentre(f, ctx.size);
+    if (s && h) lens.push(distance(s, h));
+  }
+  if (lens.length < 2) return null;
+  const lo = Math.min(...lens);
+  return lo > 0 ? Math.max(...lens) / lo : null;
+}
+
 export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs: MeasureInputs): Out {
   const out = newOut();
   const cfg = p.cyclic!;
@@ -148,7 +170,18 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
     return q ? toBl(ctx, q.y) : null;
   });
   const conf = ctx.frames.length ? samples.length / ctx.frames.length : 0;
-  const segs = segmentReps(runs, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60 });
+  const found = segmentReps(runs, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60 });
+  const segs = found.filter((r) => {
+    const ratio = torsoScaleRatio(ctx, r);
+    return ratio == null || ratio <= MAX_REP_TORSO_SCALE_RATIO;
+  });
+  if (segs.length < found.length) {
+    const n = found.length - segs.length;
+    out.abstentions.push({
+      reason: "event_not_observed",
+      detail: `${n} up-and-down movement${n === 1 ? "" : "s"} not counted as ${n === 1 ? "a rep" : "reps"}: the body changed size in the picture by more than ${Math.round((MAX_REP_TORSO_SCALE_RATIO - 1) * 100)}%, so the person moved toward or away from the camera.`,
+    });
+  }
   const sagittal = ctx.view === "sagittal";
   let prevAscentEnd: number | null = null;
   const vel: number[] = [];
@@ -264,7 +297,7 @@ function sameRun(ctx: MeasureContext, a: number, b: number): boolean {
   const lo = Math.min(a, b);
   const hi = Math.max(a, b);
   const ts = ctx.times.filter((t) => t >= lo && t <= hi);
-  for (let i = 1; i < ts.length; i++) if (ts[i]! - ts[i - 1]! > ctx.maxGapMs) return false;
+  for (let i = 1; i < ts.length; i++) if (ts[i]! - ts[i - 1]! > gapLimitAt(ctx.gapLimitMs, ts[i - 1]!, ts[i]!)) return false;
   return true;
 }
 
@@ -439,7 +472,7 @@ export function analyzeJump(ctx: MeasureContext, p: MeasurementProfile, inputs: 
   const hy = hipSeries(ctx).y.samples;
   const sagittal = ctx.view === "sagittal";
   const speedAt = new Map<number, number>();
-  for (const run of splitRuns(hy, ctx.maxGapMs)) {
+  for (const run of splitRuns(hy, ctx.gapLimitMs)) {
     for (let i = 0; i < run.length; i++) {
       const a = run[Math.max(0, i - 1)]!;
       const b = run[Math.min(run.length - 1, i + 1)]!;

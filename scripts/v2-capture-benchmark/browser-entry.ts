@@ -161,6 +161,17 @@ async function runV2(
         cutOff: f.cutOffLandmarks ?? [],
         box: b ? [b.x0, b.y0, b.x1, b.y1].map((v) => Math.round(v * 1000) / 1000) : null,
         noseVis: Math.round(vis("nose") * 100) / 100,
+        // Shoulder-centre to hip-centre length in normalized height units (diagnostic for the
+        // "moved toward or away from the camera" rep guard).
+        torso: (() => {
+          const L = f.landmarks as Record<string, { x: number; y: number } | undefined>;
+          const [ls, rs, lh, rh] = [L.left_shoulder, L.right_shoulder, L.left_hip, L.right_hip];
+          if (!ls || !rs || !lh || !rh) return null;
+          const ar = (s?.video.displayWidth ?? 1) / (s?.video.displayHeight ?? 1);
+          const dx = ((ls.x + rs.x) / 2 - (lh.x + rh.x) / 2) * ar;
+          const dy = (ls.y + rs.y) / 2 - (lh.y + rh.y) / 2;
+          return Math.round(Math.hypot(dx, dy) * 1000) / 1000;
+        })(),
         ankleVis: Math.round(Math.max(vis("left_ankle"), vis("right_ankle")) * 100) / 100,
       };
     }),
