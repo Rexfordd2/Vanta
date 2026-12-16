@@ -50,6 +50,13 @@ export interface SegmentedRep {
   bottomEndMs: number;
   /** Reaching the top band again. */
   ascentEndMs: number;
+  /**
+   * False when the rep's first top is the first frame of its run and the joint there is
+   * still bent: frames before it are missing, so the lowering wasn't seen from the top.
+   * Likewise endSeen for the last top. Always true when the joint can't be read.
+   */
+  startSeen: boolean;
+  endSeen: boolean;
   /** Bottom − top heights (bl, positive). */
   travelDown: number;
   travelUp: number;
@@ -183,6 +190,18 @@ export function segmentReps(
       if (!ds || !bs || !be || !ae) continue;
       let peak: number | null = null;
       for (const d of speed) if (d.t >= be.t && d.t <= ae.t) peak = Math.max(peak ?? -Infinity, -d.v);
+      let startSeen = true;
+      let endSeen = true;
+      if (opts.jointAt) {
+        const span = run.filter((s) => s.t >= a.t && s.t <= c.t).map((s) => opts.jointAt!(s.t)).filter((v): v is number => v != null);
+        const straightest = span.length ? Math.max(...span) : null;
+        const bent = (t: number) => {
+          const j = opts.jointAt!(t);
+          return straightest != null && j != null && j < straightest - STILL_JOINT_TOL_DEG;
+        };
+        startSeen = !(topA.t === run[0]!.t && bent(topA.t));
+        endSeen = !(topC.t === run[run.length - 1]!.t && bent(topC.t));
+      }
       reps.push({
         topStart: topA,
         bottom: b,
@@ -195,6 +214,8 @@ export function segmentReps(
         travelUp: up,
         risingTravel: be.v - ae.v,
         peakRisingSpeed: peak,
+        startSeen,
+        endSeen,
         run,
       });
     }

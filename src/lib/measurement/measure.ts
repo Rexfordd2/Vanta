@@ -8,7 +8,7 @@ import type { MotionCaptureSession } from "@/lib/motion-capture/types";
 import { METRICS, type MetricId, type MetricSpec } from "./catalog";
 
 const RHYTHM_METRICS: MetricId[] = ["beat_offset_mean_abs_ms", "beat_offset_sd_ms", "beats_on_time_pct"];
-import { buildContext, type MeasureContext } from "./context";
+import { buildContext, repContext, type MeasureContext } from "./context";
 import {
   analyzeAcceleration,
   analyzeCyclic,
@@ -70,15 +70,18 @@ export function measureSession(
   now: () => Date = () => new Date()
 ): MeasurementRecord {
   const ctx = buildContext(session, { view: inputs.view, calibration: inputs.calibration });
+  // Rep counting also uses frames where only body points it doesn't follow are outside the
+  // picture, so its frame count and sample rate are judged on those frames.
+  const used = profile.family === "cyclic" && profile.cyclic ? repContext(ctx, [profile.cyclic.point, ...(profile.cyclic.joint ?? [])]) : ctx;
   const specs = listedMetrics(profile, inputs);
   const abstentions: MeasurementRecord["abstentions"] = [];
   let out: AnalyzerOutput | null = null;
 
   const blockAll = (reason: AbstainReason, detail: string) => abstentions.push({ reason, detail });
   if (profile.family !== "device_clock") {
-    if (ctx.frames.length < profile.confidence.minFramesUsed) blockAll("too_few_frames", `${ctx.frames.length} whole-body frames; at least ${profile.confidence.minFramesUsed} are needed.`);
+    if (used.frames.length < profile.confidence.minFramesUsed) blockAll("too_few_frames", `${used.frames.length} usable frames; at least ${profile.confidence.minFramesUsed} are needed.`);
     else if (ctx.view !== "unknown" && !profile.supportedViews.includes(ctx.view)) blockAll("view_not_supported", `${profile.label} isn't measured from a ${ctx.view} view.`);
-    else if (ctx.rateHz < profile.minSampleRateHz) blockAll("sample_rate_too_low", `${ctx.rateHz.toFixed(1)} Hz; ${profile.label} needs ${profile.minSampleRateHz} Hz.`);
+    else if (used.rateHz < profile.minSampleRateHz) blockAll("sample_rate_too_low", `${used.rateHz.toFixed(1)} Hz; ${profile.label} needs ${profile.minSampleRateHz} Hz.`);
     else if (!ctx.bodyLengthPx) blockAll("landmarks_not_visible", "Shoulder, hip, knee and ankle weren't visible together on enough frames to set a body scale.");
   }
   if (!abstentions.length) out = analyze(ctx, profile, inputs);
@@ -112,9 +115,10 @@ export function measureSession(
       video: { durationMs: session.video.durationMs, displayWidth: session.video.displayWidth, displayHeight: session.video.displayHeight, sourceFrameRateHz: session.video.sourceFrameRateHz },
       view: ctx.view,
       framesAvailable: ctx.framesAvailable,
-      framesUsed: ctx.frames.length,
-      framesExcludedPartial: ctx.framesExcludedPartial,
-      sampleRateHz: Math.round(ctx.rateHz * 100) / 100,
+      framesUsed: used.frames.length,
+      framesExcludedPartial: used.framesExcludedPartial,
+      framesExcludedReversed: ctx.framesExcludedReversed,
+      sampleRateHz: Math.round(used.rateHz * 100) / 100,
     },
     bodyLengthPx: ctx.bodyLengthPx == null ? null : Math.round(ctx.bodyLengthPx * 10) / 10,
     calibration: ctx.calibration,

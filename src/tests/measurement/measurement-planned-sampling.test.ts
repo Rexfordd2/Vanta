@@ -49,18 +49,21 @@ describe("planned coarse sampling is not a tracking gap", () => {
     expect(metric(rec, "rep_rom_deg")?.value as number).toBeGreaterThan(80);
   });
 
-  it("without the plan, the same frames split at the coarse steps (the old behaviour)", () => {
+  it("without the plan, rep counting still carries the series across steps under 0.3 s", () => {
+    // Since 2.1.3 rep counting bridges holes up to REP_BRIDGE_MS, so the 200 ms coarse steps
+    // no longer cut the rep even when the plan isn't known.
     const rec = measureSession(session(false), squat, {}, NOW);
-    const top = metric(rec, "top_joint_angle_deg");
-    expect(rec.reps.length === 0 || (top?.status === "measured" && (top.value as number) < 165)).toBe(true);
+    expect(rec.reps).toHaveLength(1);
+    expect(metric(rec, "top_joint_angle_deg")?.value as number).toBeGreaterThan(165);
   });
 
   it("still splits at a real dropout inside a coarse stretch", () => {
     const s = session(true);
     s.frames = s.frames.filter((f) => f.timestampMs < 2000 || f.timestampMs > 3000);
     const rec = measureSession(s, squat, {}, NOW);
+    // The rep after the dropout starts part-way down: its top isn't reported as standing.
     const top = metric(rec, "top_joint_angle_deg");
-    expect(rec.reps.length === 0 || (top?.status === "measured" && (top.value as number) < 165)).toBe(true);
+    expect(rec.reps.length === 0 || top?.status === "abstained" || (top?.status === "measured" && (top.value as number) < 165)).toBe(true);
   });
 });
 

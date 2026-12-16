@@ -6,7 +6,7 @@
 import type { MotionFrame } from "@/lib/motion-capture/types";
 import { betterSide, hipCentre, point, shoulderCentre, type Side } from "./body";
 import { METRICS, type MetricId } from "./catalog";
-import { frameAt, halfInterval, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
+import { frameAt, halfInterval, repContext, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
 import { segmentReps } from "./cycles";
 import {
   jumpSpans,
@@ -139,9 +139,12 @@ function rhythm(eventTimes: TimedPoint[], inputs: MeasureInputs, out: Out) {
 
 // ── Cyclic ───────────────────────────────────────────────────────────────────
 
-export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs: MeasureInputs): Out {
+export function analyzeCyclic(whole: MeasureContext, p: MeasurementProfile, inputs: MeasureInputs): Out {
   const out = newOut();
   const cfg = p.cyclic!;
+  // Reps follow one point and one joint, so frames where only other body points are outside
+  // the picture still count. The body line needs the ankle, so it keeps to whole-body frames.
+  const ctx = repContext(whole, [cfg.point, ...(cfg.joint ?? [])]);
   const pointFn = cfg.point === "hip" ? hipCentre : shoulderCentre;
   const { samples, runs } = seriesOf(ctx, (f) => {
     const q = pointFn(f, ctx.size);
@@ -174,7 +177,7 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
     } else put(metrics, abstained(M.top_pause_s, "not_applicable", "First rep has no previous top."));
     if (conc > 0) {
       const v = r.risingTravel / conc;
-      vel.push(v);
+      if (r.endSeen) vel.push(v);
       put(metrics, scaled(ctx, M.mean_concentric_velocity, v, "speed", conf, [r.bottomEndMs, r.ascentEndMs]));
     } else put(metrics, abstained(M.mean_concentric_velocity, "too_few_frames", "Rising phase spans a single frame."));
     if (r.peakRisingSpeed != null && Number.isFinite(r.peakRisingSpeed)) {
@@ -205,7 +208,7 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
           put(metrics, at && thighs.length ? measured(M.thigh_angle_at_bottom_deg, Math.min(...thighs), { confidence: visShare(at, ["left_hip", "right_hip", "left_knee", "right_knee"]), evidence: [at.timestampMs] }) : abstained(M.thigh_angle_at_bottom_deg, "landmarks_not_visible", "Hip and knee not visible at the bottom."));
         }
         if (cfg.point === "shoulder") {
-          const repFrames = ctx.frames.filter((f) => f.timestampMs >= r.descentStartMs && f.timestampMs <= r.ascentEndMs);
+          const repFrames = whole.frames.filter((f) => f.timestampMs >= r.descentStartMs && f.timestampMs <= r.ascentEndMs);
           let minLine: { a: number; f: MotionFrame } | null = null;
           for (const f of repFrames) {
             const a = jointAngle(f, ctx.size, BODY_LINE);
@@ -223,6 +226,13 @@ export function analyzeCyclic(ctx: MeasureContext, p: MeasurementProfile, inputs
         }
       }
     }
+    // Frames missing before the first top or after the last one: the lowering or rising
+    // wasn't seen from the top, so what depends on that top isn't reported for this rep.
+    const unseen = (ids: MetricId[], detail: string) => {
+      for (const id of ids) if (metrics.has(id)) put(metrics, abstained(M[id], "event_not_observed", detail));
+    };
+    if (!r.startSeen) unseen(["rep_displacement", "eccentric_s", "rep_duration_s", "top_pause_s", "top_joint_angle_deg", "rep_rom_deg"], "Frames before this rep are missing, so its start at the top wasn't seen.");
+    if (!r.endSeen) unseen(["concentric_s", "rep_duration_s", "mean_concentric_velocity", "peak_concentric_velocity"], "Frames after this rep are missing, so its finish at the top wasn't seen.");
     const phases: PhaseSpan[] = [
       { phaseId: "eccentric", startMs: r.descentStartMs, endMs: r.bottomStartMs },
       { phaseId: "bottom_pause", startMs: r.bottomStartMs, endMs: r.bottomEndMs },

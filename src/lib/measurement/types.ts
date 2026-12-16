@@ -10,7 +10,7 @@
 import type { CameraView } from "@/lib/motion-capture/types";
 
 export const MEASUREMENT_SCHEMA_VERSION = "vanta.measurement.v2.0" as const;
-export const MEASUREMENT_ENGINE_VERSION = "2.1.2-phase3" as const;
+export const MEASUREMENT_ENGINE_VERSION = "2.1.3-phase3" as const;
 
 /**
  * Units. Without a physical calibration, distances are in body lengths (BL): the
@@ -140,6 +140,8 @@ export interface MeasurementRecord {
     framesAvailable: number;
     framesUsed: number;
     framesExcludedPartial: number;
+    /** Side-view frames whose skeleton faced the opposite way to the rest of the clip (see context.ts). */
+    framesExcludedReversed?: number;
     /** Median sample rate of the frames used. */
     sampleRateHz: number;
   };
