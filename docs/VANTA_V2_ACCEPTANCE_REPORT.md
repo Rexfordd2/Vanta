@@ -178,10 +178,10 @@ Still open:
 Seven more phone clips, run on the real pose model in GitHub Actions (mid tier, untimed). True
 counts are from stills taken from each clip, not from independent labels.
 
-| Clip | View | True count | Before | Engine 2.1.4 |
+| Clip | View | True count | Before | Now (engine 2.1.4 or later) |
 |---|---|---|---|---|
 | Push-ups | side | 7 | 2 false reps of 0.2 s (2.1.2) | 7; first rep's top-dependent numbers withheld (began mid-lowering) |
-| Push-ups | front | 7 | not measured | not measured: push-ups are counted from the side only |
+| Push-ups | front | 12 | not measured | 12 in engine 2.1.5; timing only (see below) |
 | Jumping lunges with holds | side | 4 switch jumps | 4 | 4, unchanged |
 | Countermovement jumps | side, low tilted camera | 2 | 0 (2.1.2) | 2; flight 0.63 s and 0.60 s |
 | Countermovement jump | front | 1 | 1 | 1; flight 0.50 s |
@@ -201,6 +201,14 @@ taken from the ±0.75 s around each frame; a flight's edges move out only while 
 coming down; and the two halves of one flight split by a hole of up to 300 ms (the head leaving
 the picture at the top) are joined. Also fixed: a 24 fps clip read as 23.99 Hz and failed a 24 Hz
 floor; rate floors now allow 2% for timestamp rounding.
+
+Added in 2.1.5, push-ups from the front: counted from the shoulder height with a three-frame
+median first. Near the bottom of each push-up, with the head in front of the chest, the model
+often put both shoulders on nearly one point and the height jumped by a third of the rep for a
+frame; without the median those frames split reps (14 counted for 12). From the front the plank is
+foreshortened, so distances and speeds are withheld, and so are joint angles and the body line;
+lowering, bottom and rising times, the count and ratios between reps are reported
+(`src/tests/measurement/measurement-pushup-framing.test.ts`).
 
 Still open:
 - Sprint start: the athlete fills about 170 px of a 1280 px picture, a second pose was found on

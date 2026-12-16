@@ -268,8 +268,8 @@ describe("repetitions on a known squat", () => {
   });
 
   it("refuses a view the profile doesn't support", () => {
-    const pu = measureSession(buildSession(times(0, end, 30), (t) => squatPose(depth(t)), { view: "frontal" }), profile("just-lift.push-up-rhythm-test"), {}, NOW);
-    expect(pu.abstentions[0]!.reason).toBe("view_not_supported");
+    const sprint = measureSession(buildSession(times(0, end, 30), (t) => squatPose(depth(t)), { view: "frontal" }), profile("core.sprint-mechanics"), {}, NOW);
+    expect(sprint.abstentions[0]!.reason).toBe("view_not_supported");
   });
 
   it("only scores rhythm against beat times on the video's clock", () => {

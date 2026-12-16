@@ -99,3 +99,56 @@ describe("push-ups filmed from the side with the feet out of the picture", () =>
     expect(rec.reps[1]!.metrics.find((m) => m.metricId === "eccentric_s")?.status).toBe("measured");
   });
 });
+
+// Found on a real front-view push-up clip (2026-12-16): near the bottom of each push-up,
+// with the head in front of the chest, the model often put both shoulders nearly on one
+// point and the shoulder height jumped by a third of the rep for a frame, so single bad
+// frames split reps (14 counted for 12).
+describe("push-ups filmed from the front", () => {
+  function front(t: number, lm: Record<string, Px & { visibility: number }>, bad: boolean) {
+    const ys = 1000 + 180 * depth(t);
+    const pts = (dx: number): Record<string, Px> => ({
+      shoulder: { x: 540 + dx * 200, y: ys },
+      elbow: { x: 540 + dx * 260, y: ys + 140 },
+      wrist: { x: 540 + dx * 220, y: 1300 },
+      hip: { x: 540 + dx * 100, y: ys - 40 },
+      knee: { x: 540 + dx * 80, y: ys - 70 },
+      ankle: { x: 540 + dx * 60, y: ys - 90 },
+    });
+    for (const [side, dx] of [["left", 1], ["right", -1]] as const) {
+      const p = pts(dx);
+      if (bad) p.shoulder = { x: 540 + dx * 5, y: ys - 150 };
+      for (const j of ["shoulder", "elbow", "wrist", "hip", "knee", "ankle"]) lm[`${side}_${j}`] = { ...p[j]!, visibility: 0.9 };
+      lm[`${side}_heel`] = { ...p.ankle!, visibility: 0.5 };
+      lm[`${side}_foot_index`] = { ...p.ankle!, visibility: 0.5 };
+    }
+    lm.nose = { x: 540, y: ys + 40, visibility: 0.99 };
+  }
+  // One bad frame in the middle of each bottom.
+  const bottoms = Array.from({ length: REPS }, (_, i) => 1000 + i * 1600 + 800);
+  const badAt = (t: number) => bottoms.some((b) => Math.abs(t - b) < 34);
+  const s = buildSession(ts, () => ({ ankle: { x: 0, y: 0 }, shin: 0, thigh: 0, trunk: 0 }), {
+    width: 1080,
+    height: 1920,
+    view: "frontal",
+    mutate: (t, lm) => front(t, lm, badAt(t)),
+  });
+
+  it("counts each push-up once though one frame at each bottom is broken", () => {
+    expect(ts.filter(badAt).length).toBe(REPS);
+    const rec = measureSession(s, pushUp, {}, NOW);
+    expect(rec.source.view).toBe("frontal");
+    const count = rec.attemptMetrics.find((m) => m.metricId === "rep_count")!;
+    expect(count).toMatchObject({ status: "measured", value: REPS });
+    const rep = rec.reps[1]!;
+    expect(rep.metrics.find((m) => m.metricId === "eccentric_s")!.status).toBe("measured");
+  });
+
+  it("doesn't report distances, speeds, joint angles or the body line from the front", () => {
+    const rec = measureSession(s, pushUp, {}, NOW);
+    for (const id of ["rep_displacement", "mean_concentric_velocity", "rep_rom_deg", "body_line_min_deg"]) {
+      expect(rec.reps[1]!.metrics.find((m) => m.metricId === id)).toMatchObject({ status: "abstained", abstainReason: "view_not_supported" });
+    }
+    expect(rec.attemptMetrics.find((m) => m.metricId === "attempt_mean_concentric_velocity")).toMatchObject({ status: "abstained", abstainReason: "view_not_supported" });
+  });
+});

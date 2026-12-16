@@ -23,7 +23,7 @@ import {
 import { abstained, cvPercent, measured, velocityLossPercent } from "./metric";
 import type { MeasurementProfile } from "./profile-types";
 import { BODY_LINE, HIP, jointAngle, KNEE, kneeFppa, kneeMedialAngle, shinAngle, thighAboveHorizontal, trunkInclination } from "./posture";
-import { gapLimitAt, mean, median, splitRuns, stdev } from "./series";
+import { gapLimitAt, mean, median, splitRuns, stdev, type Run } from "./series";
 import type { AbstainReason, MeasuredEvent, MetricValue, PhaseSpan, RepRecord } from "./types";
 
 export interface MeasureInputs {
@@ -139,6 +139,13 @@ function rhythm(eventTimes: TimedPoint[], inputs: MeasureInputs, out: Out) {
 
 // ── Cyclic ───────────────────────────────────────────────────────────────────
 
+/** Samples either side of each one in the frontal-view median. */
+export const FRONTAL_MEDIAN_HALF = 1;
+
+function medianRun(run: Run, half: number): Run {
+  return run.map((s, i) => ({ t: s.t, v: median(run.slice(Math.max(0, i - half), i + half + 1).map((x) => x.v))! }));
+}
+
 export function analyzeCyclic(whole: MeasureContext, p: MeasurementProfile, inputs: MeasureInputs): Out {
   const out = newOut();
   const cfg = p.cyclic!;
@@ -160,7 +167,15 @@ export function analyzeCyclic(whole: MeasureContext, p: MeasurementProfile, inpu
           return f ? jointAngle(f, ctx.size, joint) : null;
         }
       : undefined;
-  const segs = segmentReps(runs, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60, jointAt });
+  // Facing the camera the model loses the body for a frame here and there, worst at the
+  // bottom of a push-up with the head in front of the chest, and the height jumps by a
+  // third of the rep. A three-frame median removes a single bad frame without moving the
+  // turns; without it one bad frame splits a rep in two.
+  const useRuns = ctx.view === "frontal" ? runs.map((r) => medianRun(r, FRONTAL_MEDIAN_HALF)) : runs;
+  // From the front a plank is foreshortened, so its body length isn't a usable ruler:
+  // distances and speeds of the shoulders aren't reported. Ratios between reps are.
+  const foreshortened = ctx.view === "frontal" && cfg.point === "shoulder";
+  const segs = segmentReps(useRuns, { hysteresisBl: cfg.hysteresisBl, smoothHalfWindowMs: 60, jointAt });
   let prevAscentEnd: number | null = null;
   const vel: number[] = [];
   segs.forEach((r, i) => {
@@ -231,6 +246,11 @@ export function analyzeCyclic(whole: MeasureContext, p: MeasurementProfile, inpu
     const unseen = (ids: MetricId[], detail: string) => {
       for (const id of ids) if (metrics.has(id)) put(metrics, abstained(M[id], "event_not_observed", detail));
     };
+    if (foreshortened) {
+      for (const id of ["rep_displacement", "mean_concentric_velocity", "peak_concentric_velocity"] as MetricId[]) {
+        if (metrics.has(id)) put(metrics, abstained(M[id], "view_not_supported", "Distances and speeds are only read in a side view: from the front the body is foreshortened."));
+      }
+    }
     if (!r.startSeen) unseen(["rep_displacement", "eccentric_s", "rep_duration_s", "top_pause_s", "top_joint_angle_deg", "rep_rom_deg"], "Frames before this rep are missing, so its start at the top wasn't seen.");
     if (!r.endSeen) unseen(["concentric_s", "rep_duration_s", "mean_concentric_velocity", "peak_concentric_velocity"], "Frames after this rep are missing, so its finish at the top wasn't seen.");
     const phases: PhaseSpan[] = [
@@ -260,7 +280,8 @@ export function analyzeCyclic(whole: MeasureContext, p: MeasurementProfile, inpu
   };
   cv(M.rep_duration_cv_pct, "rep_duration_s");
   cv(M.rep_displacement_cv_pct, "rep_displacement");
-  if (vel.length) put(out, scaled(ctx, M.attempt_mean_concentric_velocity, mean(vel)!, "speed", conf, evidence));
+  if (foreshortened) put(out, abstained(M.attempt_mean_concentric_velocity, "view_not_supported", "Speeds are only read in a side view: from the front the body is foreshortened."));
+  else if (vel.length) put(out, scaled(ctx, M.attempt_mean_concentric_velocity, mean(vel)!, "speed", conf, evidence));
   else put(out, abstained(M.attempt_mean_concentric_velocity, "event_not_observed", "No complete reps."));
   if (vel.length >= 2) {
     const vl = velocityLossPercent(vel[0], vel[vel.length - 1]);

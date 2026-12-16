@@ -2,7 +2,7 @@
 
 <!-- Generated from src/lib/measurement by scripts/generate-measurement-registry.mjs. Do not edit by hand. -->
 
-Schema `vanta.measurement.v2.0`, engine `2.1.4-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
+Schema `vanta.measurement.v2.0`, engine `2.1.5-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
 
 ## Rules every profile follows
 
@@ -114,14 +114,14 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 
 - Family: cyclic. Challenges: `just-lift-push-up-rhythm-test`.
 - V1 movement id kept: `landing-mechanics`. Capture profile: `exercise:push_up`.
-- Camera: sagittal (best: sagittal). Minimum rate: 10 Hz. Calibration: optional for metres.
+- Camera: sagittal, frontal (best: sagittal). Minimum rate: 10 Hz. Calibration: optional for metres.
 - Landmarks: left_shoulder, right_shoulder, left_hip, right_hip, side_elbow, side_wrist, side_knee, side_ankle (`side_` = better-seen side).
 - Start: Arms straight at the top of the push-up. End: Arms straight after the last rep.
-- Segmentation: Shoulder-centre height, hysteresis 0.06 bl; phases at 10% bands.
+- Segmentation: Shoulder-centre height, hysteresis 0.06 bl; phases at 10% bands. From the front: a three-frame median on the height first.
 - Tracked point: shoulder centre; hysteresis 0.06 bl; joint angle shoulder–elbow–wrist.
 - Inputs: beats (optional).
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
-- Abstains when: Rhythm without beat timestamps on the video clock; Fewer than two reps.
+- Abstains when: Rhythm without beat timestamps on the video clock; Fewer than two reps; Joint angles, body line, distances and speeds from the front.
 - Metrics: `rep_count`, `rep_displacement`, `eccentric_s`, `bottom_pause_s`, `concentric_s`, `top_pause_s`, `rep_duration_s`, `mean_concentric_velocity`, `peak_concentric_velocity`, `mean_eccentric_s`, `mean_bottom_pause_s`, `mean_concentric_s`, `rep_duration_cv_pct`, `rep_displacement_cv_pct`, `attempt_mean_concentric_velocity`, `velocity_loss_pct`, `rep_min_joint_angle`, `rep_rom_deg`, `top_joint_angle_deg`, `body_line_min_deg`, `beat_offset_mean_abs_ms`, `beat_offset_sd_ms`, `beats_on_time_pct`.
 
 ### Lunge Flow Challenge (`just-lift.lunge-flow-challenge`)
