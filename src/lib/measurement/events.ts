@@ -170,7 +170,7 @@ function footLowPointLoose(f: MotionFrame, side: Side, ctx: MeasureContext) {
 
 // ── Airborne spans ───────────────────────────────────────────────────────────
 
-export const AIRBORNE = { liftBl: 0.04, nearGroundBl: 0.015, minSamples: 2 } as const;
+export const AIRBORNE = { liftBl: 0.04, nearGroundBl: 0.015, minSamples: 2, bridgeMs: 300 } as const;
 
 /**
  * A jump needs a real flight, not a running stride or a frame of tracking jitter:
@@ -228,10 +228,15 @@ export function detectAirborne(ctx: MeasureContext): { spans: Airborne[]; ground
   }
   const ground = quantile(pts.map((p) => p.y), 0.9);
   if (ground == null) return { spans: [], groundBl: null };
+  // Standing level near each frame: a low or tilted camera, or an athlete who drifts
+  // towards or away from it, moves the feet up and down the picture by more than the
+  // 0.04 bl lift, so one level for the whole clip can read standing as flight.
+  const levelAt = localGround(pts);
   const both = new Map(pts.map((p) => [p.t, p.both]));
   const spans: Airborne[] = [];
   for (const run of splitRuns(pts.map((p) => ({ t: p.t, v: p.y })), ctx.gapLimitMs)) {
-    const air = run.map((s) => s.v < ground - AIRBORNE.liftBl);
+    const g = run.map((s) => levelAt(s.t));
+    const air = run.map((s, k) => s.v < g[k]! - AIRBORNE.liftBl);
     let i = 0;
     while (i < run.length) {
       if (!air[i]) {
@@ -244,10 +249,13 @@ export function detectAirborne(ctx: MeasureContext): { spans: Airborne[]; ground
         // Detected with a 0.04 bl lift for robustness; the boundaries are then moved out
         // to the last frames with the feet within 0.015 bl of the ground, so the flight
         // time isn't shortened by the detection threshold.
+        // The feet only come down towards the ground on the way out of a flight, so a
+        // boundary stops where they stop coming down: standing jitter beside a flight
+        // is not added to it.
         let a = i;
-        while (a > 0 && run[a - 1]!.v < ground - AIRBORNE.nearGroundBl) a--;
+        while (a > 0 && run[a - 1]!.v < g[a - 1]! - AIRBORNE.nearGroundBl && run[a - 1]!.v >= run[a]!.v) a--;
         let b = j;
-        while (b < run.length - 1 && run[b + 1]!.v < ground - AIRBORNE.nearGroundBl) b++;
+        while (b < run.length - 1 && run[b + 1]!.v < g[b + 1]! - AIRBORNE.nearGroundBl && run[b + 1]!.v >= run[b]!.v) b++;
         const span = run.slice(a, b + 1);
         spans.push({
           takeoff: a > 0 ? between(run[a - 1]!, run[a]!) : null,
@@ -263,7 +271,42 @@ export function detectAirborne(ctx: MeasureContext): { spans: Airborne[]; ground
       i = j + 1;
     }
   }
-  return { spans, groundBl: ground };
+  // A short hole in the middle of a flight (the head leaving the picture at the top of
+  // a jump, a dropped frame) splits it in two: one half with its takeoff seen, the other
+  // with its landing seen. The feet were in the air on both sides of the hole, so the
+  // halves are one flight.
+  const merged: Airborne[] = [];
+  for (const s of spans) {
+    const prev = merged[merged.length - 1];
+    if (prev && prev.landing == null && s.takeoff == null && s.firstAirMs - prev.lastAirMs <= AIRBORNE.bridgeMs) {
+      const nPrev = prev.lastAirMs - prev.firstAirMs;
+      const nS = s.lastAirMs - s.firstAirMs;
+      merged[merged.length - 1] = {
+        ...prev,
+        landing: s.landing,
+        firstGroundMs: s.firstGroundMs,
+        lastAirMs: s.lastAirMs,
+        bothFeetShare: nPrev + nS > 0 ? (prev.bothFeetShare * nPrev + s.bothFeetShare * nS) / (nPrev + nS) : prev.bothFeetShare,
+      };
+    } else merged.push(s);
+  }
+  return { spans: merged, groundBl: ground };
+}
+
+/** Half-width of the window that sets the standing foot level around each frame. */
+export const GROUND_WINDOW_MS = 750;
+
+/** 90th percentile of the lower foot's height within ±0.75 s of each frame. */
+function localGround(pts: Array<{ t: number; y: number }>): (t: number) => number {
+  const cache = new Map<number, number>();
+  return (t) => {
+    let v = cache.get(t);
+    if (v == null) {
+      v = quantile(pts.filter((p) => Math.abs(p.t - t) <= GROUND_WINDOW_MS).map((p) => p.y), 0.9)!;
+      cache.set(t, v);
+    }
+    return v;
+  };
 }
 
 // ── Settling ─────────────────────────────────────────────────────────────────

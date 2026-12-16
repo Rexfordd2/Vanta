@@ -2,7 +2,7 @@
 
 <!-- Generated from src/lib/measurement by scripts/generate-measurement-registry.mjs. Do not edit by hand. -->
 
-Schema `vanta.measurement.v2.0`, engine `2.1.3-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
+Schema `vanta.measurement.v2.0`, engine `2.1.4-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
 
 ## Rules every profile follows
 
@@ -35,7 +35,7 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Reps: zigzag with a per-profile hysteresis on the tracked point's height; phase bands at 10% of each rep's travel.
 - Onset: still for 300 ms (hip within ±0.02 bl), then beyond 0.05 bl for 2 more frames; placed after the last frame within 0.02 bl, so it lags the true start by the time the hip takes to move 0.02 bl.
 - Foot contacts (estimates): lowest foot point within 0.05 bl of that foot's ground level (90th percentile) and under 0.8 bl/s sideways, for 2+ frames. Needs 25 Hz and a fixed camera.
-- Airborne: every visible foot more than 0.04 bl above standing foot level for 2+ frames; boundaries moved out to the last frames within 0.015 bl of the ground.
+- Airborne: every visible foot more than 0.04 bl above standing foot level for 2+ frames; standing level taken from the lower foot within ±750 ms, so a low or tilted camera doesn't turn standing into flight; boundaries moved out while the feet are still coming down, to the last frames within 0.015 bl of the ground; halves of one flight split by a hole of up to 300 ms are joined.
 - Jump or landing: an airborne span with the takeoff and the touchdown both seen at least 150 ms of flight, and the hip rising at least 0.02 bl above its takeoff and landing heights. Shorter spans count only as running flight time.
 - Settled: hip speed under 0.3 bl/s for 400 ms.
 - Direction change: horizontal hip speed reverses with each side above 0.5 bl/s; turn time between crossings of 50% of the approach and exit peaks.

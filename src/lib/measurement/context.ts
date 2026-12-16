@@ -225,3 +225,11 @@ export function frameTimesBetween(ctx: MeasureContext, a: number, b: number): nu
 export function medianOf(points: Array<Pt | null>, axis: "x" | "y"): number | null {
   return median(points.filter((p): p is Pt => p != null).map((p) => p[axis]));
 }
+
+/**
+ * A clip at exactly the required rate passes: frame times carry rounding, so a 24 fps
+ * clip's median spacing can read as 23.99 Hz. 2% of slack covers that and nothing more
+ * (25 Hz still fails a 30 Hz floor, 23 Hz still fails 24).
+ */
+export const RATE_SLACK = 0.98;
+export const meetsRate = (rateHz: number, minHz: number) => rateHz >= minHz * RATE_SLACK;

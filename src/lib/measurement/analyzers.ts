@@ -6,7 +6,7 @@
 import type { MotionFrame } from "@/lib/motion-capture/types";
 import { betterSide, hipCentre, point, shoulderCentre, type Side } from "./body";
 import { METRICS, type MetricId } from "./catalog";
-import { frameAt, halfInterval, repContext, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
+import { frameAt, halfInterval, meetsRate, repContext, scaleDistance, seriesOf, toBl, type MeasureContext } from "./context";
 import { segmentReps } from "./cycles";
 import {
   jumpSpans,
@@ -307,7 +307,7 @@ export function analyzeAcceleration(ctx: MeasureContext, p: MeasurementProfile, 
     put(out, sh == null ? abstained(M.shin_angle_at_onset_deg, "landmarks_not_visible", "Knee or ankle not visible at onset.") : measured(M.shin_angle_at_onset_deg, sh, { confidence: visShare(f0, jointNames(f0!, KNEE)), evidence: [f0!.timestampMs] }));
   }
   // First step from estimated contacts.
-  if (ctx.rateHz < CONTACT.minRateHz) {
+  if (!meetsRate(ctx.rateHz, CONTACT.minRateHz)) {
     put(out, abstained(M.first_step_displacement, "sample_rate_too_low", `Foot contacts need ${CONTACT.minRateHz} Hz; this clip has ${ctx.rateHz.toFixed(1)} Hz.`));
     put(out, abstained(M.first_step_duration_s, "sample_rate_too_low", `Foot contacts need ${CONTACT.minRateHz} Hz.`));
   } else {
@@ -353,7 +353,7 @@ function pearson(a: number[], b: number[]): number | null {
 
 function stepMetrics(ctx: MeasureContext, out: Out, wantFlight: boolean) {
   const ids = [M.step_count, M.cadence_steps_per_s, M.step_time_mean_s, M.step_time_cv_pct, M.contact_time_mean_s, M.flight_time_mean_s, M.stride_time_mean_s, M.carry_duration_s, M.hip_horizontal_velocity];
-  if (ctx.rateHz < CONTACT.minRateHz) {
+  if (!meetsRate(ctx.rateHz, CONTACT.minRateHz)) {
     for (const s of ids) put(out, abstained(s, "sample_rate_too_low", `Foot contacts need ${CONTACT.minRateHz} Hz; this clip has ${ctx.rateHz.toFixed(1)} Hz.`));
     return;
   }

@@ -173,6 +173,46 @@ Still open:
 - Region coverage counts a region only when both sides are visible, so in a side view the far
   knee and elbow keep knee and elbow coverage low (0.16 on both clips). It is not a tracking failure.
 
+### More movement patterns on the founder's own clips (December 16)
+
+Seven more phone clips, run on the real pose model in GitHub Actions (mid tier, untimed). True
+counts are from stills taken from each clip, not from independent labels.
+
+| Clip | View | True count | Before | Engine 2.1.4 |
+|---|---|---|---|---|
+| Push-ups | side | 7 | 2 false reps of 0.2 s (2.1.2) | 7; first rep's top-dependent numbers withheld (began mid-lowering) |
+| Push-ups | front | 7 | not measured | not measured: push-ups are counted from the side only |
+| Jumping lunges with holds | side | 4 switch jumps | 4 | 4, unchanged |
+| Countermovement jumps | side, low tilted camera | 2 | 0 (2.1.2) | 2; flight 0.63 s and 0.60 s |
+| Countermovement jump | front | 1 | 1 | 1; flight 0.50 s |
+| Sprint start | side, camera following | 1 start | not measured | not measured (see below) |
+
+Fixed in 2.1.3 (`05fd39c`), push-ups: the feet were out of the picture on 87 of 144 frames, and
+30 of the remaining frames were skeletons turned round (head at the hips). A repetition count now
+uses frames that are cut off only at body parts it doesn't need, drops frames whose trunk points
+more than 120° away from the clip's usual direction (side views only), joins holes of up to 300 ms
+inside a rep, and withholds numbers that depend on a rep's start or end when that start or end
+wasn't seen (`src/tests/measurement/measurement-pushup-framing.test.ts`).
+
+Fixed in 2.1.4, jumps: with a low, tilted camera the standing feet sat about 0.07 body lengths
+higher in the picture after the first jump than before it, more than the 0.04 lift that marks
+flight, so the clip-wide standing level read most of the clip as flight. The standing level is now
+taken from the ±0.75 s around each frame; a flight's edges move out only while the feet are still
+coming down; and the two halves of one flight split by a hole of up to 300 ms (the head leaving
+the picture at the top) are joined. Also fixed: a 24 fps clip read as 23.99 Hz and failed a 24 Hz
+floor; rate floors now allow 2% for timestamp rounding.
+
+Still open:
+- Sprint start: the athlete fills about 170 px of a 1280 px picture, a second pose was found on
+  most frames, and the hip jumps by up to 0.2 body lengths between frames while he stands still,
+  so the still start the onset needs can't be seen; the camera then follows him, which makes speeds
+  in the picture meaningless. Contact-based numbers also need 25 Hz, and the clip is 24 fps.
+  A still camera, side on, with the athlete filling at least half the picture, is needed.
+- Jumping lunges are planned at the controlled rate (5 and 15 Hz, 8.9 Hz on this clip); a jump
+  lunge option planned at the explosive rate would time the switches better.
+- The push-up body-line angle uses frames whose ankles sit at the picture edge.
+- The V1 extractor timed out on both 1080×1920 HEVC push-up clips.
+
 ## 4. Devices and performance
 
 The test list is in `VANTA_V2_DEVICE_TEST_PLAN.md`.

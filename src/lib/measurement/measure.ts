@@ -8,7 +8,7 @@ import type { MotionCaptureSession } from "@/lib/motion-capture/types";
 import { METRICS, type MetricId, type MetricSpec } from "./catalog";
 
 const RHYTHM_METRICS: MetricId[] = ["beat_offset_mean_abs_ms", "beat_offset_sd_ms", "beats_on_time_pct"];
-import { buildContext, repContext, type MeasureContext } from "./context";
+import { buildContext, meetsRate, repContext, type MeasureContext } from "./context";
 import {
   analyzeAcceleration,
   analyzeCyclic,
@@ -81,7 +81,7 @@ export function measureSession(
   if (profile.family !== "device_clock") {
     if (used.frames.length < profile.confidence.minFramesUsed) blockAll("too_few_frames", `${used.frames.length} usable frames; at least ${profile.confidence.minFramesUsed} are needed.`);
     else if (ctx.view !== "unknown" && !profile.supportedViews.includes(ctx.view)) blockAll("view_not_supported", `${profile.label} isn't measured from a ${ctx.view} view.`);
-    else if (used.rateHz < profile.minSampleRateHz) blockAll("sample_rate_too_low", `${used.rateHz.toFixed(1)} Hz; ${profile.label} needs ${profile.minSampleRateHz} Hz.`);
+    else if (!meetsRate(used.rateHz, profile.minSampleRateHz)) blockAll("sample_rate_too_low", `${used.rateHz.toFixed(1)} Hz; ${profile.label} needs ${profile.minSampleRateHz} Hz.`);
     else if (!ctx.bodyLengthPx) blockAll("landmarks_not_visible", "Shoulder, hip, knee and ankle weren't visible together on enough frames to set a body scale.");
   }
   if (!abstentions.length) out = analyze(ctx, profile, inputs);

@@ -365,6 +365,18 @@ describe("movement onset and first step", () => {
 
 // ── Jump and landing ─────────────────────────────────────────────────────────
 
+describe("sample-rate floor", () => {
+  it("lets a 24 fps clip through a 24 Hz floor though its stored frame times read 23.99 Hz", () => {
+    // Phone timestamps stored to the microsecond: 41.667 ms apart reads as 23.9998 Hz.
+    const ts = Array.from({ length: 60 }, (_, i) => Math.round(i * 41.667 * 1000) / 1000);
+    const still = buildSession(ts, () => ({ ankle: { x: 500, y: 1700 }, shin: 10, thigh: 20, trunk: 30 }));
+    const rec = measureSession(still, profile("core.first-step-acceleration"), {}, NOW);
+    expect(rec.abstentions.map((a) => a.reason)).not.toContain("sample_rate_too_low");
+    const slower = buildSession(ts.map((t) => t * (24 / 23)), () => ({ ankle: { x: 500, y: 1700 }, shin: 10, thigh: 20, trunk: 30 }));
+    expect(measureSession(slower, profile("core.first-step-acceleration"), {}, NOW).abstentions[0]?.reason).toBe("sample_rate_too_low");
+  });
+});
+
 describe("jump takeoff, flight and landing", () => {
   const stand = 600, dip = 300, push = 200, flight = 400, absorb = 200, recover = 300;
   const tTake = stand + dip + push;
@@ -430,6 +442,28 @@ describe("jump takeoff, flight and landing", () => {
     const landing = measureSession(feetOnly, profile("core.landing-mechanics"), { view: "sagittal" }, NOW);
     expect(landing.status).toBe("abstained");
     expect(val(measureSession(feetOnly, profile("trial.vertical-power"), {}, NOW), "jump_count")).toBe(0);
+  });
+
+  it("counts two jumps when the standing feet sit higher in the picture after a step towards a low camera", () => {
+    // Between the jumps the athlete steps closer to a low, tilted camera, so the
+    // standing feet sit 60 px (0.075 bl) higher in the picture for the second jump.
+    const second = 3000;
+    const step = (t: number) => (t < 2400 ? 0 : t > 2700 ? 60 : (60 * (t - 2400)) / 300);
+    const pose2 = (t: number): BodyPose => {
+      const p = poseAt(t < second ? t : t - second);
+      return { ...p, ankle: { x: 500, y: 1700 - step(t) } };
+    };
+    const two = buildSession(times(0, second + tLand + 1500, 60), pose2);
+    const rec = measureSession(two, profile("trial.vertical-power"), {}, NOW);
+    expect(val(rec, "jump_count")).toBe(2);
+    for (const jump of rec.reps) expect(Math.abs(val(jump, "flight_time_s") - flight / 1000)).toBeLessThan(0.035);
+  });
+
+  it("keeps a flight whole when frames are missing at the top of the jump", () => {
+    const holed = buildSession(times(0, tLand + 1500, 60).filter((t) => t < tTake + 120 || t > tTake + 260), poseAt);
+    const rec = measureSession(holed, profile("trial.vertical-power"), {}, NOW);
+    expect(val(rec, "jump_count")).toBe(1);
+    expect(Math.abs(val(rec.reps[0]!, "flight_time_s") - flight / 1000)).toBeLessThan(0.035);
   });
 
   it("abstains on landing when no airborne phase is seen", () => {
