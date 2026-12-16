@@ -137,7 +137,7 @@ async function runV2(
     // exercises the engine on real landmarks; it is not a validation of any number.
     measurement: s
       ? Object.fromEntries(
-          ["apoc.carry-the-wounded", "core.sprint-mechanics", "core.first-step-acceleration", "core.landing-mechanics", "just-lift.squat-tempo-control", "just-lift.push-up-rhythm-test", "just-lift.lunge-flow-challenge"].map((id) => {
+          ["apoc.carry-the-wounded", "core.sprint-mechanics", "core.first-step-acceleration", "core.landing-mechanics", "just-lift.squat-tempo-control", "just-lift.push-up-rhythm-test", "just-lift.lunge-flow-challenge", "core.jump-takeoff", "just-lift.explosive-jump-timing"].map((id) => {
             try {
               return [id, measureSession(s, PROFILES_BY_ID.get(id)!)];
             } catch (e) {
