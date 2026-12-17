@@ -24,7 +24,25 @@ export const FOOT_MIN_VISIBILITY = 0.3;
 
 // ── Onset ────────────────────────────────────────────────────────────────────
 
-export const ONSET = { baselineMs: 300, minBaselineSamples: 3, stillBl: 0.02, moveBl: 0.05, persistSamples: 2 } as const;
+export const ONSET = {
+  baselineMs: 300,
+  /** A coarse stretch of the capture plan may need a longer window to hold three samples. */
+  maxBaselineMs: 700,
+  minBaselineSamples: 3,
+  stillBl: 0.02,
+  moveBl: 0.05,
+  persistSamples: 2,
+  /** A move this far from the hold is no longer jitter. */
+  clearBl: 0.15,
+  maxStillBandBl: 0.1,
+  departBl: 0.5,
+  departWithinMs: 1000,
+  noReturnMs: 700,
+  returnBl: 0.25,
+  medianHalf: 2,
+  swapWindowMs: 1000,
+  swapJumpBl: 0.4,
+} as const;
 
 export type OnsetResult =
   | { ok: true; onset: TimedPoint; baseline: { x: number; y: number }; direction: 1 | -1; baselineEndMs: number; firstMoveMs: number }
@@ -44,9 +62,19 @@ export function hipSeries(ctx: MeasureContext) {
 }
 
 /**
- * The athlete must start still: hip within ±0.02 bl for the first 300 ms of the first
- * run. Onset is placed between the last still frame and the next, once the hip has moved
- * beyond 0.05 bl and stayed beyond for two more frames.
+ * The start is the movement that takes the athlete away: the hip leaves a still hold of at
+ * least 0.3 s and goes at least 0.5 bl from it within a second, without coming back within
+ * 0.25 bl in the 0.7 s after it first moves. That passes over what isn't a start: a sprinter
+ * rising from "on your marks" to "set" (a shorter move that stops), and the model jumping to
+ * another runner for a few frames (it comes back). Before the search the hip track gets a
+ * five-sample running median, which removes such jumps of one or two frames without moving
+ * a steady start. "Still" allows for the track's own jitter: three times the hold's median
+ * wobble, at least 0.03 bl and at most 0.1 bl, and the two halves of the hold may not drift
+ * more than 0.03 bl apart. The move counts once the hip is 0.15 bl from the hold (or the
+ * still band plus 0.05 bl) and stays there for two more frames; it is then measured from the
+ * latest still hold before it, and onset is placed between that hold's last still frame and
+ * the next. Where the raw hip jumps 0.4 bl between frames twice or more around the start, the
+ * tracking is switching between people and the start isn't timed.
  */
 export function detectOnset(ctx: MeasureContext): OnsetResult {
   if (!ctx.bodyLengthPx) return { ok: false, reason: "too_few_frames", detail: "Body length couldn't be measured." };
@@ -55,6 +83,109 @@ export function detectOnset(ctx: MeasureContext): OnsetResult {
     const h = hipCentre(f, ctx.size);
     if (h) pts.push({ t: f.timestampMs, x: toBl(ctx, h.x), y: toBl(ctx, h.y) });
   }
+  let swapping = false;
+  for (const r of splitRuns(pts.map((p) => ({ t: p.t, v: 0 })), ctx.gapLimitMs)) {
+    const times = new Set(r.map((s) => s.t));
+    const raw = pts.filter((p) => times.has(p.t));
+    const found = findStart(medianTrack(raw, ONSET.medianHalf), raw);
+    if (found === "swapping") swapping = true;
+    else if (found) return found;
+  }
+  // Several big frame-to-frame jumps early on: the tracking is switching between people.
+  const early = pts.filter((p, i) => i > 0 && p.t - pts[0]!.t <= ONSET.swapWindowMs * 1.5 && Math.hypot(p.x - pts[i - 1]!.x, p.y - pts[i - 1]!.y) > ONSET.swapJumpBl);
+  if (swapping || early.length >= 3) {
+    return { ok: false, reason: "event_not_observed", detail: "More than one person is in the picture and the body tracking kept switching between them, so the start can't be timed." };
+  }
+  return whyNoOnset(ctx, pts);
+}
+
+function medianTrack(run: Array<{ t: number; x: number; y: number }>, half: number) {
+  return run.map((p, i) => {
+    const w = run.slice(Math.max(0, i - half), i + half + 1);
+    return { t: p.t, x: median(w.map((q) => q.x))!, y: median(w.map((q) => q.y))! };
+  });
+}
+
+type Track = Array<{ t: number; x: number; y: number }>;
+
+/** The still hold ending at sample e, or null when the hip isn't still there. */
+function holdAt(run: Track, e: number) {
+  // The 0.3 s up to e, widened to three samples where the plan sampled coarsely.
+  let a = e;
+  while (a > 0 && (run[e]!.t - run[a - 1]!.t <= ONSET.baselineMs || e - a + 1 < ONSET.minBaselineSamples) && run[e]!.t - run[a - 1]!.t <= ONSET.maxBaselineMs) a--;
+  const hold = run.slice(a, e + 1);
+  if (hold.length < ONSET.minBaselineSamples || run[e]!.t - run[a]!.t < ONSET.baselineMs * 0.8) return null;
+  const bx = median(hold.map((p) => p.x))!;
+  const by = median(hold.map((p) => p.y))!;
+  const dev = (p: { x: number; y: number }) => Math.hypot(p.x - bx, p.y - by);
+  const band = Math.min(ONSET.maxStillBandBl, Math.max(ONSET.stillBl * 1.5, 3 * median(hold.map(dev))!));
+  if (hold.some((p) => dev(p) > band)) return null;
+  // Jitter can be wide, but a hold doesn't drift: its two halves sit within 0.03 bl.
+  const mid = Math.floor(hold.length / 2);
+  const h1 = hold.slice(0, mid), h2 = hold.slice(hold.length - mid);
+  const drift = Math.hypot(median(h2.map((p) => p.x))! - median(h1.map((p) => p.x))!, median(h2.map((p) => p.y))! - median(h1.map((p) => p.y))!);
+  if (drift > ONSET.stillBl * 1.5) return null;
+  // A move this far from the hold, held for two more frames, is no longer jitter.
+  const moveThr = Math.max(ONSET.clearBl, band + ONSET.moveBl);
+  const clear = (k: number) => {
+    for (let j = 0; j <= ONSET.persistSamples; j++) if (!run[k + j] || dev(run[k + j]!) <= moveThr) return false;
+    return true;
+  };
+  return { bx, by, band, dev, clear };
+}
+
+function findStart(run: Track, raw: Track): OnsetResult | "swapping" | null {
+  let swapping = false;
+  for (let e = ONSET.minBaselineSamples - 1; e + 1 + ONSET.persistSamples < run.length; e++) {
+    const hold = holdAt(run, e);
+    if (!hold) continue;
+    let k = e + 1;
+    while (k + ONSET.persistSamples < run.length && !hold.clear(k)) k++;
+    if (k + ONSET.persistSamples >= run.length) continue;
+    const tk = run[k]!.t;
+    const after = run.slice(k);
+    // It has to take the athlete away: 0.5 bl within a second, and once 0.25 bl out, no
+    // return within 0.25 bl of the hold in the 0.7 s after the first move.
+    if (!after.some((p) => p.t - tk <= ONSET.departWithinMs && hold.dev(p) >= ONSET.departBl)) continue;
+    const firstFar = after.findIndex((p) => hold.dev(p) >= ONSET.returnBl);
+    if (after.slice(firstFar).some((p) => p.t - tk <= ONSET.noReturnMs && hold.dev(p) < ONSET.returnBl)) continue;
+    // Measure from the latest still hold before the move, so a slow settle earlier on
+    // doesn't pull the onset back.
+    let he = e;
+    let h = hold;
+    for (let e2 = k - 1; e2 > e; e2--) {
+      const h2 = holdAt(run, e2);
+      if (h2 && h2.clear(k)) {
+        he = e2;
+        h = h2;
+        break;
+      }
+    }
+    let s = k - 1;
+    while (s > he && h.dev(run[s]!) > h.band) s--;
+    const still = run[s]!;
+    // The tracking switched between people around here: the hip jumped 0.4 bl from one
+    // frame to the next more than once in the second before the move or just after it.
+    const jumps = raw.filter((p, i) => i > 0 && p.t >= still.t - ONSET.swapWindowMs && p.t <= tk + ONSET.baselineMs && Math.hypot(p.x - raw[i - 1]!.x, p.y - raw[i - 1]!.y) > ONSET.swapJumpBl);
+    if (jumps.length >= 2) {
+      swapping = true;
+      e = k;
+      continue;
+    }
+    return {
+      ok: true,
+      onset: between({ t: still.t, v: 0 }, { t: run[s + 1]!.t, v: 0 }),
+      baseline: { x: h.bx, y: h.by },
+      direction: run[k]!.x - h.bx >= 0 ? 1 : -1,
+      baselineEndMs: run[e]!.t,
+      firstMoveMs: tk,
+    };
+  }
+  return swapping ? "swapping" : null;
+}
+
+/** Why no start was found, from the first run as before. */
+function whyNoOnset(ctx: MeasureContext, pts: Array<{ t: number; x: number; y: number }>): OnsetResult {
   const runs = splitRuns(pts.map((p) => ({ t: p.t, v: 0 })), ctx.gapLimitMs);
   const first = runs[0];
   if (!first || first.length < ONSET.minBaselineSamples) return { ok: false, reason: "too_few_frames", detail: "Too few frames at the start." };
@@ -71,29 +202,7 @@ export function detectOnset(ctx: MeasureContext): OnsetResult {
   if (base.some((p) => dev(p) > ONSET.stillBl * 1.5)) {
     return { ok: false, reason: "no_still_start", detail: "The athlete was already moving at the start of the clip." };
   }
-  for (let k = base.length; k < run.length; k++) {
-    if (dev(run[k]!) <= ONSET.moveBl) continue;
-    let persists = true;
-    for (let j = 1; j <= ONSET.persistSamples; j++) {
-      const n = run[k + j];
-      if (!n || dev(n) <= ONSET.moveBl) persists = false;
-    }
-    if (!persists) continue;
-    let j = k - 1;
-    while (j > 0 && dev(run[j]!) > ONSET.stillBl) j--;
-    const a = run[j]!;
-    const b = run[j + 1]!;
-    const dx = run[k]!.x - bx;
-    return {
-      ok: true,
-      onset: between({ t: a.t, v: 0 }, { t: b.t, v: 0 }),
-      baseline: { x: bx, y: by },
-      direction: dx >= 0 ? 1 : -1,
-      baselineEndMs: base[base.length - 1]!.t,
-      firstMoveMs: run[k]!.t,
-    };
-  }
-  return { ok: false, reason: "event_not_observed", detail: "No clear start of movement after the still start." };
+  return { ok: false, reason: "event_not_observed", detail: "No clear start: the athlete never left a still position and kept going." };
 }
 
 // ── Foot contacts (estimates) ────────────────────────────────────────────────

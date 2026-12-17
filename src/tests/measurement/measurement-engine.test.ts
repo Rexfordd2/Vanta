@@ -356,6 +356,46 @@ describe("movement onset and first step", () => {
     expect(metric(r, "trunk_inclination_at_onset_deg")).toMatchObject({ status: "abstained", abstainReason: "no_still_start" });
   });
 
+  describe("a start from blocks with a noisy track", () => {
+    // Body length here is 800 px. On your marks until 900 ms, a slow rise to set until
+    // 1500 ms, then set; two frames where the model jumps to someone else at 1900 ms; the
+    // drive out starts at 2500 ms.
+    const go = 2500;
+    const wobble = (t: number, k: number) => 12 * Math.sin(t * 0.37 + k) * Math.cos(t * 0.11 + 2 * k);
+    const block = (t: number): BodyPose => {
+      const rise = Math.min(1, Math.max(0, (t - 900) / 600));
+      const dt = Math.max(0, t - go) / 1000;
+      return { ankle: { x: 900 - 0.5 * a * dt * dt + wobble(t, 1), y: 1700 - 200 * rise + wobble(t, 2) }, shin: 25, thigh: 10, trunk: 40 };
+    };
+    const glitch = (t: number, lm: Record<string, { x: number; y: number; visibility: number }>) => {
+      if (t >= 1890 && t <= 1925) for (const n of ["left_hip", "right_hip"]) lm[n]!.x += 300;
+    };
+    const ts = times(0, 3600, 30);
+
+    it("times the drive out, not the rise to set or a tracking glitch", () => {
+      const r = measureSession(buildSession(ts, block, { width: 1920, height: 1920, mutate: glitch }), profile("core.first-step-acceleration"), {}, NOW);
+      const onset = r.events.find((e) => e.kind === "movement_onset")!;
+      expect(onset.timestampMs).toBeGreaterThanOrEqual(go - 40);
+      expect(onset.timestampMs).toBeLessThan(go + 170);
+      expect(onset.detail).toMatchObject({ direction: "image_left" });
+    });
+
+    it("leaves distances out when the camera looks at the run at an angle", () => {
+      const r = measureSession(buildSession(ts, block, { width: 1920, height: 1920, view: "oblique" }), profile("core.first-step-acceleration"), {}, NOW);
+      expect(r.events.some((e) => e.kind === "movement_onset")).toBe(true);
+      expect(metric(r, "hip_displacement_500ms")).toMatchObject({ status: "abstained", abstainReason: "view_not_supported" });
+    });
+
+    it("won't time a start while the tracking switches between two runners", () => {
+      const swap = (t: number, lm: Record<string, { x: number; y: number; visibility: number }>) => {
+        if (Math.round(t / 33.333) % 3 === 0) for (const v of Object.values(lm)) v.x += 420;
+      };
+      const r = measureSession(buildSession(ts, block, { width: 1920, height: 1920, mutate: swap }), profile("core.first-step-acceleration"), {}, NOW);
+      expect(r.events.some((e) => e.kind === "movement_onset")).toBe(false);
+      expect(metric(r, "hip_displacement_500ms").abstainDetail).toMatch(/more than one person/i);
+    });
+  });
+
   it("won't time foot contacts below 25 Hz", () => {
     const slow = buildSession(times(0, 1600, 24), poseAt, { width: 1920, height: 1920 });
     const r = measureSession(slow, profile("core.first-step-acceleration"), {}, NOW);

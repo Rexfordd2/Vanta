@@ -27,7 +27,7 @@ and nothing has been tested on a real iPhone or Android phone.
 | Run | Files | Tests | Passed | Failed |
 |---|---|---|---|---|
 | `main` baseline at branch creation | 172 | 1,781 | 1,781 | 0 |
-| This branch, full `npx vitest run` | 175 | 1,834 | 1,834 | 0 |
+| This branch, full `npx vitest run` | 177 | 1,851 | 1,851 | 0 |
 | V2 acceptance suite only (`src/tests/v2-acceptance`) | 1 | 25 | 25 | 0 |
 | Progression tests (`src/tests/progression`) | 2 | 28 | 28 | 0 |
 
@@ -185,7 +185,7 @@ counts are from stills taken from each clip, not from independent labels.
 | Jumping lunges with holds | side | 4 switch jumps | 4 | 4, unchanged |
 | Countermovement jumps | side, low tilted camera | 2 | 0 (2.1.2) | 2; flight 0.63 s and 0.60 s |
 | Countermovement jump | front | 1 | 1 | 1; flight 0.50 s |
-| Sprint start | side, camera following | 1 start | not measured | not measured (see below) |
+| Sprint start | side, camera following | 1 start | not measured | start at 4.65 s in engine 2.1.6, matching stills (between 4.5 and 4.7 s); first step not measured (see below) |
 
 Fixed in 2.1.3 (`05fd39c`), push-ups: the feet were out of the picture on 87 of 144 frames, and
 30 of the remaining frames were skeletons turned round (head at the hips). A repetition count now
@@ -211,15 +211,53 @@ lowering, bottom and rising times, the count and ratios between reps are reporte
 (`src/tests/measurement/measurement-pushup-framing.test.ts`).
 
 Still open:
-- Sprint start: the athlete fills about 170 px of a 1280 px picture, a second pose was found on
-  most frames, and the hip jumps by up to 0.2 body lengths between frames while he stands still,
-  so the still start the onset needs can't be seen; the camera then follows him, which makes speeds
-  in the picture meaningless. Contact-based numbers also need 25 Hz, and the clip is 24 fps.
-  A still camera, side on, with the athlete filling at least half the picture, is needed.
+- Sprint start (side, camera following): since 2.1.6 the start is found at 4.65 s, which matches
+  the stills. The athlete fills about 170 px of a 1280 px picture and the camera follows him after
+  the start, so the 0.5 s hip distance (0.27 body lengths) is shortened by the panning and
+  shouldn't be trusted; nothing detects a moving camera yet. Contact-based numbers also need 25 Hz,
+  and the clip is 24 fps. A still camera, side on, with the athlete filling at least half the
+  picture, is needed.
 - Jumping lunges are planned at the controlled rate (5 and 15 Hz, 8.9 Hz on this clip); a jump
   lunge option planned at the explosive rate would time the switches better.
 - The push-up body-line angle uses frames whose ankles sit at the picture edge.
 - The V1 extractor timed out on both 1080×1920 HEVC push-up clips.
+
+### Block starts on a track (December 17)
+
+Five more clips: four block starts on a track filmed from a still phone near lane 1, ahead of the
+line and looking back at about 45° (2 to 4 runners each, the nearest runner in the inside lane),
+and one edited compilation. Run on the real pose model in GitHub Actions (mid tier, untimed). Start
+times below are from stills at 10 frames a second, not from independent labels.
+
+| Clip | Start in the stills | Before (2.1.5) | Now (2.1.6) |
+|---|---|---|---|
+| IMG_2288, 3 runners | between 2.7 and 2.8 s | not measured: "no 0.3 s still start" | start at 2.72 s |
+| IMG_2289, 3 runners | between 3.4 and 3.6 s | not measured: "no 0.3 s still start" | start at 3.42 s |
+| IMG_2290, 3 runners, far | about 7.0 to 7.25 s | not measured: "already moving" | not measured: tracking switches between runners |
+| IMG_2291, 2 runners | not checked in stills | not measured: "already moving" | not measured: tracking switches between runners |
+| Compilation | edited, several cuts | not measured: 15 Hz below 24 Hz | not measured, unchanged |
+
+Fixed in 2.1.6, movement onset: the onset needed the first 0.3 s of the clip to be still, then
+took the first move of 0.05 body lengths. On these clips the sampling plan takes 6 frames a second
+until it sees motion, so the first 0.3 s held two frames; the hip wobbles by more than 0.05 body
+lengths while a runner holds still; the rise from "on your marks" to "set" is a move; and the model
+jumped to another runner for one or two frames. The onset now looks for a still hold anywhere in
+the clip (0.3 s, widened to three frames where sampling is coarse, with a still band set from the
+hold's own wobble), a move of at least 0.15 body lengths that reaches 0.5 within a second and
+doesn't come back, and measures from the latest still hold before it, after a five-frame median.
+The rise to "set" and one- or two-frame jumps don't count as a start. Where the hip jumps 0.4 body
+lengths between frames twice or more around the start, the start isn't timed, because the model is
+switching between runners. Distances (first step and the 0.5 s hip distance) are now withheld
+when the camera is at an angle to the run, as lean angles already were
+(`src/tests/measurement/measurement-engine.test.ts`, "a start from blocks with a noisy track").
+
+Not measured on these clips, and why:
+- Trunk and shin angles at the start and both distances: the camera is at about 45° to the run.
+- First step time: the plan samples the start at 30 frames a second, enough for foot contacts,
+  but the first foot's lift-off and next contact weren't both found.
+- The model follows one person per frame and has no identity across frames, so with several runners
+  it can switch between them; with one runner in the picture this doesn't arise.
+- The compilation is edited (text, cuts, a hand-held moving camera) and can't be measured.
 
 ## 4. Devices and performance
 

@@ -2,7 +2,7 @@
 
 <!-- Generated from src/lib/measurement by scripts/generate-measurement-registry.mjs. Do not edit by hand. -->
 
-Schema `vanta.measurement.v2.0`, engine `2.1.5-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
+Schema `vanta.measurement.v2.0`, engine `2.1.6-phase3`, profiles v2.0.0. Behind the `v2MotionCapture` development flag. V1 scoring is unchanged.
 
 ## Rules every profile follows
 
@@ -33,7 +33,7 @@ Schema `vanta.measurement.v2.0`, engine `2.1.5-phase3`, profiles v2.0.0. Behind 
 Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALIDATION_MATRIX.md.
 
 - Reps: zigzag with a per-profile hysteresis on the tracked point's height; phase bands at 10% of each rep's travel.
-- Onset: still for 300 ms (hip within ±0.02 bl), then beyond 0.05 bl for 2 more frames; placed after the last frame within 0.02 bl, so it lags the true start by the time the hip takes to move 0.02 bl.
+- Onset: the hip (five-sample running median) leaves a still hold of 300 ms (at least 3 samples, up to 700 ms where sampling is coarse; still band 3× the hold's median wobble, 0.03–0.1 bl; the hold's halves within 0.03 bl), moves past 0.15 bl (or the band plus 0.05 bl) for 2 more frames, reaches 0.5 bl within 1000 ms and doesn't return within 0.25 bl in 700 ms, so a rise to "set" or a brief tracking jump isn't a start. Measured from the latest still hold before the move and placed after its last still frame. Not timed when the raw hip jumps more than 0.4 bl between frames twice in the 1000 ms around the start (tracking switching between people).
 - Foot contacts (estimates): lowest foot point within 0.05 bl of that foot's ground level (90th percentile) and under 0.8 bl/s sideways, for 2+ frames. Needs 25 Hz and a fixed camera.
 - Airborne: every visible foot more than 0.04 bl above standing foot level for 2+ frames; standing level taken from the lower foot within ±750 ms, so a low or tilted camera doesn't turn standing into flight; boundaries moved out while the feet are still coming down, to the last frames within 0.015 bl of the ground; halves of one flight split by a hole of up to 300 ms are joined.
 - Jump or landing: an airborne span with the takeoff and the touchdown both seen at least 150 ms of flight, and the hip rising at least 0.02 bl above its takeoff and landing heights. Shorter spans count only as running flight time.
@@ -51,10 +51,10 @@ Engineering defaults, pending the labeled-clip validation in docs/VANTA_CV_VALID
 - Camera: sagittal, oblique (best: sagittal). Minimum rate: 24 Hz. Calibration: optional for metres.
 - Landmarks: left_shoulder, right_shoulder, left_hip, right_hip, side_hip, side_knee, side_ankle, side_heel, side_foot_index (`side_` = better-seen side).
 - Start: Athlete visible and still for at least 0.3 s before moving. End: Clip end, or 1 s after the first step lands.
-- Segmentation: Movement onset from hip displacement; first step from estimated foot contacts.
+- Segmentation: Movement onset: the hip leaving a still hold (set position included) and travelling away; first step from estimated foot contacts.
 - Inputs: stimulus (optional).
 - Confidence: at least 10 whole-body frames; per-metric confidence is the share of needed observations present and visible.
-- Abstains when: No still start; Foot contacts below 25 Hz; Lean angles outside a side view; Reaction time without a verified stimulus.
+- Abstains when: No still start; Tracking switching between people around the start; Foot contacts below 25 Hz; Lean angles outside a side view; Distances from an angled camera; Reaction time without a verified stimulus.
 - Metrics: `trunk_inclination_at_onset_deg`, `shin_angle_at_onset_deg`, `first_step_displacement`, `first_step_duration_s`, `hip_displacement_500ms`, `reaction_time_ms`.
 
 ### Sprint mechanics (`core.sprint-mechanics`)

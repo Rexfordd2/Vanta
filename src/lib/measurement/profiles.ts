@@ -88,10 +88,10 @@ export const MEASUREMENT_PROFILES: readonly MeasurementProfile[] = [
     minSampleRateHz: 24,
     startCondition: STILL_START,
     endCondition: "Clip end, or 1 s after the first step lands.",
-    segmentation: "Movement onset from hip displacement; first step from estimated foot contacts.",
+    segmentation: "Movement onset: the hip leaving a still hold (set position included) and travelling away; first step from estimated foot contacts.",
     metrics: [...ACCEL, "reaction_time_ms"],
     optionalInputs: ["stimulus"],
-    abstainWhen: ["No still start", "Foot contacts below 25 Hz", "Lean angles outside a side view", "Reaction time without a verified stimulus"],
+    abstainWhen: ["No still start", "Tracking switching between people around the start", "Foot contacts below 25 Hz", "Lean angles outside a side view", "Distances from an angled camera", "Reaction time without a verified stimulus"],
   }),
   profile({
     id: "core.sprint-mechanics",

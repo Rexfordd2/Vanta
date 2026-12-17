@@ -353,6 +353,12 @@ export function analyzeAcceleration(ctx: MeasureContext, p: MeasurementProfile, 
   if (near && Math.abs(near.t - target) <= Math.max(ctx.maxGapMs, 1) && sameRun(ctx, onset.onset.t, near.t)) {
     put(out, scaled(ctx, M.hip_displacement_500ms, (near.v - onset.baseline.x) * dir, "distance", hx.length / Math.max(1, ctx.frames.length), [onset.onset.t, near.t]));
   } else put(out, abstained(M.hip_displacement_500ms, "event_not_observed", "No frame 0.5 s after onset without a gap."));
+  if (ctx.view === "oblique" || ctx.view === "frontal") {
+    // Filmed at an angle to the run, a distance in the picture is shortened by an unknown amount.
+    for (const id of ["first_step_displacement", "hip_displacement_500ms"] as const) {
+      if (out.metrics.get(id)?.status === "measured") put(out, abstained(M[id], "view_not_supported", "Distances are only read when the camera is side-on to the run."));
+    }
+  }
   if (p.metrics.includes("reaction_time_ms")) reaction(ctx, inputs, onset.onset, out);
   return out;
 }
