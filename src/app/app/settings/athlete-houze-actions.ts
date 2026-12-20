@@ -21,7 +21,12 @@ import {
   loadAthleteHouzeLinkConfig,
   normalizePairingCode,
 } from "@/lib/athlete-houze-link";
-import { athleteHouzeSharingEligibility } from "@/lib/athlete-houze-eligibility";
+import {
+  applyAgeGroupStep,
+  athleteHouzeSharingEligibility,
+  type AthleteHouzeIneligibleReason,
+} from "@/lib/athlete-houze-eligibility";
+import { AgeBandSchema, type AgeBand } from "@/lib/trust/age-band";
 import { FLAGS } from "@/config/feature-flags";
 
 export type AthleteHouzeSharingState = {
@@ -30,6 +35,10 @@ export type AthleteHouzeSharingState = {
   linkedAt: string | null;
   eligible: boolean;
   ineligibleReason: string | null;
+  /** Why sharing is blocked, so the card can offer the age-group step. */
+  ineligibleCode: AthleteHouzeIneligibleReason | null;
+  /** The age group on file, if any (used to fix it in the guardian step). */
+  ageBand: AgeBand | null;
 };
 
 export type AthleteHouzeActionResult =
@@ -53,7 +62,7 @@ async function requireUser() {
   return { supabase, user };
 }
 
-async function loadEligibility(
+async function loadAthleteSettings(
   supabase: Awaited<ReturnType<typeof createSupabaseServerComponentClient>>,
   userId: string
 ) {
@@ -62,7 +71,15 @@ async function loadEligibility(
     .select("settings")
     .eq("id", userId)
     .maybeSingle();
-  return athleteHouzeSharingEligibility(data?.settings ?? null);
+  return { exists: data !== null, settings: data?.settings ?? null };
+}
+
+async function loadEligibility(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerComponentClient>>,
+  userId: string
+) {
+  const { settings } = await loadAthleteSettings(supabase, userId);
+  return athleteHouzeSharingEligibility(settings);
 }
 
 function sharingAvailable(): boolean {
@@ -81,7 +98,13 @@ export async function getAthleteHouzeSharingAction(): Promise<AthleteHouzeSharin
     .select("status, linked_at")
     .eq("athlete_id", auth.user.id)
     .maybeSingle();
-  const eligibility = await loadEligibility(auth.supabase, auth.user.id);
+  const { settings } = await loadAthleteSettings(auth.supabase, auth.user.id);
+  const eligibility = athleteHouzeSharingEligibility(settings);
+  const bandOnFile = AgeBandSchema.safeParse(
+    settings && typeof settings === "object" && !Array.isArray(settings)
+      ? (settings as Record<string, unknown>).age_band
+      : null
+  );
   return {
     available: sharingAvailable(),
     status: link?.status === "linked"
@@ -92,6 +115,63 @@ export async function getAthleteHouzeSharingAction(): Promise<AthleteHouzeSharin
     linkedAt: link?.status === "linked" ? link.linked_at : null,
     eligible: eligibility.ok,
     ineligibleReason: eligibility.ok ? null : eligibility.message,
+    ineligibleCode: eligibility.ok ? null : eligibility.reason,
+    ageBand: bandOnFile.success ? bandOnFile.data : null,
+  };
+}
+
+/**
+ * Age-group step: records the athlete's age group (and, for 13 to 17, a parent
+ * or guardian's email and consent) in athlete_profiles.settings so the sharing
+ * rules can be checked. It never changes an age group that is already on file;
+ * see applyAgeGroupStep for the rules.
+ */
+export async function saveAthleteHouzeAgeGroupAction(
+  formData: FormData
+): Promise<AthleteHouzeActionResult> {
+  const auth = await requireUser();
+  if (!auth) return { ok: false, error: "Session expired. Please sign in again." };
+
+  const limit = checkRateLimit(auth.user.id, RATE_LIMITS.athleteHouzeLink);
+  if (!limit.allowed) {
+    return { ok: false, error: `Too many tries. Try again in ${limit.retryAfterSec}s.` };
+  }
+
+  const { exists, settings } = await loadAthleteSettings(auth.supabase, auth.user.id);
+  if (!exists) {
+    return {
+      ok: false,
+      error: "Save your profile above first, then add your age group.",
+    };
+  }
+
+  const step = applyAgeGroupStep(settings, {
+    ageBand: String(formData.get("ageBand") ?? "") as AgeBand,
+    guardianEmail: String(formData.get("guardianEmail") ?? ""),
+    guardianAttestation:
+      formData.get("guardianAttestation") === "on" ||
+      formData.get("guardianAttestation") === "true",
+  });
+  if (!step.ok) return { ok: false, error: step.error };
+
+  const { data: updated, error: writeError } = await auth.supabase
+    .from("athlete_profiles")
+    .update({ settings: step.settings })
+    .eq("id", auth.user.id)
+    .select("id");
+  if (writeError || !updated || updated.length === 0) {
+    if (writeError) {
+      console.error("[athlete-houze] age group write failed:", writeError.message);
+    }
+    return { ok: false, error: "Your age group couldn't be saved. Try again." };
+  }
+
+  const after = athleteHouzeSharingEligibility(step.settings);
+  return {
+    ok: true,
+    message: after.ok
+      ? "Age group saved. You can link Athlete Houze now."
+      : `Age group saved. ${after.message}`,
   };
 }
 

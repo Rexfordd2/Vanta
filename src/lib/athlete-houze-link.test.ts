@@ -6,7 +6,7 @@ import {
   loadAthleteHouzeLinkConfig,
   normalizePairingCode,
 } from "./athlete-houze-link";
-import { athleteHouzeSharingEligibility } from "./athlete-houze-eligibility";
+import { applyAgeGroupStep, athleteHouzeSharingEligibility } from "./athlete-houze-eligibility";
 
 const VANTA_USER = "00000000-0000-4000-8000-000000000777";
 const IDENTITY = "00000000-0000-4000-8000-000000000888";
@@ -132,5 +132,88 @@ describe("Athlete Houze sharing eligibility", () => {
     expect(athleteHouzeSharingEligibility({ age_band: "under_13", guardian_attestation_at: "x" }).ok).toBe(false);
     expect(athleteHouzeSharingEligibility(null).ok).toBe(false);
     expect(athleteHouzeSharingEligibility({ age_band: "adult" }).ok).toBe(false);
+  });
+});
+
+describe("Athlete Houze age-group step", () => {
+  const NOW = "2026-12-20T12:00:00.000Z";
+
+  it("says why sharing is blocked", () => {
+    expect(athleteHouzeSharingEligibility({})).toMatchObject({ ok: false, reason: "age_missing" });
+    expect(athleteHouzeSharingEligibility({ age_band: "under_13" })).toMatchObject({
+      ok: false,
+      reason: "under_13",
+    });
+    expect(athleteHouzeSharingEligibility({ age_band: "13_to_15" })).toMatchObject({
+      ok: false,
+      reason: "guardian_missing",
+    });
+  });
+
+  it("saves an adult's age group and keeps other settings", () => {
+    const result = applyAgeGroupStep(
+      { profile_sharing_enabled: false, theme: "dark" },
+      { ageBand: "18_plus" },
+      NOW,
+    );
+    expect(result).toEqual({
+      ok: true,
+      ageBand: "18_plus",
+      settings: {
+        profile_sharing_enabled: false,
+        theme: "dark",
+        age_band: "18_plus",
+        guardian_email: null,
+        guardian_attestation_at: null,
+      },
+    });
+    if (result.ok) expect(athleteHouzeSharingEligibility(result.settings)).toEqual({ ok: true });
+  });
+
+  it("needs a guardian's email and consent for 13 to 17", () => {
+    expect(applyAgeGroupStep({}, { ageBand: "16_to_17" }, NOW).ok).toBe(false);
+    expect(
+      applyAgeGroupStep({}, { ageBand: "16_to_17", guardianEmail: "not-an-email", guardianAttestation: true }, NOW).ok,
+    ).toBe(false);
+    expect(
+      applyAgeGroupStep({}, { ageBand: "13_to_15", guardianEmail: "parent@example.test" }, NOW).ok,
+    ).toBe(false);
+
+    const result = applyAgeGroupStep(
+      {},
+      { ageBand: "13_to_15", guardianEmail: " Parent@Example.test ", guardianAttestation: true },
+      NOW,
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      settings: { age_band: "13_to_15", guardian_email: "parent@example.test", guardian_attestation_at: NOW },
+    });
+    if (result.ok) expect(athleteHouzeSharingEligibility(result.settings)).toEqual({ ok: true });
+  });
+
+  it("records under 13 but sharing stays off", () => {
+    const result = applyAgeGroupStep({}, { ageBand: "under_13", guardianAttestation: true }, NOW);
+    expect(result).toMatchObject({ ok: true, settings: { age_band: "under_13", guardian_attestation_at: null } });
+    if (result.ok) {
+      expect(athleteHouzeSharingEligibility(result.settings)).toMatchObject({ ok: false, reason: "under_13" });
+    }
+  });
+
+  it("never changes an age group already on file", () => {
+    expect(applyAgeGroupStep({ age_band: "18_plus" }, { ageBand: "16_to_17" }, NOW).ok).toBe(false);
+    expect(applyAgeGroupStep({ age_band: "under_13" }, { ageBand: "18_plus" }, NOW).ok).toBe(false);
+    // A 13 to 17 athlete without consent can add consent, but not switch to 18 or older.
+    expect(applyAgeGroupStep({ age_band: "16_to_17" }, { ageBand: "18_plus" }, NOW).ok).toBe(false);
+    expect(
+      applyAgeGroupStep(
+        { age_band: "16_to_17" },
+        { ageBand: "16_to_17", guardianEmail: "parent@example.test", guardianAttestation: true },
+        NOW,
+      ).ok,
+    ).toBe(true);
+  });
+
+  it("rejects an unknown age group", () => {
+    expect(applyAgeGroupStep({}, { ageBand: "adult" as never }, NOW).ok).toBe(false);
   });
 });
