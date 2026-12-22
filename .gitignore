@@ -62,3 +62,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Claude Code skill and browser-check output
+.taste-skill/
+.playwright-cli/
