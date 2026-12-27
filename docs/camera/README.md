@@ -1,0 +1,110 @@
+# Camera integration status (Vanta)
+
+Last checked: 2026-12-27. Read this first before working on live camera games.
+Related: [movement contract v1](movement-contract-v1.md),
+[decisions](decisions.md), [release gates and device tests](release-gates.md).
+GameSpeed keeps the same set of documents in `docs/camera/`.
+
+## How to read the status columns
+
+Each level is separate. A later level is never claimed from an earlier one.
+
+1. **Code**: the code is on the branch named.
+2. **Tests**: the full automated checks passed (`npm run type-check`,
+   `npm run test`, `npm run lint`, `npm run build`).
+3. **Preview built**: Vercel reported a successful preview build for that commit.
+   This does not say which switches the preview has on.
+4. **Preview checked**: someone opened the preview with the switches on and the
+   game played.
+5. **Phone checked**: played on a real phone (iPhone Safari and Android Chrome).
+   Browser emulation does not count.
+6. **Production**: on main, released, and checked live.
+
+## Status
+
+| Work | Branch (commit) | Code | Tests | Preview built | Preview checked | Phone checked | Production |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Live camera capture fixes (PR #32) | `main` (9be3474) | yes | yes | yes | reported by Guy 12-26 | reported by Guy 12-26 | flag reported on by Guy 12-26; not checked here |
+| Collapse Runner (adults beta, practice) | `feat/collapse-runner` (65c2d1c) | yes | yes, 1,560 tests | yes | no | no | no |
+| Move on Cue (adults beta, practice) and Live Beat (nothing saved) | `feat/move-on-cue` (74b7bb4) | yes | yes, 1,577 tests | yes | no | no | no |
+| Movement contract v1 and these docs | `feat/movement-contract-v1` | see branch | see branch | see branch | no | no | no |
+| Live form coach | not started | no | no | no | no | no | no |
+| Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
+
+## Branch map
+
+```
+main (9be3474)
+└── feat/collapse-runner (65c2d1c)      Collapse Runner, shared live movement reader
+    └── feat/move-on-cue (74b7bb4)      Move on Cue, Live Beat, use-live-movement-camera hook
+        └── feat/movement-contract-v1   contract v1, shared fixtures, these docs
+```
+
+Each branch holds the one before it. Merge in this order. CI
+(`.github/workflows/ci.yml`) runs only on pushes to `main` and pull requests
+into `main`, so only the bottom pull request of the stack gets CI. The others
+get a Vercel preview build only. Run the full checks locally on each branch, or
+retarget each pull request to `main` after the one below it merges.
+
+Other open pull requests: #28 (Next.js security update) and #27 (stacked on
+#28) touch `package.json` and the lockfile. None of the camera branches change
+either file. #12 edits the same two capture docs that PR #32 changed.
+
+## Switch inventory
+
+All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
+`"true"` or `"1"` turns a switch on. Changing one needs a new build.
+
+| Switch | Default | Gates |
+| --- | --- | --- |
+| `NEXT_PUBLIC_ENABLE_GAME_MODE` | off | the whole Arena (`/app/arena`) |
+| `NEXT_PUBLIC_ENABLE_LIVE_CAMERA` | off | live camera capture on the grade screen; needed for live games |
+| `NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES` | off (added on `feat/collapse-runner`) | Collapse Runner, Move on Cue, Live Beat. On only when live camera is also on (`liveMovementGamesEnabled()`) |
+| `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
+| `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
+
+A preview needs all three of game mode, live camera and live movement games set
+for the Preview environment to show the live games.
+
+## Where the camera rules live
+
+- **Microphone and camera policy:** `next.config.ts` sends
+  `Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(self)`.
+  The microphone is blocked for the whole site. Live games ask for the camera
+  with `audio: false`.
+- **Adults only:** `src/lib/arena/adult-beta-access.ts`. A live game opens only
+  when the athlete's `settings.age_band` is `18_plus`. Unknown or under 18 sees
+  touch play instead. The server checks again before saving
+  (`loadAdultBetaAccess` in `src/app/app/arena-pack-actions.ts`).
+- **Scores:** live games save with `score_authority = 'practice'`. The database
+  check `challenge_attempts_score_authority_check` allows `legacy`, `pending`,
+  `server_analysis`, `server_local_device`, `server_copy` and `practice`, and
+  only `server_*` scores can enter Arena results (migration
+  `20261007200000_arena_prize_integrity.sql`, confirmed on the live database
+  2026-12-27). Live Beat saves nothing.
+- **Camera life:** `src/components/arena/use-live-movement-camera.ts` (Move on
+  Cue, Live Beat) and `collapse-runner-play-panel.tsx` (Collapse Runner) stop the
+  camera on stop, screen hidden, page left and unmount, and close the tracker.
+
+## Known blockers
+
+| Blocker | Why it matters | Who can clear it |
+| --- | --- | --- |
+| Age band is self-set | `athlete_profiles.settings` can be updated by the athlete (policy `athlete_profiles_update_self`, no column limit, no trigger), so `age_band` can be changed by the athlete. The adults-only gate trusts it. A database lock needs a migration. | Guy (deferred on 12-22) |
+| No phone test of the live games | Collapse Runner, Move on Cue and Live Beat have only automated tests | Guy, on a preview with the three switches on |
+| Preview switches unknown | The Vercel environment can't be read from here | Guy |
+| Production not checked from here | The production site can't be reached from the build environment | Guy |
+| Live form coach waits | Planned after the Collapse Runner phone test | Guy's phone test |
+| Voice cues on hold | The microphone stays off by Guy's rule of 12-27 | Guy |
+
+## Remaining queue, in order
+
+1. Movement contract v1 in both apps, with shared fixtures (this branch).
+2. Draft pull requests for the passing branches, bottom first.
+3. Guy's phone test of Collapse Runner, Move on Cue and Live Beat on a preview.
+4. Merge in branch order after review, then turn the live games switch on for
+   Preview, then Production, one step at a time.
+5. Live form coach (after the phone test).
+6. A slow-phone guard for live games (the capture overlay already has one).
+7. Database lock on the age band (needs Guy's yes and a migration).
+8. Voice cues, only if Guy lifts the microphone rule.
