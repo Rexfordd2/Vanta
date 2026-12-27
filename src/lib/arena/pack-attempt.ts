@@ -15,6 +15,11 @@ import {
   REACT_ROUND_COUNT,
   type ReactRoundOutcome,
 } from "@/lib/arena/react-game";
+import {
+  COLLAPSE_COURSE_VERSION,
+  COLLAPSE_RUN_SECONDS,
+  COLLAPSE_RUNNER_SLUG,
+} from "@/lib/arena/collapse-runner";
 import { ARENA_RULES_VERSION, ARENA_SCORING_VERSION } from "@/lib/arena/types";
 import type { ArenaMeasurementClass } from "@/lib/arena/types";
 
@@ -83,11 +88,17 @@ export function packComparableExtra(input: {
       };
     case "react":
       return { rounds: REACT_ROUND_COUNT };
+    case "collapse-runner":
+      return collapseComparableParts();
     default:
       return {
         movement: option?.exerciseType ?? "movement",
       };
   }
+}
+
+export function collapseComparableParts(): { course: string; seconds: number } {
+  return { course: COLLAPSE_COURSE_VERSION, seconds: COLLAPSE_RUN_SECONDS };
 }
 
 export function defaultPackMeasurementClass(slug: string): ArenaMeasurementClass {
@@ -125,17 +136,30 @@ export function buildArenaPackMeta(input: {
   return {
     gameSlug: game.slug,
     optionId: option?.id ?? null,
-    path: game.slug === REACT_GAME_SLUG ? "react" : "pack",
+    path:
+      game.slug === REACT_GAME_SLUG
+        ? "react"
+        : game.slug === COLLAPSE_RUNNER_SLUG
+          ? "live_movement"
+          : "pack",
     objective:
       game.slug === REACT_GAME_SLUG
         ? "reaction"
-        : game.scoringField === "rhythm"
-          ? "rhythm"
-          : "technique",
+        : game.slug === COLLAPSE_RUNNER_SLUG
+          ? "escape"
+          : game.scoringField === "rhythm"
+            ? "rhythm"
+            : "technique",
     loadClass: "bodyweight",
     exerciseType: option?.exerciseType ?? (game.slug === REACT_GAME_SLUG ? "reaction" : game.slug),
     movementId: option?.movementId ?? "landing-mechanics",
-    gameModeId: option?.gameModeId ?? (game.slug === "beat-drop" ? "just-lift" : game.slug),
+    gameModeId:
+      option?.gameModeId ??
+      (game.slug === "beat-drop"
+        ? "just-lift"
+        : game.slug === COLLAPSE_RUNNER_SLUG
+          ? "apocalyptic-training"
+          : game.slug),
     challengeId: option?.challengeId ?? null,
     targetBpm,
     matchId: input.matchId ?? null,
@@ -287,6 +311,7 @@ export function formatArenaBoardScore(gameSlug: string, score: number | null | u
     const medianMs = Math.max(0, Math.round(1_000 - score));
     return `${medianMs.toLocaleString("en-US")} ms`;
   }
+  if (gameSlug === COLLAPSE_RUNNER_SLUG) return `${Math.round(score).toLocaleString("en-US")} pts`;
   return Number.isInteger(score)
     ? score.toLocaleString("en-US")
     : score.toLocaleString("en-US", { maximumFractionDigits: 1 });

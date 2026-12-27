@@ -131,6 +131,16 @@ Code checks, covered by `src/tests/live-camera-signoff.test.ts` and `capture-cra
 
 Still needed before turning the flag on: the real-device pass in `VANTA_CV_VALIDATION_MATRIX.md` (iOS Safari, Android Chrome, desktop Chrome/Safari; permission deny then allow; background the tab mid-record; open/close the camera 10 times), then set `NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true` in a preview deploy first.
 
+## Live movement games (Collapse Runner beta)
+
+| Flag | Env | Default |
+|------|-----|---------|
+| `FLAGS.liveMovementGames` | `NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES` | **false** |
+
+Only live when game mode, `liveCamera` and this flag are all on. Collapse Runner (`/app/arena/games/collapse-runner`) reads lane, jump and squat from the live camera on the phone (`src/lib/capture/live-movement.ts`); nothing is recorded or uploaded. The course is built from the attempt id; the phone reports one outcome per obstacle and the server rebuilds the course, checks the outcomes, lives, shield window and its own clock, and scores the run (`src/lib/arena/collapse-runner.ts`).
+
+Beta limits: athletes whose `athlete_profiles.settings.age_band` is `18_plus` only (checked on start and on save; a missing age band is refused), solo only, kept off featured lists, events, parties and challenges. Runs save with `score_authority = 'practice'`, so they are not ranked. Ranked play would need the `challenge_attempts` integrity trigger to accept this game (it limits `server_local_device` to React).
+
 ## Metrics (no PII)
 
 Emitted via `emitAnalysisMetric` / client `track`:

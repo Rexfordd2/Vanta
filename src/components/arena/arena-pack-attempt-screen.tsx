@@ -18,6 +18,7 @@ import {
   type ReactRoundOutcome,
 } from "@/lib/arena/react-game";
 import { arenaPackResultHref } from "@/lib/arena/pack-attempt";
+import { CollapseRunnerPlayPanel } from "@/components/arena/collapse-runner-play-panel";
 
 type ReactPhase = "idle" | "wait" | "go" | "result";
 
@@ -35,7 +36,7 @@ export function ArenaPackAttemptScreen({
   const [gameName, setGameName] = useState(gameSlug);
   const [captureHref, setCaptureHref] = useState<string | null>(null);
   const [repCaptureId, setRepCaptureId] = useState<string | null>(null);
-  const [playKind, setPlayKind] = useState<"camera" | "react">("camera");
+  const [playKind, setPlayKind] = useState<"camera" | "react" | "collapse_runner">("camera");
   const [instructions, setInstructions] = useState("");
 
   useEffect(() => {
@@ -89,6 +90,12 @@ export function ArenaPackAttemptScreen({
             onDone={() =>
               router.push(arenaPackResultHref("react", attemptId))
             }
+          />
+        ) : null}
+        {playKind === "collapse_runner" && !loading && !error ? (
+          <CollapseRunnerPlayPanel
+            attemptId={attemptId}
+            onDone={() => router.push(arenaPackResultHref("collapse-runner", attemptId))}
           />
         ) : null}
         {playKind === "camera" && captureHref ? (

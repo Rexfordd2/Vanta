@@ -3,6 +3,7 @@ import type { Route } from "next";
 import Link from "next/link";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { ArenaFeaturedGames } from "@/components/arena/arena-featured-games";
+import type { ArenaFeaturedGame } from "@/lib/arena/featured-games";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ArenaScoreChip } from "@/components/arena/arena-score-chip";
@@ -294,7 +295,9 @@ export function ArenaHomeScreen({
   matches = [],
   partyResults = [],
   loadError,
+  adultBetaGames = [],
 }: {
+  adultBetaGames?: ArenaFeaturedGame[];
   snapshot: ArenaHomeSnapshot;
   matches?: ArenaRecentMatchItem[];
   partyResults?: ArenaRecentPartyItem[];
@@ -364,7 +367,7 @@ export function ArenaHomeScreen({
           />
         </section>
 
-        <ArenaFeaturedGames />
+        <ArenaFeaturedGames adultBetaGames={adultBetaGames} />
 
         {loadError ? (
           <Card flush className="border-signal-red/30">

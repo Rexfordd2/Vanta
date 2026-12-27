@@ -46,9 +46,12 @@ function ChoiceButton({
 export function ArenaPackHubScreen({
   gameSlug,
   records,
+  blockedMessage = null,
 }: {
   gameSlug: ArenaPackSlug;
   records: { label: string; score: number; comparableKey: string }[];
+  /** Set when this athlete may not play (adults-only beta). */
+  blockedMessage?: string | null;
 }) {
   const router = useRouter();
   const game = getArenaGameDefinition(gameSlug);
@@ -128,6 +131,11 @@ export function ArenaPackHubScreen({
           </div>
         </Card>
 
+        {blockedMessage ? (
+          <Card flush>
+            <p className="p-5 text-sm text-fg-muted">{blockedMessage}</p>
+          </Card>
+        ) : (
         <Button
           type="button"
           variant="primary"
@@ -150,6 +158,7 @@ export function ArenaPackHubScreen({
         >
           {pending ? "Starting…" : "Start"}
         </Button>
+        )}
         {error ? <p className="text-sm text-signal-red">{error}</p> : null}
 
         <section className="space-y-3">
@@ -170,6 +179,10 @@ export function ArenaPackHubScreen({
                     {gameSlug === "react" ? (
                       <p className="font-mono text-sm tabular-nums text-fg">
                         {Math.max(0, Math.round(1_000 - record.score))} ms
+                      </p>
+                    ) : gameSlug === "collapse-runner" ? (
+                      <p className="font-mono text-sm tabular-nums text-fg">
+                        {Math.round(record.score)} pts
                       </p>
                     ) : (
                       <ScoreChip score={record.score} size="xs" />

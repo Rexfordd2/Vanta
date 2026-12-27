@@ -5,6 +5,7 @@ import { isArenaPackSlug } from "@/lib/arena/game-definition";
 import { getArenaGameDefinition } from "@/lib/arena/game-pack";
 import { listPersonalChallengeAttemptsAction } from "@/app/app/actions";
 import { parseArenaPackMeta, pickArenaPackScore } from "@/lib/arena/pack-attempt";
+import { getArenaAdultBetaAccessAction } from "@/app/app/arena-pack-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,17 @@ export default async function ArenaPackGamePage({ params }: Props) {
   if (!isArenaPackSlug(gameSlug) || gameSlug === "just-lift") notFound();
   const game = getArenaGameDefinition(gameSlug);
   if (!game || game.availability !== "live") notFound();
+
+  let blockedMessage: string | null = null;
+  if (game.audience === "adults_beta") {
+    if (FLAGS.demoMode) notFound();
+    try {
+      const access = await getArenaAdultBetaAccessAction();
+      if (!access.allowed) blockedMessage = access.message;
+    } catch {
+      notFound();
+    }
+  }
 
   let records: { label: string; score: number; comparableKey: string }[] = [];
   if (!FLAGS.demoMode) {
@@ -54,5 +66,7 @@ export default async function ArenaPackGamePage({ params }: Props) {
     }
   }
 
-  return <ArenaPackHubScreen gameSlug={gameSlug} records={records} />;
+  return (
+    <ArenaPackHubScreen gameSlug={gameSlug} records={records} blockedMessage={blockedMessage} />
+  );
 }

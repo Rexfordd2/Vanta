@@ -28,6 +28,7 @@ import {
 import {
   arenaPackPlayHref,
   buildArenaPackMeta,
+  collapseComparableParts,
   findPreviousPackBest,
   packAttemptName,
   packPersonalBestStatus,
@@ -45,6 +46,14 @@ import {
   type ReactRoundOutcome,
 } from "@/lib/arena/react-game";
 import { buildValidArenaResult } from "@/lib/arena/result-validity";
+import { adultBetaAccess, ageBandFromSettings, type AdultBetaAccess } from "@/lib/arena/adult-beta-access";
+import {
+  COLLAPSE_RUNNER_SLUG,
+  adjudicateCollapseRun,
+  sanitizeCollapseReport,
+  type CollapseOutcome,
+  type CollapseRunSummary,
+} from "@/lib/arena/collapse-runner";
 import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import type {
@@ -96,6 +105,10 @@ type PackRaw = {
       medianMs: number | null;
       rankingScore: number | null;
     };
+    collapse?: {
+      outcomes: CollapseOutcome[];
+      summary: CollapseRunSummary;
+    };
   };
 };
 
@@ -114,6 +127,28 @@ async function getAuthenticatedUser() {
     throw new Error("Not authenticated");
   }
   return { supabase, user };
+}
+
+async function loadAdultBetaAccess(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerComponentClient>>,
+  userId: string
+): Promise<AdultBetaAccess> {
+  try {
+    const { data } = await supabase
+      .from("athlete_profiles")
+      .select("settings")
+      .eq("id", userId)
+      .maybeSingle();
+    return adultBetaAccess(ageBandFromSettings(data?.settings));
+  } catch {
+    return adultBetaAccess(null);
+  }
+}
+
+/** Whether the signed-in athlete may open an adults-only beta game. */
+export async function getArenaAdultBetaAccessAction(): Promise<AdultBetaAccess> {
+  const { supabase, user } = await getAuthenticatedUser();
+  return loadAdultBetaAccess(supabase, user.id);
 }
 
 function packSlug(meta: ArenaPackMeta): string {
@@ -139,11 +174,13 @@ function displayPackScore(gameSlug: string, score: number | null, medianMs: numb
     return `${medianMs.toLocaleString("en-US")} ms`;
   }
   if (score == null) return "—";
+  if (gameSlug === COLLAPSE_RUNNER_SLUG) return `${Math.round(score)} pts`;
   return Number.isInteger(score) ? String(score) : score.toFixed(1);
 }
 
 function comparablePartsForMeta(meta: ArenaPackMeta): Record<string, string | number | null | undefined> {
   if (meta.gameSlug === "react") return { rounds: 5 };
+  if (meta.gameSlug === "collapse-runner") return collapseComparableParts();
   if (meta.gameSlug === "flight" || meta.gameSlug === "launch") {
     return { movement: meta.movementId, component: meta.optionId };
   }
@@ -230,6 +267,13 @@ export async function startArenaPackAttemptAction(input: {
   const game = getArenaGameDefinition(gameSlug);
   if (!game || game.availability !== "live") {
     return { ok: false, error: "This game is not live." };
+  }
+  if (game.audience === "adults_beta") {
+    if (input.matchId || input.roomId || input.eventId) {
+      return { ok: false, error: "This beta game is solo play only." };
+    }
+    const access = await loadAdultBetaAccess(supabase, user.id);
+    if (!access.allowed) return { ok: false, error: access.message };
   }
   const meta = buildArenaPackMeta({
     gameSlug,
@@ -348,7 +392,7 @@ export type ArenaPackAttemptView = {
   gameName: string;
   challengeName: string;
   captureHref: string | null;
-  playKind: "camera" | "react";
+  playKind: "camera" | "react" | "collapse_runner";
   repCaptureId: string | null;
   status: string;
   instructions: string;
@@ -378,7 +422,12 @@ export async function getArenaPackAttemptAction(
     captureHref: isArenaCameraGameSlug(meta.gameSlug)
       ? captureHrefForPack(meta, data.id)
       : null,
-    playKind: meta.gameSlug === "react" ? "react" : "camera",
+    playKind:
+      meta.gameSlug === "react"
+        ? "react"
+        : meta.gameSlug === COLLAPSE_RUNNER_SLUG
+          ? "collapse_runner"
+          : "camera",
     repCaptureId: data.rep_capture_id ?? raw.repCaptureId ?? null,
     status: raw.status ?? "capturing",
     instructions: game.instructions,
@@ -650,6 +699,35 @@ export async function finalizeArenaPackAttemptAction(
     return { ok: true, status: "pending", attemptId, repCaptureId: null };
   }
 
+  if (meta.gameSlug === COLLAPSE_RUNNER_SLUG) {
+    const collapse = raw.arena?.collapse;
+    if (raw.status === "complete" && collapse) {
+      const valid = buildValidArenaResult({
+        gameSlug: COLLAPSE_RUNNER_SLUG,
+        score: collapse.summary.score,
+        measurementClass: "camera_estimated",
+        scoringVersion: meta.scoringVersion,
+        rulesVersion: meta.rulesVersion,
+        challengeAttemptId: row.id,
+        comparableKeyParts: collapseComparableParts(),
+      });
+      if (!valid.ok) return { ok: false, error: "Could not read this run." };
+      const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+      return {
+        ok: true,
+        status: "complete",
+        result: collapseResultView({
+          row,
+          meta,
+          valid,
+          summary: collapse.summary,
+          previousBest: previousBest?.score ?? null,
+        }),
+      };
+    }
+    return { ok: true, status: "pending", attemptId, repCaptureId: null };
+  }
+
   const captureHref = captureHrefForPack(meta, attemptId);
   if (row.score_status === "finalized") {
     try {
@@ -850,6 +928,130 @@ export async function persistReactArenaAttemptAction(input: {
     arenaMeasurementLabel(valid.measurementClass),
   ].join("\n");
   return { ok: true, status: "complete", result };
+}
+
+function collapseResultView(input: {
+  row: ChallengeAttemptRow;
+  meta: ArenaPackMeta;
+  valid: Extract<ReturnType<typeof buildValidArenaResult>, { ok: true }>;
+  summary: CollapseRunSummary;
+  previousBest: number | null;
+}): ArenaPackResultView {
+  const result = packResultView({
+    row: input.row,
+    meta: input.meta,
+    valid: input.valid,
+    previousBest: input.previousBest,
+    captureHref: null,
+    medianMs: null,
+    techniqueScore: null,
+  });
+  const { summary } = input;
+  result.measurementLabel = "Practice · camera estimate";
+  result.canChallenge = false;
+  result.shareText = [
+    "VANTA ARENA · COLLAPSE RUNNER",
+    summary.escaped
+      ? `Escaped with ${summary.livesLeft} ${summary.livesLeft === 1 ? "life" : "lives"} left`
+      : `Caught at ${Math.round(summary.survivedSec)} s`,
+    `${summary.cleared} obstacles cleared · ${Math.round(summary.score)} pts`,
+  ].join("\n");
+  return result;
+}
+
+/**
+ * Saves a Collapse Runner run. The phone sends what happened at each
+ * obstacle; the server rebuilds the course from the attempt id, checks the
+ * report against the rules and its own clock, and scores it. During the beta
+ * a run is saved as practice: it is not ranked and cannot start a challenge.
+ */
+export async function persistCollapseRunnerAttemptAction(input: {
+  attemptId: string;
+  report: unknown;
+}): Promise<{ ok: true; status: "complete"; result: ArenaPackResultView } | { ok: false; error: string }> {
+  const report = sanitizeCollapseReport(input.report);
+  if (!report) return { ok: false, error: "This run could not be read. Start a new run." };
+
+  const { supabase, user } = await getAuthenticatedUser();
+  const access = await loadAdultBetaAccess(supabase, user.id);
+  if (!access.allowed) return { ok: false, error: access.message };
+
+  const { data: row } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", input.attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!row) return { ok: false, error: "Attempt not found." };
+  if (row.score_status && row.score_status !== "pending") {
+    return { ok: false, error: "This run is already saved. Start a new run." };
+  }
+  const raw = parseRaw(row.raw_output);
+  const meta = parseArenaPackMeta(raw as Record<string, unknown>);
+  if (!meta || meta.gameSlug !== COLLAPSE_RUNNER_SLUG) {
+    return { ok: false, error: "This attempt is not a Collapse Runner run." };
+  }
+
+  const adjudicated = adjudicateCollapseRun(row.id, report, {
+    startedAtMs: new Date(row.created_at).getTime(),
+    submittedAtMs: Date.now(),
+  });
+  if (!adjudicated.ok) {
+    return { ok: false, error: "This run could not be checked against the course. Start a new run." };
+  }
+  const { summary, outcomes } = adjudicated;
+
+  const valid = buildValidArenaResult({
+    gameSlug: COLLAPSE_RUNNER_SLUG,
+    score: summary.score,
+    measurementClass: "camera_estimated",
+    scoringVersion: meta.scoringVersion,
+    rulesVersion: meta.rulesVersion,
+    challengeAttemptId: row.id,
+    comparableKeyParts: collapseComparableParts(),
+  });
+  if (!valid.ok) return { ok: false, error: "Could not save this run." };
+
+  const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+  const nowIso = new Date().toISOString();
+  const { error: persistError } = await getServerScoreWriter(supabase)
+    .from("challenge_attempts")
+    .update({
+      movement_score: valid.score,
+      confidence: 1,
+      source: "heuristic",
+      score_authority: "practice",
+      score_status: "finalized",
+      raw_output: {
+        ...raw,
+        schema: "training_game_attempt_v1",
+        status: "complete",
+        completedAt: nowIso,
+        totalScore: valid.score,
+        arena: {
+          ...meta,
+          comparableKey: valid.comparableKey,
+          measurementClass: valid.measurementClass,
+          collapse: { outcomes, summary },
+        },
+      } as Json,
+      updated_at: nowIso,
+    })
+    .eq("id", row.id)
+    .eq("athlete_id", user.id);
+  if (persistError) return { ok: false, error: "Could not save this run." };
+
+  return {
+    ok: true,
+    status: "complete",
+    result: collapseResultView({
+      row,
+      meta,
+      valid,
+      summary,
+      previousBest: previousBest?.score ?? null,
+    }),
+  };
 }
 
 export async function issueArenaPackChallengeAction(input: { attemptId: string }) {

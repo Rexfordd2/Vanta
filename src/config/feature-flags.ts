@@ -11,6 +11,7 @@
  *   NEXT_PUBLIC_ENABLE_GAME_MODE=true
  *   NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true — opt-in live record (off by default)
  *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
+ *   NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES=true — adults-only live camera Arena games (needs live camera too)
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -59,6 +60,14 @@ export interface FeatureFlags {
    * Default: false
    */
   liveCamera: boolean;
+
+  /**
+   * Live movement games: Arena games played with the live camera in real time
+   * (Collapse runner first). Adults-only beta. Only takes effect when liveCamera
+   * is also on. Nothing is recorded; runs save as practice and are not ranked.
+   * Default: false
+   */
+  liveMovementGames: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -68,7 +77,13 @@ export const FLAGS: FeatureFlags = {
   gameMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_GAME_MODE, false),
   clientPoseExtraction: envBoolValue(process.env.NEXT_PUBLIC_CLIENT_POSE, true),
   liveCamera: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_CAMERA, false),
+  liveMovementGames: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES, false),
 };
+
+/** Live movement games need both the live camera and their own switch. */
+export function liveMovementGamesEnabled(flags: Pick<FeatureFlags, "liveCamera" | "liveMovementGames"> = FLAGS): boolean {
+  return flags.liveCamera && flags.liveMovementGames;
+}
 
 /**
  * Server-side only flags (not prefixed with NEXT_PUBLIC_).

@@ -1,5 +1,5 @@
 import type { Route } from "next";
-import { listLiveArenaGamePack } from "@/lib/arena/game-pack";
+import { listAdultBetaArenaGames, listLiveArenaGamePack } from "@/lib/arena/game-pack";
 
 export type ArenaGameAvailability = "live" | "coming";
 
@@ -40,4 +40,15 @@ export function getArenaFeaturedGame(slug: string): ArenaFeaturedGame | null {
 
 export function isLiveArenaGame(slug: string): boolean {
   return getArenaFeaturedGame(slug)?.availability === "live";
+}
+
+/** Adults-only beta games as cards; show them only to athletes 18 and over. */
+export function listAdultBetaFeaturedGames(): ArenaFeaturedGame[] {
+  return listAdultBetaArenaGames().map((game) => ({
+    slug: game.slug,
+    name: game.name,
+    summary: game.description,
+    availability: "live" as const,
+    href: game.href,
+  }));
 }

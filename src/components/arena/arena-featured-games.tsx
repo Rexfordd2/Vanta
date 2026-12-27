@@ -57,8 +57,11 @@ function ComingGameCard({ game }: { game: ArenaFeaturedGame }) {
 
 export function ArenaFeaturedGames({
   showComing = false,
+  adultBetaGames = [],
 }: {
   showComing?: boolean;
+  /** Adults-only beta games; the page passes these only to athletes 18 and over. */
+  adultBetaGames?: ArenaFeaturedGame[];
 }) {
   const live = listLiveArenaGames();
   const coming = showComing ? listComingArenaGames() : [];
@@ -73,6 +76,9 @@ export function ArenaFeaturedGames({
       </h2>
       <div className="grid grid-cols-1 gap-3">
         {live.map((game) => (
+          <LiveGameCard key={game.slug} game={game} />
+        ))}
+        {adultBetaGames.map((game) => (
           <LiveGameCard key={game.slug} game={game} />
         ))}
         {coming.map((game) => (

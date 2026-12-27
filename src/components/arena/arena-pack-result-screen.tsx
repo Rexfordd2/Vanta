@@ -161,6 +161,11 @@ export function ArenaPackResultScreen({
                     {result.displayScore}
                   </p>
                 ) : null}
+                {result.gameSlug === "collapse-runner" ? (
+                  <p className="font-mono text-sm text-fg-subtle">
+                    {result.shareText.split("\n").slice(1, 3).join(" · ")}
+                  </p>
+                ) : null}
                 <p className="text-sm text-fg-muted">{result.challengeName}</p>
                 <p className="text-xs text-fg-subtle">
                   {result.measurementLabel}
