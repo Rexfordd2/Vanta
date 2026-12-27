@@ -22,7 +22,7 @@ Status values: **Pass** / **Fail→Review** / **N/A** / **Limited**.
 | Low confidence after scoring | Score held; coach banner; **not** `graded` | Not published | Manual review |
 | Manual-review routing | Coach queue | Coach may publish | Coach |
 | No synthetic result (no frames) | Score 0, empty metrics, Ungraded | **Forbidden to invent** | Manual review |
-| Repeated mount/unmount (live overlay when enabled) | No restart-loop crash; dispose landmarker | N/A | Cleanup verified in tests |
+| Repeated mount/unmount (live overlay when enabled) | No restart-loop crash; dispose landmarker | N/A | Cleanup verified in tests (`live-camera-signoff.test.ts`); real-device pass pending |
 | Duplicate analysis trigger | Pipeline skips terminal / recent duplicate | Idempotent | No double write |
 | Phase proxy unresolved | Score uses existing metric window; phase evidence marked incomplete | No new phase-based score | Review/validation evidence only |
 | Irregular frame timestamps | Temporal diagnostics marked review/insufficient; interval confidence reduced/zeroed | Existing metric path only | Do not use temporal feature for scoring |

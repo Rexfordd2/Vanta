@@ -29,7 +29,9 @@ let videoSingleton: Promise<Landmarker | null> | null = null;
 let imageSingleton: Promise<Landmarker | null> | null = null;
 let videoInstance: Landmarker | null = null;
 let imageInstance: Landmarker | null = null;
-let landmarkerInitGeneration = 0;
+/** Bumped on dispose so in-flight inits for that mode close themselves. */
+let videoInitGeneration = 0;
+let imageInitGeneration = 0;
 
 function wasmBaseUrl(): string {
   const custom = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim();
@@ -67,6 +69,10 @@ async function verifyMediapipeAssetsReachable(): Promise<boolean> {
   }
 }
 
+function currentGeneration(runningMode: PoseLandmarkerRunningMode): number {
+  return runningMode === "VIDEO" ? videoInitGeneration : imageInitGeneration;
+}
+
 async function createLandmarker(
   runningMode: PoseLandmarkerRunningMode,
   generation: number
@@ -82,7 +88,7 @@ async function createLandmarker(
     const base = wasmBaseUrl();
     const modelPath = modelAssetPath();
     const fileset = await FilesetResolver.forVisionTasks(base);
-    if (generation !== landmarkerInitGeneration) return null;
+    if (generation !== currentGeneration(runningMode)) return null;
 
     async function create(delegate: "CPU" | "GPU") {
       return PoseLandmarker.createFromOptions(fileset, {
@@ -101,7 +107,7 @@ async function createLandmarker(
 
     try {
       const lm = await create("GPU");
-      if (generation !== landmarkerInitGeneration) {
+      if (generation !== currentGeneration(runningMode)) {
         try {
           lm.close();
         } catch {
@@ -118,7 +124,7 @@ async function createLandmarker(
     } catch {
       captureDebug("pose_landmarker_gpu_failed", { runningMode });
       const lm = await create("CPU");
-      if (generation !== landmarkerInitGeneration) {
+      if (generation !== currentGeneration(runningMode)) {
         try {
           lm.close();
         } catch {
@@ -146,11 +152,12 @@ async function createLandmarker(
 export async function getPoseLandmarker(): Promise<Landmarker | null> {
   if (typeof window === "undefined") return null;
   if (!videoSingleton) {
-    const generation = landmarkerInitGeneration;
+    const generation = videoInitGeneration;
     captureDebug("pose_landmarker_loading", { runningMode: "VIDEO" });
     videoSingleton = (async () => {
       const lm = await createLandmarker("VIDEO", generation);
-      videoInstance = lm;
+      // A dispose during init must not clobber a newer session's instance.
+      if (generation === videoInitGeneration) videoInstance = lm;
       return lm;
     })();
   }
@@ -164,11 +171,11 @@ export async function getPoseLandmarker(): Promise<Landmarker | null> {
 export async function getPoseLandmarkerForImage(): Promise<Landmarker | null> {
   if (typeof window === "undefined") return null;
   if (!imageSingleton) {
-    const generation = landmarkerInitGeneration;
+    const generation = imageInitGeneration;
     captureDebug("pose_landmarker_loading", { runningMode: "IMAGE" });
     imageSingleton = (async () => {
       const lm = await createLandmarker("IMAGE", generation);
-      imageInstance = lm;
+      if (generation === imageInitGeneration) imageInstance = lm;
       return lm;
     })();
   }
@@ -227,22 +234,40 @@ export async function warmPoseLandmarkerForImage(
   }
 }
 
+function closeLandmarker(instance: Landmarker | null) {
+  if (!instance) return;
+  try {
+    instance.close();
+  } catch (error) {
+    captureDebugError("pose_landmarker_dispose_failed", error);
+  }
+}
+
+/**
+ * Release only the live VIDEO landmarker (live camera overlay unmount).
+ * Leaves the IMAGE landmarker used by upload sampling untouched.
+ */
+export function disposeVideoPoseLandmarker(): void {
+  videoInitGeneration += 1;
+  closeLandmarker(videoInstance);
+  videoInstance = null;
+  videoSingleton = null;
+  captureDebug("pose_landmarker_disposed", { runningMode: "VIDEO" });
+}
+
+/** Release only the IMAGE landmarker (upload sampling). */
+export function disposeImagePoseLandmarker(): void {
+  imageInitGeneration += 1;
+  closeLandmarker(imageInstance);
+  imageInstance = null;
+  imageSingleton = null;
+  captureDebug("pose_landmarker_disposed", { runningMode: "IMAGE" });
+}
+
 /** Release MediaPipe resources for the current session (safe no-op when none loaded). */
 export function disposePoseLandmarker(): void {
-  landmarkerInitGeneration += 1;
-  for (const instance of [videoInstance, imageInstance]) {
-    if (!instance) continue;
-    try {
-      instance.close();
-    } catch (error) {
-      captureDebugError("pose_landmarker_dispose_failed", error);
-    }
-  }
-  videoInstance = null;
-  imageInstance = null;
-  videoSingleton = null;
-  imageSingleton = null;
-  captureDebug("pose_landmarker_disposed");
+  disposeVideoPoseLandmarker();
+  disposeImagePoseLandmarker();
 }
 
 /** Reset singleton (tests only). */

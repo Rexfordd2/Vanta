@@ -163,7 +163,7 @@ describe("capture joint map overlay wiring", () => {
   });
 
   it("checklist statuses update from readiness/joint map data", () => {
-    expect(liveCaptureSource).toContain("onSnapshotChange={setReadinessSnapshot}");
+    expect(liveCaptureSource).toContain("onSnapshotChange={handleReadinessSnapshotChange}");
     expect(liveCaptureSource).toContain("onPoseChange={handlePoseChange}");
   });
 });

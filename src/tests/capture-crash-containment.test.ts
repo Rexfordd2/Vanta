@@ -87,7 +87,7 @@ describe("capture crash containment wiring", () => {
   it("cancels RAF/intervals and disposes pose landmarker on unmount", () => {
     expect(jointOverlaySource).toContain("cancelAnimationFrame");
     expect(jointOverlaySource).toContain("clearInterval");
-    expect(jointOverlaySource).toContain("disposePoseLandmarker");
+    expect(jointOverlaySource).toContain("disposeVideoPoseLandmarker");
     expect(liveCaptureSource).toContain("activeSessionRef.current.release");
   });
 

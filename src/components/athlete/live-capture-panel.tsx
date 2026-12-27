@@ -58,6 +58,11 @@ import {
   reduceCaptureSessionState,
 } from "@/lib/capture/capture-session-machine";
 import { captureDebug, captureDebugError } from "@/lib/capture/capture-debug";
+import {
+  createSnapshotGate,
+  jointMapSnapshotKey,
+  readinessSnapshotKey,
+} from "@/lib/capture/live-capture-throttle";
 
 type UploadSource = "record" | "upload";
 
@@ -157,6 +162,16 @@ export function LiveCapturePanel({
   const captureBpmRef = useRef<number>(sanitizeMetronomeBpm(targetBpm ?? 60));
   const autoStartRequestedRef = useRef(false);
   const poseSnapshotRef = useRef<JointMapPoseSnapshot | null>(null);
+  const mountedRef = useRef(true);
+  /** Increments per camera request so a late or superseded stream is released. */
+  const startRequestIdRef = useRef(0);
+  const startInFlightRef = useRef(false);
+  /** Latest handler for an outside camera stop; reassigned each render. */
+  const trackEndedRef = useRef<() => void>(() => {});
+  const poseGateRef = useRef(createSnapshotGate(jointMapSnapshotKey, 1000));
+  const readinessGateRef = useRef(
+    createSnapshotGate<CaptureReadinessSnapshot>(readinessSnapshotKey, 2000)
+  );
   const manifestRef = useRef<CaptureSessionManifest>(
     createCaptureSessionManifest({
       source: "record",
@@ -201,6 +216,7 @@ export function LiveCapturePanel({
   const [enhancementsFailed, setEnhancementsFailed] = useState(false);
 
   const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "light");
+  const setRhythmBpm = rhythm.setBpm;
   const rhythmSoundActive =
     rhythm.soundMode === "light" || rhythm.soundStatus === "on";
 
@@ -241,9 +257,11 @@ export function LiveCapturePanel({
   useEffect(() => {
     captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
     if (targetBpm != null) {
-      rhythm.setBpm(sanitizeMetronomeBpm(targetBpm));
+      setRhythmBpm(sanitizeMetronomeBpm(targetBpm));
     }
-  }, [targetBpm, rhythm]);
+    // Depend on the stable setter, not the hook result object (a new object
+    // every render), so the metronome is not rebuilt on every render.
+  }, [targetBpm, setRhythmBpm]);
 
   useEffect(() => {
     onSoundStatusChange?.(rhythm.soundStatus);
@@ -258,15 +276,29 @@ export function LiveCapturePanel({
       (capture.phase === "ready" || capture.phase === "recording") &&
       videoRef.current
     ) {
-      videoRef.current.srcObject = capture.session.stream;
+      const video = videoRef.current;
+      if (video.srcObject !== capture.session.stream) {
+        video.srcObject = capture.session.stream;
+        void video.play().catch((error) => {
+          captureDebugError("video_play_failed", error);
+        });
+        captureDebug("stream_started");
+      }
       activeSessionRef.current = capture.session;
-      void videoRef.current.play().catch((error) => {
-        captureDebugError("video_play_failed", error);
-      });
-      captureDebug("stream_started");
-      return;
+      // The OS can end the camera track (another app takes it, the tab is
+      // backgrounded on iOS, a USB camera is unplugged). Our own release()
+      // does not fire "ended", so this only catches outside stops.
+      const tracks = capture.session.stream.getVideoTracks();
+      const onEnded = () => trackEndedRef.current();
+      tracks.forEach((t) => t.addEventListener("ended", onEnded));
+      return () => {
+        tracks.forEach((t) => t.removeEventListener("ended", onEnded));
+      };
     }
     activeSessionRef.current = null;
+    if (videoRef.current && capture.phase === "idle") {
+      videoRef.current.srcObject = null;
+    }
   }, [capture]);
 
   useEffect(() => {
@@ -282,12 +314,18 @@ export function LiveCapturePanel({
   }, [isRecording, capture]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      // Invalidate any camera request still waiting on permission.
+      startRequestIdRef.current += 1;
       if (countdownTimerRef.current) {
         clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
       }
       if (activeSessionRef.current) {
         activeSessionRef.current.release();
+        activeSessionRef.current = null;
       }
       rhythm.reset();
     };
@@ -338,6 +376,12 @@ export function LiveCapturePanel({
   }, [autoStartCamera, busy, capture.phase]);
 
   async function handleStart() {
+    if (startInFlightRef.current) return;
+    if (capture.phase === "ready" || capture.phase === "recording") return;
+    startInFlightRef.current = true;
+    const requestId = ++startRequestIdRef.current;
+    poseGateRef.current.reset();
+    readinessGateRef.current.reset();
     setCaptureError(null);
     setEnhancementsFailed(false);
     setJointMapStatus("idle");
@@ -347,13 +391,27 @@ export function LiveCapturePanel({
     dispatchCapture({ type: "request" });
     try {
       const session = await requestLiveCaptureSession();
+      if (!mountedRef.current || requestId !== startRequestIdRef.current) {
+        // Panel closed (or a newer request started) while the permission
+        // prompt was open: turn the camera straight back off.
+        session.release();
+        captureDebug("camera_stream_released_stale");
+        return;
+      }
       captureDebug("camera_permission_granted");
+      // Track immediately so unmount before the next effect still releases it.
+      activeSessionRef.current = session;
       dispatchCapture({ type: "ready", session });
     } catch (err) {
+      if (!mountedRef.current || requestId !== startRequestIdRef.current) return;
       const code = (err as { code?: LiveCaptureErrorCode }).code ?? "camera_unavailable";
       captureDebugError("camera_start_failed", err, { code });
       setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
       dispatchCapture({ type: "reset" });
+    } finally {
+      if (requestId === startRequestIdRef.current) {
+        startInFlightRef.current = false;
+      }
     }
   }
 
@@ -366,6 +424,7 @@ export function LiveCapturePanel({
       clearInterval(countdownTimerRef.current);
     }
 
+    const session = capture.session;
     let remaining = 3;
     setCountdown(remaining);
     countdownTimerRef.current = setInterval(() => {
@@ -376,7 +435,18 @@ export function LiveCapturePanel({
           countdownTimerRef.current = null;
         }
         setCountdown(null);
-        capture.session.start();
+        if (!mountedRef.current || activeSessionRef.current !== session) return;
+        try {
+          session.start();
+        } catch (err) {
+          const code = (err as { code?: LiveCaptureErrorCode }).code ?? "record_failed";
+          captureDebugError("recorder_start_failed", err, { code });
+          session.release();
+          activeSessionRef.current = null;
+          setCaptureError(getLiveCaptureErrorMessage(code as LiveCaptureErrorCode));
+          dispatchCapture({ type: "reset" });
+          return;
+        }
         captureDebug("recorder_started");
         dispatchCapture({ type: "start_recording", atMs: Date.now() });
         return;
@@ -457,6 +527,26 @@ export function LiveCapturePanel({
     }
   }
 
+  trackEndedRef.current = () => {
+    captureDebug("camera_track_ended", { phase: capture.phase });
+    if (capture.phase === "recording") {
+      // Keep whatever was recorded; stop() copes with an already-stopped recorder.
+      void handleStop();
+      return;
+    }
+    if (capture.phase === "ready") {
+      if (countdownTimerRef.current) {
+        clearInterval(countdownTimerRef.current);
+        countdownTimerRef.current = null;
+      }
+      setCountdown(null);
+      capture.session.release();
+      activeSessionRef.current = null;
+      setCaptureError("The camera turned off. Retry the camera or upload a video file.");
+      dispatchCapture({ type: "reset" });
+    }
+  };
+
   function handleCancel() {
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
@@ -470,9 +560,14 @@ export function LiveCapturePanel({
     setQualityChecklistOpen(false);
     metronomeStartWallMsRef.current = null;
     rhythm.stop();
+    // Drop any camera request still waiting on permission.
+    startRequestIdRef.current += 1;
+    startInFlightRef.current = false;
     if (capture.phase === "ready" || capture.phase === "recording") {
       capture.session.release();
     }
+    activeSessionRef.current?.release();
+    activeSessionRef.current = null;
     dispatchCapture({ type: "reset" });
     setCaptureError(null);
     onClose();
@@ -480,8 +575,21 @@ export function LiveCapturePanel({
 
   const handlePoseChange = useCallback((snapshot: JointMapPoseSnapshot) => {
     poseSnapshotRef.current = snapshot;
-    setPoseSnapshot(snapshot);
+    // The ref always holds the latest frame; React state only when the
+    // visible summary changes (or once a second), not on every tick.
+    if (poseGateRef.current.shouldPublish(snapshot, Date.now())) {
+      setPoseSnapshot(snapshot);
+    }
   }, []);
+
+  const handleReadinessSnapshotChange = useCallback(
+    (snapshot: CaptureReadinessSnapshot) => {
+      if (readinessGateRef.current.shouldPublish(snapshot, Date.now())) {
+        setReadinessSnapshot(snapshot);
+      }
+    },
+    []
+  );
 
   const handleJointMapStatusChange = useCallback(
     (status: JointMapStatus, errorMessage?: string | null) => {
@@ -663,7 +771,7 @@ export function LiveCapturePanel({
                   rhythmSoundActive={rhythmSoundActive}
                   poseSnapshot={poseSnapshot}
                   showPills={false}
-                  onSnapshotChange={setReadinessSnapshot}
+                  onSnapshotChange={handleReadinessSnapshotChange}
                   onReadinessFailed={handleReadinessFailed}
                 />
               </>

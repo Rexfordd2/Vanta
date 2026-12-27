@@ -395,6 +395,9 @@ export function useCaptureMetronome(
 
   const setBpm = useCallback((next: number) => {
     const safe = sanitizeMetronomeBpm(next);
+    // Same tempo: keep the running metronome (and its unlocked audio) as is.
+    if (safe === bpmRef.current) return;
+    bpmRef.current = safe;
     setBpmState(safe);
     if (controllerRef.current) {
       const wasRunning = controllerRef.current.isRunning;
