@@ -216,6 +216,7 @@ export function LiveCapturePanel({
   const [enhancementsFailed, setEnhancementsFailed] = useState(false);
 
   const rhythm = useCaptureMetronome(sanitizeMetronomeBpm(targetBpm ?? 60), "light");
+  const setRhythmBpm = rhythm.setBpm;
   const rhythmSoundActive =
     rhythm.soundMode === "light" || rhythm.soundStatus === "on";
 
@@ -256,11 +257,11 @@ export function LiveCapturePanel({
   useEffect(() => {
     captureBpmRef.current = sanitizeMetronomeBpm(targetBpm ?? captureBpmRef.current);
     if (targetBpm != null) {
-      rhythm.setBpm(sanitizeMetronomeBpm(targetBpm));
+      setRhythmBpm(sanitizeMetronomeBpm(targetBpm));
     }
     // Depend on the stable setter, not the hook result object (a new object
     // every render), so the metronome is not rebuilt on every render.
-  }, [targetBpm, rhythm.setBpm]);
+  }, [targetBpm, setRhythmBpm]);
 
   useEffect(() => {
     onSoundStatusChange?.(rhythm.soundStatus);

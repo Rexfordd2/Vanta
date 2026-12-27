@@ -23,6 +23,28 @@ import type { CaptureReadinessSnapshot } from "@/lib/capture/capture-readiness";
 
 type FakeTrack = { stop: ReturnType<typeof vi.fn> };
 
+const fakeMediapipe = vi.hoisted(() => ({
+  closes: [] as Array<{ mode: string; close: () => void; calls: number }>,
+}));
+
+// Only the landmarker disposal tests load the client; the fake keeps WASM out of Node.
+vi.mock("@mediapipe/tasks-vision", () => ({
+  FilesetResolver: { forVisionTasks: async () => ({}) },
+  PoseLandmarker: {
+    createFromOptions: async (_fs: unknown, opts: { runningMode: string }) => {
+      const entry = {
+        mode: opts.runningMode,
+        calls: 0,
+        close() {
+          entry.calls += 1;
+        },
+      };
+      fakeMediapipe.closes.push(entry);
+      return { close: () => entry.close(), detect: () => ({}), detectForVideo: () => ({}) };
+    },
+  },
+}));
+
 class FakeMediaRecorder {
   static supported = new Set<string>();
   static defaultMime = "video/mp4";
@@ -248,24 +270,10 @@ describe("pose landmarker disposal by mode", () => {
   });
 
   async function loadClientWithFakeMediapipe() {
-    const closes: Array<{ mode: string; close: ReturnType<typeof vi.fn> }> = [];
-    vi.doMock("@mediapipe/tasks-vision", () => ({
-      FilesetResolver: { forVisionTasks: vi.fn(async () => ({})) },
-      PoseLandmarker: {
-        createFromOptions: vi.fn(async (_fs: unknown, opts: { runningMode: string }) => {
-          const close = vi.fn();
-          closes.push({ mode: opts.runningMode, close });
-          return { close, detect: vi.fn(), detectForVideo: vi.fn() };
-        }),
-      },
-    }));
+    fakeMediapipe.closes.length = 0;
     const mod = await import("@/lib/capture/pose-landmarker-client");
-    return { mod, closes };
+    return { mod, closes: fakeMediapipe.closes };
   }
-
-  afterEach(() => {
-    vi.doUnmock("@mediapipe/tasks-vision");
-  });
 
   it("disposeVideoPoseLandmarker closes VIDEO and keeps IMAGE", async () => {
     const { mod, closes } = await loadClientWithFakeMediapipe();
@@ -275,14 +283,14 @@ describe("pose landmarker disposal by mode", () => {
     expect(video).not.toBeNull();
 
     mod.disposeVideoPoseLandmarker();
-    const videoClose = closes.find((c) => c.mode === "VIDEO")!.close;
-    const imageClose = closes.find((c) => c.mode === "IMAGE")!.close;
-    expect(videoClose).toHaveBeenCalledTimes(1);
-    expect(imageClose).not.toHaveBeenCalled();
+    const videoEntry = closes.find((c) => c.mode === "VIDEO")!;
+    const imageEntry = closes.find((c) => c.mode === "IMAGE")!;
+    expect(videoEntry.calls).toBe(1);
+    expect(imageEntry.calls).toBe(0);
     // Upload sampling still gets the same warmed instance.
     expect(await mod.getPoseLandmarkerForImage()).toBe(image);
     mod.resetPoseLandmarkerSingletonForTests();
-    expect(imageClose).toHaveBeenCalledTimes(1);
+    expect(imageEntry.calls).toBe(1);
   });
 
   it("a dispose during init does not leak the next session's landmarker", async () => {
@@ -297,7 +305,7 @@ describe("pose landmarker disposal by mode", () => {
     const videoCloses = closes.filter((c) => c.mode === "VIDEO");
     expect(videoCloses.length).toBeGreaterThanOrEqual(1);
     // Every VIDEO landmarker that was built got closed exactly once.
-    expect(videoCloses.every((c) => c.close.mock.calls.length === 1)).toBe(true);
+    expect(videoCloses.every((c) => c.calls === 1)).toBe(true);
     mod.resetPoseLandmarkerSingletonForTests();
   });
 });
@@ -328,7 +336,7 @@ describe("live capture panel wiring", () => {
   });
 
   it("does not rebuild the metronome on every render", () => {
-    expect(panelSource).toContain("}, [targetBpm, rhythm.setBpm]);");
+    expect(panelSource).toContain("}, [targetBpm, setRhythmBpm]);");
     expect(panelSource).not.toContain("}, [targetBpm, rhythm]);");
   });
 
