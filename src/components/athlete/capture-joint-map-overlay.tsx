@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  disposePoseLandmarker,
+  disposeVideoPoseLandmarker,
   getPoseLandmarker,
 } from "@/lib/capture/pose-landmarker-client";
 import {
@@ -261,7 +261,7 @@ export function CaptureJointMapOverlay({
       if (intervalId) clearInterval(intervalId);
       if (rafId) cancelAnimationFrame(rafId);
       landmarkerRef.current = null;
-      disposePoseLandmarker();
+      disposeVideoPoseLandmarker();
     };
     // Stable deps — callbacks via refs to avoid restart loops on every pose frame.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- videoRef is stable

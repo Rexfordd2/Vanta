@@ -116,6 +116,21 @@ Live record UI is hidden unless the flag is on. When enabled, MediaRecorder → 
 
 Restore only after verifying: stable callbacks/refs, one detection loop, full cleanup (RAF/intervals/streams/workers/model), throttled React updates, MIME via `MediaRecorder.isTypeSupported`.
 
+### Sign-off status (branch `fix/live-camera-signoff`, 2026-12-27)
+
+Code checks, covered by `src/tests/live-camera-signoff.test.ts` and `capture-crash-containment.test.ts`:
+
+| Criterion | Status |
+|-----------|--------|
+| Stable callbacks/refs | Pose and readiness callbacks via refs; metronome effect depends on `rhythm.setBpm`, not the hook object (it rebuilt the metronome on every render while recording) |
+| One detection loop | One pose loop (`CaptureJointMapOverlay`, `detectForVideo`); readiness loop samples brightness/motion only |
+| Full cleanup | RAF/intervals cleared; stream released on unmount, on cancel, and when permission resolves after the panel closed; outside track end handled; overlay disposes only the VIDEO landmarker so upload sampling's warmed IMAGE landmarker survives; dispose during init no longer clobbers a newer instance |
+| Throttled React updates | Pose/readiness snapshots kept in refs; state only when the visible summary changes (pose ≤1 s, readiness ≤2 s refresh) |
+| MIME via `isTypeSupported` | Recorder built without `mimeType` when nothing is supported (iOS Safari records MP4); file type from `recorder.mimeType`; constructor/start failure is a readable error; `stop()` settles if the browser already stopped |
+| Permission denial | `NotAllowedError` / `NotFoundError` / other / missing `mediaDevices` mapped to messages (unit tested) |
+
+Still needed before turning the flag on: the real-device pass in `VANTA_CV_VALIDATION_MATRIX.md` (iOS Safari, Android Chrome, desktop Chrome/Safari; permission deny then allow; background the tab mid-record; open/close the camera 10 times), then set `NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true` in a preview deploy first.
+
 ## Metrics (no PII)
 
 Emitted via `emitAnalysisMetric` / client `track`:

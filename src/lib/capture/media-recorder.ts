@@ -65,8 +65,8 @@ export class LiveCaptureError extends Error {
 export interface LiveCaptureSession {
   /** The active MediaStream (held for preview). */
   stream: MediaStream;
-  /** Resolved MIME type used by the recorder. */
-  mimeType: string;
+  /** MIME type the recorder is using (browser-reported once recording starts). */
+  readonly mimeType: string;
   /** Start recording. Throws LiveCaptureError if already started. */
   start(): void;
   /** Stop recording and return the captured File. */
@@ -81,15 +81,32 @@ export interface LiveCaptureOptions {
 
 /**
  * Picks the first supported MIME type from the preference list.
- * Returns "video/webm" as a safe fallback when the browser doesn't
- * implement MediaRecorder.isTypeSupported.
+ * Returns "video/webm" as a label fallback when the browser doesn't
+ * implement MediaRecorder.isTypeSupported or supports none of the list.
+ * Do not pass this fallback to the MediaRecorder constructor; use
+ * resolveRecorderMimeType() for that.
  */
 export function pickSupportedRecordingMime(): string {
-  if (typeof MediaRecorder === "undefined") return "video/webm";
+  return resolveRecorderMimeType() ?? "video/webm";
+}
+
+/**
+ * Returns the first preferred MIME type the browser says it can record, or
+ * null when none is supported (or isTypeSupported is missing). A null result
+ * means the recorder should be built without a mimeType so the browser picks
+ * its own container (iOS Safari records MP4 this way).
+ */
+export function resolveRecorderMimeType(): string | null {
+  if (typeof MediaRecorder === "undefined") return null;
+  if (typeof MediaRecorder.isTypeSupported !== "function") return null;
   for (const mime of PREFERRED_MIME_TYPES) {
-    if (MediaRecorder.isTypeSupported(mime)) return mime;
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    } catch {
+      // Some WebViews throw on unknown types; keep looking.
+    }
   }
-  return "video/webm";
+  return null;
 }
 
 /**
@@ -136,38 +153,75 @@ export async function requestLiveCaptureSession(
     );
   }
 
-  const mimeType = pickSupportedRecordingMime();
-  captureDebug("camera_stream_acquired", { mimeType });
+  const requestedMime = resolveRecorderMimeType();
+  captureDebug("camera_stream_acquired", { mimeType: requestedMime ?? "browser_default" });
   let recorder: MediaRecorder | null = null;
   let chunks: Blob[] = [];
   let started = false;
+  let released = false;
+  let recordedMime = requestedMime ?? "video/webm";
+
+  const stopTracks = () => {
+    stream.getTracks().forEach((t) => {
+      try {
+        t.stop();
+      } catch {
+        // Track already ended.
+      }
+    });
+  };
+
+  const finish = (): File => buildLiveCaptureFile(chunks, recordedMime);
 
   return {
     stream,
-    mimeType,
+    get mimeType() {
+      return recordedMime;
+    },
 
     start() {
       if (started) return;
-      started = true;
+      if (released) {
+        throw new LiveCaptureError(
+          "record_failed",
+          "The camera was closed. Start the camera again to record."
+        );
+      }
       chunks = [];
-      recorder = new MediaRecorder(stream, { mimeType });
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
-      };
-      recorder.start(100); // 100 ms timeslice for incremental data
+      try {
+        recorder = requestedMime
+          ? new MediaRecorder(stream, { mimeType: requestedMime })
+          : new MediaRecorder(stream);
+        recorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) chunks.push(e.data);
+        };
+        recorder.start(100); // 100 ms timeslice for incremental data
+      } catch (err) {
+        captureDebugError("recorder_start_failed", err, {
+          mimeType: requestedMime ?? "browser_default",
+        });
+        recorder = null;
+        throw new LiveCaptureError(
+          "record_failed",
+          "Recording could not start on this browser. Upload a video file instead."
+        );
+      }
+      started = true;
+      if (recorder.mimeType) recordedMime = recorder.mimeType;
     },
 
     stop(): Promise<File> {
       return new Promise((resolve, reject) => {
-        if (!recorder || !started) {
+        const activeRecorder = recorder;
+        if (!activeRecorder || !started) {
           reject(
             new LiveCaptureError("record_failed", "Recording was not started.")
           );
           return;
         }
 
-        recorder.onstop = () => {
-          stream.getTracks().forEach((t) => t.stop());
+        const settle = () => {
+          stopTracks();
           if (chunks.length === 0) {
             reject(
               new LiveCaptureError(
@@ -177,11 +231,18 @@ export async function requestLiveCaptureSession(
             );
             return;
           }
-          resolve(buildLiveCaptureFile(chunks, mimeType));
+          resolve(finish());
         };
 
-        recorder.onerror = () => {
-          stream.getTracks().forEach((t) => t.stop());
+        if (activeRecorder.state === "inactive") {
+          // Already stopped (track ended, browser stopped it): onstop will not fire again.
+          settle();
+          return;
+        }
+
+        activeRecorder.onstop = settle;
+        activeRecorder.onerror = () => {
+          stopTracks();
           reject(
             new LiveCaptureError(
               "record_failed",
@@ -190,15 +251,32 @@ export async function requestLiveCaptureSession(
           );
         };
 
-        recorder.stop();
+        try {
+          activeRecorder.stop();
+        } catch (err) {
+          captureDebugError("recorder_stop_failed", err);
+          settle();
+        }
       });
     },
 
     release() {
-      stream.getTracks().forEach((t) => t.stop());
-      if (recorder && recorder.state !== "inactive") {
-        recorder.stop();
+      released = true;
+      const activeRecorder = recorder;
+      recorder = null;
+      if (activeRecorder) {
+        activeRecorder.ondataavailable = null;
+        activeRecorder.onstop = null;
+        activeRecorder.onerror = null;
+        if (activeRecorder.state !== "inactive") {
+          try {
+            activeRecorder.stop();
+          } catch {
+            // Already stopping.
+          }
+        }
       }
+      stopTracks();
     },
   };
 }
