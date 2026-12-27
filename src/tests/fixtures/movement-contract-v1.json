@@ -1,0 +1,192 @@
+{
+  "version": "movement-v1",
+  "about": "Shared cases for movement contract v1. Keep this file byte for byte the same in Vanta and GameSpeed. Body readings are in mirrored screen space; a test turns each into shoulder and hip landmarks with visibility 0.9.",
+  "readerCases": [
+    {
+      "name": "calibrate, lean right, come back to the middle",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "calibrating" } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "calibrating" } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready", "lane": 0 } },
+        { "t": 99, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } },
+        { "t": 132, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 1 } },
+        { "t": 165, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 1 } },
+        { "t": 198, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } },
+        { "t": 231, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } }
+      ],
+      "events": [{ "move": "right", "atMs": 132, "confirmedAtMs": 132 }]
+    },
+    {
+      "name": "a missing frame pauses the still reading without restarting it",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "calibrating" } },
+        { "t": 33, "body": null, "expect": { "status": "no_body" } },
+        { "t": 66, "body": "partial", "expect": { "status": "partial_body" } },
+        { "t": 99, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "calibrating" } },
+        { "t": 132, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready" } }
+      ],
+      "events": []
+    },
+    {
+      "name": "a held squat fires down, timed from when it started",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready" } },
+        { "t": 99, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 }, "expect": { "squat": false } },
+        { "t": 132, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 }, "expect": { "squat": true } },
+        { "t": 165, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 198, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 231, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 264, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 297, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 330, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 363, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 }, "expect": { "squat": true } },
+        { "t": 396, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } }
+      ],
+      "events": [{ "move": "down", "atMs": 132, "confirmedAtMs": 363 }]
+    },
+    {
+      "name": "a dip before a jump fires up only",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready" } },
+        { "t": 99, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.5, "sy": 0.47, "hy": 0.65, "sw": 0.2 }, "expect": { "squat": true } },
+        { "t": 165, "body": { "sx": 0.5, "sy": 0.22, "hy": 0.55, "sw": 0.2 }, "expect": { "squat": false, "jump": false } },
+        { "t": 198, "body": { "sx": 0.5, "sy": 0.22, "hy": 0.55, "sw": 0.2 }, "expect": { "jump": true } },
+        { "t": 231, "body": { "sx": 0.5, "sy": 0.22, "hy": 0.55, "sw": 0.2 } },
+        { "t": 264, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 297, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 330, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 363, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } }
+      ],
+      "events": [{ "move": "up", "atMs": 198, "confirmedAtMs": 198 }]
+    },
+    {
+      "name": "coming back into view after leaning does not fire a second move",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready" } },
+        { "t": 99, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 1 } },
+        { "t": 165, "body": "partial", "expect": { "status": "partial_body", "lane": 0 } },
+        { "t": 300, "body": null, "expect": { "status": "no_body" } },
+        { "t": 500, "body": "partial" },
+        { "t": 533, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "status": "ready", "lane": 0 } },
+        { "t": 566, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } }
+      ],
+      "events": [{ "move": "right", "atMs": 132, "confirmedAtMs": 132 }]
+    },
+    {
+      "name": "a jump just after a lean is held back by the cooldown",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 99, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 1 } },
+        { "t": 165, "body": { "sx": 0.65, "sy": 0.22, "hy": 0.55, "sw": 0.2 }, "expect": { "jump": true } },
+        { "t": 198, "body": { "sx": 0.65, "sy": 0.22, "hy": 0.55, "sw": 0.2 } }
+      ],
+      "events": [{ "move": "right", "atMs": 132, "confirmedAtMs": 132 }]
+    },
+    {
+      "name": "medium sensitivity counts a moderate lean",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 99, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } },
+        { "t": 165, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 1 } },
+        { "t": 198, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 231, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } }
+      ],
+      "events": [{ "move": "right", "atMs": 165, "confirmedAtMs": 165 }]
+    },
+    {
+      "name": "low sensitivity ignores the same moderate lean",
+      "calibrationFrames": 3,
+      "sensitivity": "low",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 99, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 165, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 198, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 231, "body": { "sx": 0.6, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": 0 } }
+      ],
+      "events": []
+    },
+    {
+      "name": "lean left after coming back to the middle",
+      "calibrationFrames": 3,
+      "sensitivity": "medium",
+      "frames": [
+        { "t": 0, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 33, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 66, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 99, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 132, "body": { "sx": 0.65, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 165, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 198, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 231, "body": { "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 400, "body": { "sx": 0.35, "sy": 0.35, "hy": 0.65, "sw": 0.2 } },
+        { "t": 433, "body": { "sx": 0.35, "sy": 0.35, "hy": 0.65, "sw": 0.2 }, "expect": { "lane": -1 } }
+      ],
+      "events": [
+        { "move": "right", "atMs": 132, "confirmedAtMs": 132 },
+        { "move": "left", "atMs": 433, "confirmedAtMs": 433 }
+      ]
+    }
+  ],
+  "primaryPoseCases": [
+    {
+      "name": "one person",
+      "poses": [{ "sx": 0.5, "sy": 0.35, "hy": 0.65, "sw": 0.2 }],
+      "expectIndex": 0
+    },
+    {
+      "name": "the closer person behind the first result is picked",
+      "poses": [
+        { "sx": 0.3, "sy": 0.3, "hy": 0.45, "sw": 0.08 },
+        { "sx": 0.55, "sy": 0.35, "hy": 0.65, "sw": 0.2 }
+      ],
+      "expectIndex": 1
+    },
+    {
+      "name": "a person without both shoulders in view is passed over",
+      "poses": ["partial", { "sx": 0.55, "sy": 0.35, "hy": 0.65, "sw": 0.12 }],
+      "expectIndex": 1
+    },
+    {
+      "name": "nobody with both shoulders: the first result",
+      "poses": ["partial", "partial"],
+      "expectIndex": 0
+    },
+    {
+      "name": "no people",
+      "poses": [],
+      "expectIndex": -1
+    }
+  ]
+}

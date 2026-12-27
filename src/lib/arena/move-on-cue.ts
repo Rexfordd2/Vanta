@@ -168,7 +168,12 @@ export function isNeutralMovement(state: { lane: number; jump: boolean; squat: b
   return state.lane === 0 && !state.jump && !state.squat;
 }
 
-/** Which way a change in the live reader's state points, if any. */
+/**
+ * Which way a change in the live reader's state points, if any.
+ * The play screen uses the movement contract's event detector
+ * (src/lib/capture/movement-contract.ts), which adds the squat hold and the
+ * cooldown; this plain version stays for the cue rules' own tests.
+ */
 export function moveFromMovementChange(
   previous: { lane: number; jump: boolean; squat: boolean },
   next: { lane: number; jump: boolean; squat: boolean }

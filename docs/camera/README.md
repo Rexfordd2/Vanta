@@ -27,7 +27,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Live camera capture fixes (PR #32) | `main` (9be3474) | yes | yes | yes | reported by Guy 12-26 | reported by Guy 12-26 | flag reported on by Guy 12-26; not checked here |
 | Collapse Runner (adults beta, practice) | `feat/collapse-runner` (65c2d1c) | yes | yes, 1,560 tests | yes | no | no | no |
 | Move on Cue (adults beta, practice) and Live Beat (nothing saved) | `feat/move-on-cue` (74b7bb4) | yes | yes, 1,577 tests | yes | no | no | no |
-| Movement contract v1 and these docs | `feat/movement-contract-v1` | see branch | see branch | see branch | no | no | no |
+| Movement contract v1, closest-person pick, flaky test fix, these docs | `feat/movement-contract-v1` | yes | yes, 1,592 tests | after push | no | no | no |
 | Live form coach | not started | no | no | no | no | no | no |
 | Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
 
@@ -85,6 +85,22 @@ for the Preview environment to show the live games.
 - **Camera life:** `src/components/arena/use-live-movement-camera.ts` (Move on
   Cue, Live Beat) and `collapse-runner-play-panel.tsx` (Collapse Runner) stop the
   camera on stop, screen hidden, page left and unmount, and close the tracker.
+
+## What contract v1 changed in the live games
+
+- **Move on Cue** now reads moves through the contract's event detector: a squat
+  counts after a 200 ms hold but is timed from when it started, a dip before a
+  jump no longer counts as down, and moves are 250 ms apart at least. Before,
+  any squat counted on its first frame, so a dip before a jump could be judged a
+  wrong move. Move on Cue is practice only, so no official score changed.
+- **All live games** read the closest person when the tracker finds two, and a
+  moment out of view no longer leaves an old lean behind.
+- **The tracker loader** imports MediaPipe once for every load. This also fixed
+  a test (`live-camera-signoff`) that failed now and then when two loads ran at
+  once in the test runner.
+- **Collapse Runner** keeps its own 0.25 s duck rule, and **Live Beat** keeps
+  counting a rep each time the squat starts, because both are game rules, not
+  move events.
 
 ## Known blockers
 

@@ -25,6 +25,7 @@ import {
   disposeVideoPoseLandmarker,
   getPoseLandmarker,
 } from "@/lib/capture/pose-landmarker-client";
+import { selectPrimaryPose } from "@/lib/capture/movement-contract";
 
 type Phase =
   | "intro"
@@ -162,7 +163,7 @@ export function CollapseRunnerPlayPanel({
           lastTimestampRef.current = ts;
           try {
             const result = landmarker.detectForVideo(video, ts);
-            state = reader.update(result.landmarks?.[0] ?? null);
+            state = reader.update(selectPrimaryPose(result.landmarks));
             // Re-render only when what the overlay shows changes, not every frame.
             const shown = `${state.status}:${Math.round(state.calibrationProgress * 10)}`;
             if (shown !== shownMovementRef.current) {

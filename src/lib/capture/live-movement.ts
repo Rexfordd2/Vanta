@@ -6,6 +6,8 @@
  * sees one frame of landmarks at a time and keeps a short calibration.
  *
  * The thresholds come from the Movement lab prototype that Guy tested on Dec 26.
+ * The rules are written down in docs/camera/movement-contract-v1.md, and GameSpeed
+ * keeps an equal copy; both run src/tests/fixtures/movement-contract-v1.json.
  */
 
 export type MovementLane = -1 | 0 | 1;
@@ -27,7 +29,9 @@ const SHOULDER_RIGHT = 12;
 const HIP_LEFT = 23;
 const HIP_RIGHT = 24;
 const REQUIRED_POINTS = [SHOULDER_LEFT, SHOULDER_RIGHT, HIP_LEFT, HIP_RIGHT] as const;
-const MIN_VISIBILITY = 0.55;
+/** A landmark counts only above this visibility (movement contract v1). */
+export const LIVE_MOVEMENT_MIN_VISIBILITY = 0.55;
+const MIN_VISIBILITY = LIVE_MOVEMENT_MIN_VISIBILITY;
 const STILL_TOLERANCE = 0.012;
 const SMOOTHING = 0.55;
 
@@ -216,6 +220,10 @@ export function createLiveMovementReader(
       const body = readBody(landmarks);
       if (!body) {
         // Keep the still reading, but stop reporting moves until the body is back.
+        // Clear the smoothing and the lane, so the first frame back starts from
+        // where the body is now and can't fire a move left over from before.
+        smoothed = null;
+        lane = 0;
         state = {
           ...IDLE_STATE,
           status: hasAnyBody(landmarks) ? "partial_body" : "no_body",

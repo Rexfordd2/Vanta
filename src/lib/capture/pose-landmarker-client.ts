@@ -33,6 +33,18 @@ let imageInstance: Landmarker | null = null;
 let videoInitGeneration = 0;
 let imageInitGeneration = 0;
 
+/** One import of the MediaPipe bundle, shared by every load (VIDEO and IMAGE). */
+let visionModule: Promise<typeof import("@mediapipe/tasks-vision")> | null = null;
+function loadVisionModule(): Promise<typeof import("@mediapipe/tasks-vision")> {
+  if (!visionModule) {
+    visionModule = import("@mediapipe/tasks-vision").catch((error: unknown) => {
+      visionModule = null;
+      throw error;
+    });
+  }
+  return visionModule;
+}
+
 function wasmBaseUrl(): string {
   const custom = process.env.NEXT_PUBLIC_MEDIAPIPE_WASM_BASE?.trim();
   return custom?.length ? custom.replace(/\/$/, "") : MEDIAPIPE_WASM_BASE_DEFAULT;
@@ -84,7 +96,7 @@ async function createLandmarker(
       return null;
     }
 
-    const { FilesetResolver, PoseLandmarker } = await import("@mediapipe/tasks-vision");
+    const { FilesetResolver, PoseLandmarker } = await loadVisionModule();
     const base = wasmBaseUrl();
     const modelPath = modelAssetPath();
     const fileset = await FilesetResolver.forVisionTasks(base);

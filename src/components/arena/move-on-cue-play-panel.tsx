@@ -11,11 +11,11 @@ import {
   buildMoveCueRounds,
   isNeutralMovement,
   judgeMove,
-  moveFromMovementChange,
   type MoveCue,
   type MoveRoundOutcome,
 } from "@/lib/arena/move-on-cue";
 import type { LiveMovementSensitivity, LiveMovementStatus } from "@/lib/capture/live-movement";
+import { createMovementEventDetector, type MovementEvent } from "@/lib/capture/movement-contract";
 import { useLiveMovementCamera, type LiveMovementFrame } from "@/components/arena/use-live-movement-camera";
 
 type Phase =
@@ -82,7 +82,8 @@ export function MoveOnCuePlayPanel({
 
   const phaseRef = useRef<Phase>("intro");
   const outcomesRef = useRef<MoveRoundOutcome[]>([]);
-  const previousRef = useRef({ lane: 0, jump: false, squat: false });
+  // Movement contract v1: one move per change, a squat held 200 ms, timed from its start.
+  const detectorRef = useRef(createMovementEventDetector());
   const waitEndsRef = useRef(0);
   const cueAtRef = useRef<number | null>(null);
   const holdEndsRef = useRef(0);
@@ -139,11 +140,10 @@ export function MoveOnCuePlayPanel({
     if (detected) setBodyStatus((prev) => (prev === state.status ? prev : state.status));
     const current = phaseRef.current;
     const ready = state.status === "ready";
-    let move: MoveCue | null = null;
-    if (detected && ready) {
-      move = moveFromMovementChange(previousRef.current, state);
-      previousRef.current = { lane: state.lane, jump: state.jump, squat: state.squat };
-    }
+    let event: MovementEvent | null = null;
+    // Frames out of view reset the detector, so no move carries over a gap.
+    if (detected) event = detectorRef.current.update(state, now);
+    const move: MoveCue | null = event?.move ?? null;
 
     if (current === "calibrating") {
       if (ready) setPhaseBoth("center");
@@ -180,7 +180,10 @@ export function MoveOnCuePlayPanel({
       const round = rounds[outcomesRef.current.length];
       if (!round) return;
       if (move) {
-        recordOutcome(judgeMove({ cue: round.cue, cueAtMs: cueAtRef.current, move, moveAtMs: now }), now);
+        recordOutcome(
+          judgeMove({ cue: round.cue, cueAtMs: cueAtRef.current, move, moveAtMs: event?.atMs ?? now }),
+          now
+        );
         return;
       }
       if (cueAtRef.current != null && now - cueAtRef.current > MOVE_RESPONSE_WINDOW_MS) {
@@ -202,7 +205,7 @@ export function MoveOnCuePlayPanel({
     outcomesRef.current = [];
     setRoundIndex(0);
     setLastOutcome(null);
-    previousRef.current = { lane: 0, jump: false, squat: false };
+    detectorRef.current.reset();
     if (!audioRef.current && typeof window !== "undefined" && "AudioContext" in window) {
       try {
         audioRef.current = new AudioContext();

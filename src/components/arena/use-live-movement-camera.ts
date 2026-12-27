@@ -12,6 +12,7 @@ import {
   disposeVideoPoseLandmarker,
   getPoseLandmarker,
 } from "@/lib/capture/pose-landmarker-client";
+import { selectPrimaryPose } from "@/lib/capture/movement-contract";
 
 const DETECT_INTERVAL_MS = 33;
 
@@ -153,7 +154,7 @@ export function useLiveMovementCamera(options: {
         lastTimestampRef.current = ts;
         try {
           const result = landmarker.detectForVideo(v, ts);
-          landmarksRef.current = result.landmarks?.[0] ?? null;
+          landmarksRef.current = selectPrimaryPose(result.landmarks);
         } catch {
           landmarksRef.current = null;
         }
