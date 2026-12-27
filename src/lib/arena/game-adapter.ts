@@ -16,6 +16,7 @@ import {
   parseArenaPackMeta,
   pickArenaPackScore,
 } from "@/lib/arena/pack-attempt";
+import { moveComparableParts } from "@/lib/arena/move-on-cue";
 import type {
   ArenaMatchStatus,
   ArenaMatchType,
@@ -199,6 +200,7 @@ function packAdapter(slug: string): ArenaGameAdapter {
         attempt.exerciseType;
       if (slug === "react") return { rounds: 5 };
       if (slug === "collapse-runner") return collapseComparableParts();
+      if (slug === "move-on-cue") return moveComparableParts();
       if (slug === "beat-drop") {
         const bpm = snapshotNumber(match.rulesSnapshot, "targetBpm") ?? meta?.targetBpm;
         return {

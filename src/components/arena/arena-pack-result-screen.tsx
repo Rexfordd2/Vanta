@@ -156,12 +156,12 @@ export function ArenaPackResultScreen({
                 ) : (
                   <p className="font-mono text-2xl text-fg-subtle">No score</p>
                 )}
-                {result.gameSlug === "react" && result.displayScore ? (
+                {(result.gameSlug === "react" || result.gameSlug === "move-on-cue") && result.displayScore ? (
                   <p className="font-mono text-sm tabular-nums text-fg-subtle">
                     {result.displayScore}
                   </p>
                 ) : null}
-                {result.gameSlug === "collapse-runner" ? (
+                {result.gameSlug === "collapse-runner" || result.gameSlug === "move-on-cue" ? (
                   <p className="font-mono text-sm text-fg-subtle">
                     {result.shareText.split("\n").slice(1, 3).join(" · ")}
                   </p>

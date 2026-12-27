@@ -1,5 +1,5 @@
 import { redirect, notFound } from "next/navigation";
-import { FLAGS } from "@/config/feature-flags";
+import { FLAGS, liveMovementGamesEnabled } from "@/config/feature-flags";
 import { ArenaPackHubScreen } from "@/components/arena/arena-pack-hub-screen";
 import { isArenaPackSlug } from "@/lib/arena/game-definition";
 import { getArenaGameDefinition } from "@/lib/arena/game-pack";
@@ -37,6 +37,17 @@ export default async function ArenaPackGamePage({ params }: Props) {
     }
   }
 
+  // Live Beat practice shows on Beat Drop for adults when live movement games are on.
+  let liveBeatHref: string | null = null;
+  if (gameSlug === "beat-drop" && liveMovementGamesEnabled() && !FLAGS.demoMode) {
+    try {
+      const access = await getArenaAdultBetaAccessAction();
+      if (access.allowed) liveBeatHref = "/app/arena/games/beat-drop/live";
+    } catch {
+      liveBeatHref = null;
+    }
+  }
+
   let records: { label: string; score: number; comparableKey: string }[] = [];
   if (!FLAGS.demoMode) {
     try {
@@ -67,6 +78,11 @@ export default async function ArenaPackGamePage({ params }: Props) {
   }
 
   return (
-    <ArenaPackHubScreen gameSlug={gameSlug} records={records} blockedMessage={blockedMessage} />
+    <ArenaPackHubScreen
+      gameSlug={gameSlug}
+      records={records}
+      blockedMessage={blockedMessage}
+      liveBeatHref={liveBeatHref}
+    />
   );
 }

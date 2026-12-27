@@ -17,7 +17,9 @@ import { sanitizeArenaRulesSnapshot } from "@/lib/arena/async-duel";
 
 describe("arena game pack contract", () => {
   it("ships six live games with a real scoring contract", () => {
-    const shared = ARENA_PACK_SLUGS.filter((slug) => slug !== "collapse-runner");
+    const shared = ARENA_PACK_SLUGS.filter(
+      (slug) => slug !== "collapse-runner" && slug !== "move-on-cue"
+    );
     expect(listLiveArenaGamePack().map((game) => game.slug)).toEqual(shared);
     for (const game of ARENA_GAME_PACK.filter((row) => row.audience !== "adults_beta")) {
       expect(game.availability).toBe("live");

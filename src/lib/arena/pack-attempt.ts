@@ -20,6 +20,7 @@ import {
   COLLAPSE_RUN_SECONDS,
   COLLAPSE_RUNNER_SLUG,
 } from "@/lib/arena/collapse-runner";
+import { MOVE_ON_CUE_SLUG, moveComparableParts } from "@/lib/arena/move-on-cue";
 import { ARENA_RULES_VERSION, ARENA_SCORING_VERSION } from "@/lib/arena/types";
 import type { ArenaMeasurementClass } from "@/lib/arena/types";
 
@@ -90,6 +91,8 @@ export function packComparableExtra(input: {
       return { rounds: REACT_ROUND_COUNT };
     case "collapse-runner":
       return collapseComparableParts();
+    case MOVE_ON_CUE_SLUG:
+      return moveComparableParts();
     default:
       return {
         movement: option?.exerciseType ?? "movement",
@@ -139,7 +142,7 @@ export function buildArenaPackMeta(input: {
     path:
       game.slug === REACT_GAME_SLUG
         ? "react"
-        : game.slug === COLLAPSE_RUNNER_SLUG
+        : game.slug === COLLAPSE_RUNNER_SLUG || game.slug === MOVE_ON_CUE_SLUG
           ? "live_movement"
           : "pack",
     objective:
@@ -147,7 +150,9 @@ export function buildArenaPackMeta(input: {
         ? "reaction"
         : game.slug === COLLAPSE_RUNNER_SLUG
           ? "escape"
-          : game.scoringField === "rhythm"
+          : game.slug === MOVE_ON_CUE_SLUG
+            ? "reaction"
+            : game.scoringField === "rhythm"
             ? "rhythm"
             : "technique",
     loadClass: "bodyweight",
@@ -235,7 +240,7 @@ export function pickArenaPackScore(input: {
   movementScore: number | null;
   rankingScore?: number | null;
 }): number | null {
-  if (input.gameSlug === REACT_GAME_SLUG) {
+  if (input.gameSlug === REACT_GAME_SLUG || input.gameSlug === MOVE_ON_CUE_SLUG) {
     return input.rankingScore ?? input.movementScore;
   }
   const game = getArenaGameDefinition(input.gameSlug);
@@ -307,7 +312,7 @@ export function packAttemptName(game: ArenaGameDefinition, option: ArenaGameOpti
 
 export function formatArenaBoardScore(gameSlug: string, score: number | null | undefined): string {
   if (score == null || !Number.isFinite(score)) return "—";
-  if (gameSlug === REACT_GAME_SLUG) {
+  if (gameSlug === REACT_GAME_SLUG || gameSlug === MOVE_ON_CUE_SLUG) {
     const medianMs = Math.max(0, Math.round(1_000 - score));
     return `${medianMs.toLocaleString("en-US")} ms`;
   }

@@ -10,6 +10,7 @@ export const ARENA_PACK_SLUGS = [
   "react",
   "beat-drop",
   "collapse-runner",
+  "move-on-cue",
 ] as const;
 export type ArenaPackSlug = (typeof ARENA_PACK_SLUGS)[number];
 
@@ -79,7 +80,7 @@ export type ArenaGameDefinition = {
 };
 
 /** Live camera games played in real time on the phone, not from an upload. */
-export const ARENA_LIVE_MOVEMENT_GAME_SLUGS = ["collapse-runner"] as const;
+export const ARENA_LIVE_MOVEMENT_GAME_SLUGS = ["collapse-runner", "move-on-cue"] as const;
 export type ArenaLiveMovementGameSlug = (typeof ARENA_LIVE_MOVEMENT_GAME_SLUGS)[number];
 
 export function isArenaLiveMovementGameSlug(value: string): value is ArenaLiveMovementGameSlug {

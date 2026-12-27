@@ -54,6 +54,14 @@ import {
   type CollapseOutcome,
   type CollapseRunSummary,
 } from "@/lib/arena/collapse-runner";
+import {
+  MOVE_ON_CUE_SLUG,
+  adjudicateMoveOnCue,
+  moveComparableParts,
+  sanitizeMoveOutcomes,
+  type MoveAttemptSummary,
+  type MoveRoundOutcome,
+} from "@/lib/arena/move-on-cue";
 import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import type {
@@ -108,6 +116,10 @@ type PackRaw = {
     collapse?: {
       outcomes: CollapseOutcome[];
       summary: CollapseRunSummary;
+    };
+    moveOnCue?: {
+      outcomes: MoveRoundOutcome[];
+      summary: MoveAttemptSummary;
     };
   };
 };
@@ -169,7 +181,7 @@ function captureHrefForPack(meta: ArenaPackMeta, attemptId: string): string {
 }
 
 function displayPackScore(gameSlug: string, score: number | null, medianMs: number | null): string {
-  if (gameSlug === "react") {
+  if (gameSlug === "react" || gameSlug === MOVE_ON_CUE_SLUG) {
     if (medianMs == null) return "—";
     return `${medianMs.toLocaleString("en-US")} ms`;
   }
@@ -181,6 +193,7 @@ function displayPackScore(gameSlug: string, score: number | null, medianMs: numb
 function comparablePartsForMeta(meta: ArenaPackMeta): Record<string, string | number | null | undefined> {
   if (meta.gameSlug === "react") return { rounds: 5 };
   if (meta.gameSlug === "collapse-runner") return collapseComparableParts();
+  if (meta.gameSlug === MOVE_ON_CUE_SLUG) return moveComparableParts();
   if (meta.gameSlug === "flight" || meta.gameSlug === "launch") {
     return { movement: meta.movementId, component: meta.optionId };
   }
@@ -392,7 +405,7 @@ export type ArenaPackAttemptView = {
   gameName: string;
   challengeName: string;
   captureHref: string | null;
-  playKind: "camera" | "react" | "collapse_runner";
+  playKind: "camera" | "react" | "collapse_runner" | "move_on_cue";
   repCaptureId: string | null;
   status: string;
   instructions: string;
@@ -427,7 +440,9 @@ export async function getArenaPackAttemptAction(
         ? "react"
         : meta.gameSlug === COLLAPSE_RUNNER_SLUG
           ? "collapse_runner"
-          : "camera",
+          : meta.gameSlug === MOVE_ON_CUE_SLUG
+            ? "move_on_cue"
+            : "camera",
     repCaptureId: data.rep_capture_id ?? raw.repCaptureId ?? null,
     status: raw.status ?? "capturing",
     instructions: game.instructions,
@@ -693,6 +708,35 @@ export async function finalizeArenaPackAttemptAction(
           captureHref: null,
           medianMs: react.medianMs,
           techniqueScore: null,
+        }),
+      };
+    }
+    return { ok: true, status: "pending", attemptId, repCaptureId: null };
+  }
+
+  if (meta.gameSlug === MOVE_ON_CUE_SLUG) {
+    const moveOnCue = raw.arena?.moveOnCue;
+    if (raw.status === "complete" && moveOnCue) {
+      const valid = buildValidArenaResult({
+        gameSlug: MOVE_ON_CUE_SLUG,
+        score: moveOnCue.summary.rankingScore,
+        measurementClass: moveOnCue.summary.rankingScore == null ? "unavailable" : "camera_estimated",
+        scoringVersion: meta.scoringVersion,
+        rulesVersion: meta.rulesVersion,
+        challengeAttemptId: row.id,
+        comparableKeyParts: moveComparableParts(),
+      });
+      if (!valid.ok) return { ok: false, error: "Could not read these rounds." };
+      const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+      return {
+        ok: true,
+        status: "complete",
+        result: moveOnCueResultView({
+          row,
+          meta,
+          valid,
+          summary: moveOnCue.summary,
+          previousBest: previousBest?.score ?? null,
         }),
       };
     }
@@ -1045,6 +1089,129 @@ export async function persistCollapseRunnerAttemptAction(input: {
     ok: true,
     status: "complete",
     result: collapseResultView({
+      row,
+      meta,
+      valid,
+      summary,
+      previousBest: previousBest?.score ?? null,
+    }),
+  };
+}
+
+function moveOnCueResultView(input: {
+  row: ChallengeAttemptRow;
+  meta: ArenaPackMeta;
+  valid: Extract<ReturnType<typeof buildValidArenaResult>, { ok: true }>;
+  summary: MoveAttemptSummary;
+  previousBest: number | null;
+}): ArenaPackResultView {
+  const result = packResultView({
+    row: input.row,
+    meta: input.meta,
+    valid: input.valid,
+    previousBest: input.previousBest,
+    captureHref: null,
+    medianMs: input.summary.medianMs,
+    techniqueScore: null,
+  });
+  const { summary } = input;
+  result.measurementLabel = "Practice · camera estimate";
+  result.canChallenge = false;
+  const misses = summary.falseStarts + summary.wrongMoves + summary.noMoves;
+  result.shareText = [
+    "VANTA ARENA · MOVE ON CUE",
+    summary.medianMs == null ? "No score" : `${summary.medianMs} ms median first move`,
+    `${summary.validCount} on cue · ${misses} missed or early`,
+  ].join("\n");
+  return result;
+}
+
+/**
+ * Saves a Move on cue session. The phone reports each round's outcome; the
+ * server rebuilds the cues and waits from the attempt id, checks the report
+ * against the rules and its own clock, and scores the median first move.
+ * During the beta a session is saved as practice: not ranked, no challenges.
+ */
+export async function persistMoveOnCueAttemptAction(input: {
+  attemptId: string;
+  outcomes: unknown;
+}): Promise<{ ok: true; status: "complete"; result: ArenaPackResultView } | { ok: false; error: string }> {
+  const outcomes = sanitizeMoveOutcomes(input.outcomes);
+  if (!outcomes) return { ok: false, error: "Finish all the rounds on this phone, then try again." };
+
+  const { supabase, user } = await getAuthenticatedUser();
+  const access = await loadAdultBetaAccess(supabase, user.id);
+  if (!access.allowed) return { ok: false, error: access.message };
+
+  const { data: row } = await supabase
+    .from("challenge_attempts")
+    .select("*")
+    .eq("id", input.attemptId)
+    .eq("athlete_id", user.id)
+    .maybeSingle<ChallengeAttemptRow>();
+  if (!row) return { ok: false, error: "Attempt not found." };
+  if (row.score_status && row.score_status !== "pending") {
+    return { ok: false, error: "These rounds are already saved. Start a new session." };
+  }
+  const raw = parseRaw(row.raw_output);
+  const meta = parseArenaPackMeta(raw as Record<string, unknown>);
+  if (!meta || meta.gameSlug !== MOVE_ON_CUE_SLUG) {
+    return { ok: false, error: "This attempt is not a Move on cue session." };
+  }
+
+  const adjudicated = adjudicateMoveOnCue(row.id, outcomes, {
+    startedAtMs: new Date(row.created_at).getTime(),
+    submittedAtMs: Date.now(),
+  });
+  if (!adjudicated.ok) {
+    return { ok: false, error: "These rounds could not be checked. Start a new session." };
+  }
+  const { summary } = adjudicated;
+
+  const valid = buildValidArenaResult({
+    gameSlug: MOVE_ON_CUE_SLUG,
+    score: summary.rankingScore,
+    measurementClass: summary.rankingScore == null ? "unavailable" : "camera_estimated",
+    scoringVersion: meta.scoringVersion,
+    rulesVersion: meta.rulesVersion,
+    challengeAttemptId: row.id,
+    comparableKeyParts: moveComparableParts(),
+  });
+  if (!valid.ok) return { ok: false, error: "Could not save these rounds." };
+
+  const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
+  const nowIso = new Date().toISOString();
+  const { error: persistError } = await getServerScoreWriter(supabase)
+    .from("challenge_attempts")
+    .update({
+      movement_score: valid.score,
+      confidence: valid.score != null ? 1 : 0,
+      source: valid.score == null ? "unavailable" : "heuristic",
+      score_authority: "practice",
+      score_status: valid.score == null ? "failed" : "finalized",
+      raw_output: {
+        ...raw,
+        schema: "training_game_attempt_v1",
+        status: "complete",
+        completedAt: nowIso,
+        totalScore: valid.score,
+        arena: {
+          ...meta,
+          comparableKey: valid.comparableKey,
+          measurementClass: valid.measurementClass,
+          moveOnCue: { outcomes: adjudicated.outcomes, summary },
+        },
+      } as Json,
+      updated_at: nowIso,
+    })
+    .eq("id", row.id)
+    .eq("athlete_id", user.id);
+  if (persistError) return { ok: false, error: "Could not save these rounds." };
+
+  return {
+    ok: true,
+    status: "complete",
+    result: moveOnCueResultView({
       row,
       meta,
       valid,

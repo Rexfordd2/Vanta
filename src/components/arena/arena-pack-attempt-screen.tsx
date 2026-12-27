@@ -19,6 +19,7 @@ import {
 } from "@/lib/arena/react-game";
 import { arenaPackResultHref } from "@/lib/arena/pack-attempt";
 import { CollapseRunnerPlayPanel } from "@/components/arena/collapse-runner-play-panel";
+import { MoveOnCuePlayPanel } from "@/components/arena/move-on-cue-play-panel";
 
 type ReactPhase = "idle" | "wait" | "go" | "result";
 
@@ -36,7 +37,7 @@ export function ArenaPackAttemptScreen({
   const [gameName, setGameName] = useState(gameSlug);
   const [captureHref, setCaptureHref] = useState<string | null>(null);
   const [repCaptureId, setRepCaptureId] = useState<string | null>(null);
-  const [playKind, setPlayKind] = useState<"camera" | "react" | "collapse_runner">("camera");
+  const [playKind, setPlayKind] = useState<"camera" | "react" | "collapse_runner" | "move_on_cue">("camera");
   const [instructions, setInstructions] = useState("");
 
   useEffect(() => {
@@ -96,6 +97,12 @@ export function ArenaPackAttemptScreen({
           <CollapseRunnerPlayPanel
             attemptId={attemptId}
             onDone={() => router.push(arenaPackResultHref("collapse-runner", attemptId))}
+          />
+        ) : null}
+        {playKind === "move_on_cue" && !loading && !error ? (
+          <MoveOnCuePlayPanel
+            attemptId={attemptId}
+            onDone={() => router.push(arenaPackResultHref("move-on-cue", attemptId))}
           />
         ) : null}
         {playKind === "camera" && captureHref ? (

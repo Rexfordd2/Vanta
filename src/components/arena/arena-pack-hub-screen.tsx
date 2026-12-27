@@ -5,7 +5,8 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Card } from "@/components/ui/card";
-import { Button, focusRingClass } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
@@ -47,11 +48,14 @@ export function ArenaPackHubScreen({
   gameSlug,
   records,
   blockedMessage = null,
+  liveBeatHref = null,
 }: {
   gameSlug: ArenaPackSlug;
   records: { label: string; score: number; comparableKey: string }[];
   /** Set when this athlete may not play (adults-only beta). */
   blockedMessage?: string | null;
+  /** Live Beat practice link (Beat Drop, adults, live movement games on). */
+  liveBeatHref?: string | null;
 }) {
   const router = useRouter();
   const game = getArenaGameDefinition(gameSlug);
@@ -160,6 +164,14 @@ export function ArenaPackHubScreen({
         </Button>
         )}
         {error ? <p className="text-sm text-signal-red">{error}</p> : null}
+        {liveBeatHref ? (
+          <Link
+            href={liveBeatHref as Route}
+            className={linkButtonClasses({ variant: "secondary", fullWidth: true, className: "justify-center" })}
+          >
+            Live Beat practice (camera, beta)
+          </Link>
+        ) : null}
 
         <section className="space-y-3">
           <h2 className="font-mono text-[11px] uppercase tracking-[0.18em] text-fg-subtle">
@@ -176,7 +188,7 @@ export function ArenaPackHubScreen({
                     className="flex items-center justify-between gap-3"
                   >
                     <p className="min-w-0 truncate text-sm text-fg-muted">{record.label}</p>
-                    {gameSlug === "react" ? (
+                    {gameSlug === "react" || gameSlug === "move-on-cue" ? (
                       <p className="font-mono text-sm tabular-nums text-fg">
                         {Math.max(0, Math.round(1_000 - record.score))} ms
                       </p>

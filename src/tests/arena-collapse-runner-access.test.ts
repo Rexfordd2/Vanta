@@ -90,10 +90,13 @@ describe("collapse runner with both flags on", () => {
       const attempt = await import("@/lib/arena/pack-attempt");
       const featured = await import("@/lib/arena/featured-games");
       expect(pack.getArenaGameDefinition("collapse-runner")?.availability).toBe("live");
-      expect(pack.listAdultBetaArenaGames().map((g) => g.slug)).toEqual(["collapse-runner"]);
+      expect(pack.listAdultBetaArenaGames().map((g) => g.slug)).toEqual(["collapse-runner", "move-on-cue"]);
       expect(pack.listLiveArenaGamePack().some((g) => g.slug === "collapse-runner")).toBe(false);
       expect(featured.listLiveArenaGames().some((g) => g.slug === "collapse-runner")).toBe(false);
-      expect(featured.listAdultBetaFeaturedGames().map((g) => g.slug)).toEqual(["collapse-runner"]);
+      expect(featured.listAdultBetaFeaturedGames().map((g) => g.slug)).toEqual([
+        "collapse-runner",
+        "move-on-cue",
+      ]);
       const meta = attempt.buildArenaPackMeta({ gameSlug: "collapse-runner" })!;
       expect(meta).toMatchObject({
         path: "live_movement",
