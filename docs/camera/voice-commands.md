@@ -368,3 +368,40 @@ Pick one, in your own words:
    the same header change.
 
 A tap or a chip can't approve microphone access; it needs your written yes.
+
+## Guy's pick (2026-12-28): sound level only
+
+Guy wrote "Loudness only" on 2026-12-28, choosing option 4. That chose the
+direction; it did not approve the microphone. What exists now:
+
+- `soundLevel.ts` (GameSpeed `src/input/soundLevel.ts`, Vanta
+  `src/lib/voice/sound-level.ts`, identical): frame level in dBFS, room
+  calibration (median of 1.5 s of quiet, refuses a room louder than -30 dBFS),
+  an onset detector (15 dB over the room, held 40 ms, 300 ms before the next
+  sound) and the Shout on Cue judge (`shout-cue-v1`, the same 150 ms floor
+  and 3 s window as Call It). These numbers are product rules to phone test,
+  not measurements of people.
+- The only level source is a fake one that plays scripted levels. There is no
+  microphone source, no `AudioContext` and no analyser anywhere in either app,
+  and tests fail if one appears.
+- Shout on Cue panel in each voice lab (same switch, same adult gate). Buttons
+  stand in for the room and the voice.
+- Results are on screen only, labelled sound-level-estimated, because the
+  phone's own audio delay is never subtracted. Nothing is saved or ranked.
+
+Still needed before any live sound level, each in Guy's written words:
+
+1. Review of this drill in the voice lab.
+2. The header change in section 1 (microphone allowed for the app's own
+   origin), on one preview first.
+3. `LIVE_MICROPHONE_APPROVED = true`, plus a live level source written then:
+   `getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false,
+   autoGainControl: false } })` feeding an `AnalyserNode`, one level per
+   frame, samples dropped straight away, stream stopped when the drill ends.
+   It uses only browser built-ins, so no new dependency.
+4. A phone test of the margin, hold time and noisy-room limit.
+
+Finding while building this: Vanta's existing capture helper
+(`src/lib/capture/media-recorder.ts`) can ask for audio when a caller passes
+`includeAudio: true`. No caller does today, and `microphone=()` blocks it
+anyway. Any live sound-level work should keep it that way.

@@ -133,7 +133,7 @@ for the Preview environment to show the live games.
 | Production not checked from here | The production site can't be reached from the build environment | Guy |
 | Live form coach not phone checked | Built on made-up frames at Guy's ask of 12-27; cue rate and timing need an adult phone test | Guy, on a preview with live camera and form coach switches on |
 | Live coach engine not validated | No exercise has phone evidence for live form feedback; jump and landing stay experimental behind their own switch | Guy, on a preview with both coach switches on (see live-coach-engine.md) |
-| Live voice not approved | The microphone stays off by Guy's rule of 12-27; Step 7 is built on a fake adapter and waits on the decision in voice-commands.md section 10. No phone browser can promise local-only recognition today. | Guy |
+| Live voice not approved | Guy picked sound level only on 12-28. Shout on Cue is built on fake levels in the voice lab; the microphone stays off until he reviews it and approves the header change and LIVE_MICROPHONE_APPROVED in writing (voice-commands.md, last section). | Guy |
 
 ## Remaining queue, in order
 
@@ -155,3 +155,5 @@ for the Preview environment to show the live games.
    (docs/scoring/). Camera games stay practice until it is approved, applied on
    staging and checked. The repository is three migrations behind the live
    database; fix that first.
+10. Shout on Cue (sound level only): built on fake levels on branch
+    feat/loudness-drill; microphone off. Next is Guy's review in the voice lab.
