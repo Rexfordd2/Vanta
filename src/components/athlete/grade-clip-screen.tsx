@@ -290,7 +290,12 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 
 // ─── Main GradeClipScreen ─────────────────────────────────────────────────────
 
-export function GradeClipScreen() {
+export function GradeClipScreen({
+  liveFormCoach = false,
+}: {
+  /** Adults-only live form coach; decided on the server from its switch and the age band. */
+  liveFormCoach?: boolean;
+} = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1258,6 +1263,7 @@ export function GradeClipScreen() {
             onClose={() => setCaptureOpen(false)}
             onSoundStatusChange={setCaptureSoundStatus}
             onSoundModeChange={setCaptureSoundMode}
+            formCoachEnabled={liveFormCoach}
           />
         </FullScreenCaptureViewer>
       ) : null}

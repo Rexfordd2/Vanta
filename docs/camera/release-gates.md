@@ -42,6 +42,14 @@ account under 18.
 | Body times feel plausible next to a stopwatch video (no accuracy claim) | | | |
 | Live Beat: click track plays in time, reps counted, nothing saved | | | |
 | The phone stays smooth (no long freezes) for a full game | | | |
+| Form coach (Grade live camera, side view): shows only for an adult account | | | |
+| Form coach: under-18 or no age group shows no coach text | | | |
+| Form coach: cues are short, readable mid-set, and not every second | | | |
+| Form coach: a front view says it needs a clearer view instead of cueing | | | |
+| Form coach: stepping out of view clears the cue | | | |
+| Form coach: the camera prompt still asks for the camera only | | | |
+| Form coach: the recorded clip grades the same with the coach on or off | | | |
+| Form coach: no freezes while recording a full set | | | |
 
 ## Gate 3: merge
 

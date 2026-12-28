@@ -29,8 +29,8 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Move on Cue (adults beta, practice) and Live Beat (nothing saved) | `feat/move-on-cue` (74b7bb4) | yes | yes, 1,577 tests | yes | no | no | no |
 | Movement contract v1, closest-person pick, flaky test fix, these docs | `feat/movement-contract-v1` (edc369d) | yes | yes, 1,592 tests | yes | no | no | no |
 | Movement engine v2: one camera hook for all live games, joint map loop fix, tracker retry, local diagnostics | `feat/movement-engine-hardening` (69c9ce3) | yes | yes, 1,647 tests | yes | no | no | no |
-| React Tap or Body, body reaction trials, shared timing judge ([body-reaction-trials.md](body-reaction-trials.md)) | `feat/body-reaction-trials` | yes | yes, 1,727 tests | after push | no | no | no |
-| Live form coach | not started | no | no | no | no | no | no |
+| React Tap or Body, body reaction trials, shared timing judge ([body-reaction-trials.md](body-reaction-trials.md)) | `feat/body-reaction-trials` (9dc43be) | yes | yes, 1,727 tests | yes | no | no | no |
+| Live form coach on the Grade live camera, adults only, text only ([live-form-coach.md](live-form-coach.md)) | `feat/live-form-coach` | yes | yes, 1,748 tests, made-up frames only | after push | no | no | no |
 | Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
 
 ## Branch map
@@ -42,6 +42,7 @@ main (9be3474)
         └── feat/movement-contract-v1   contract v1, shared fixtures, these docs
             └── feat/movement-engine-hardening   engine v2, lifecycle fixes, diagnostics
                 └── feat/body-reaction-trials    React Tap or Body, timing judge
+                    └── feat/live-form-coach     on-screen form cues on Grade
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -65,6 +66,7 @@ All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
 | `NEXT_PUBLIC_ENABLE_LIVE_CAMERA` | off | live camera capture on the grade screen; needed for live games |
 | `NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES` | off (added on `feat/collapse-runner`) | Collapse Runner, Move on Cue, Live Beat. On only when live camera is also on (`liveMovementGamesEnabled()`) |
 | `NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT` | off (added on `feat/body-reaction-trials`) | the Body choice on the React game page; also needs live movement games |
+| `NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH` | off (added on `feat/live-form-coach`) | on-screen form cues on the Grade live camera, adults only; also needs live camera (`liveFormCoachEnabled()`) |
 | `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
 | `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
 
@@ -116,7 +118,7 @@ for the Preview environment to show the live games.
 | No phone test of the live games | Collapse Runner, Move on Cue and Live Beat have only automated tests | Guy, on a preview with the three switches on |
 | Preview switches unknown | The Vercel environment can't be read from here | Guy |
 | Production not checked from here | The production site can't be reached from the build environment | Guy |
-| Live form coach waits | Planned after the Collapse Runner phone test | Guy's phone test |
+| Live form coach not phone checked | Built on made-up frames at Guy's ask of 12-27; cue rate and timing need an adult phone test | Guy, on a preview with live camera and form coach switches on |
 | Voice cues on hold | The microphone stays off by Guy's rule of 12-27 | Guy |
 
 ## Remaining queue, in order
@@ -127,7 +129,7 @@ for the Preview environment to show the live games.
 3. Guy's phone test of Collapse Runner, Move on Cue and Live Beat on a preview.
 4. Merge in branch order after review, then turn the live games switch on for
    Preview, then Production, one step at a time.
-5. Live form coach (after the phone test).
+5. Live form coach: built (draft pull request); phone test with an adult account next.
 6. A slow-phone guard for live games: engine v2 reads less often when the
    tracker is slow; check on a low-end phone with diagnostics on.
 7. Database lock on the age band (needs Guy's yes and a migration).

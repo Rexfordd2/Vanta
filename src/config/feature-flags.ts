@@ -13,6 +13,7 @@
  *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
  *   NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES=true — adults-only live camera Arena games (needs live camera too)
  *   NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT=true — Tap or Body choice on the React game (adults only; needs live movement games too)
+ *   NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH=true — on-screen form cues on the Grade live camera (adults only; needs live camera too)
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -78,6 +79,15 @@ export interface FeatureFlags {
    * Default: false
    */
   reactBodyInput: boolean;
+
+  /**
+   * Live form coach: short on-screen cues on the Grade screen's live camera,
+   * drawn from Vanta's existing fault and cue registries. Adults-only beta.
+   * Only takes effect when liveCamera is also on. Text only (no sound), and
+   * nothing it sees is saved or changes the grade.
+   * Default: false
+   */
+  liveFormCoach: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -89,6 +99,7 @@ export const FLAGS: FeatureFlags = {
   liveCamera: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_CAMERA, false),
   liveMovementGames: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES, false),
   reactBodyInput: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT, false),
+  liveFormCoach: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */
@@ -101,6 +112,13 @@ export function reactBodyInputEnabled(
   flags: Pick<FeatureFlags, "liveCamera" | "liveMovementGames" | "reactBodyInput"> = FLAGS
 ): boolean {
   return liveMovementGamesEnabled(flags) && flags.reactBodyInput;
+}
+
+/** The Grade live form coach needs the live camera and its own switch. */
+export function liveFormCoachEnabled(
+  flags: Pick<FeatureFlags, "liveCamera" | "liveFormCoach"> = FLAGS
+): boolean {
+  return flags.liveCamera && flags.liveFormCoach;
 }
 
 /**

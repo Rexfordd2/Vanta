@@ -19,6 +19,10 @@ import {
 } from "@/components/athlete/capture-joint-map-overlay";
 import { CaptureEnhancementsBoundary } from "@/components/athlete/capture-enhancements-boundary";
 import {
+  LiveFormCoachOverlay,
+  useLiveFormCoach,
+} from "@/components/athlete/live-form-coach-overlay";
+import {
   CaptureReadinessConfirm,
   CaptureReadinessOverlay,
 } from "@/components/athlete/capture-readiness-overlay";
@@ -96,6 +100,11 @@ export interface LiveCapturePanelProps {
   onSoundStatusChange?: (status: CaptureMetronomeSoundStatus) => void;
   onSoundModeChange?: (mode: CaptureMetronomeSoundMode) => void;
   onCaptureTagChange?: (tag: string) => void;
+  /**
+   * Live form coach (adults-only beta). The parent decides: its switch and the
+   * athlete's saved age band. Text cues only; nothing it sees is saved.
+   */
+  formCoachEnabled?: boolean;
 }
 
 function formatElapsed(ms: number): string {
@@ -154,6 +163,7 @@ export function LiveCapturePanel({
   onSoundStatusChange,
   onSoundModeChange,
   onCaptureTagChange,
+  formCoachEnabled = false,
 }: LiveCapturePanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<LiveCaptureSession | null>(null);
@@ -237,6 +247,13 @@ export function LiveCapturePanel({
 
   const isRecording = capture.phase === "recording";
   const previewActive = capture.phase === "ready" || capture.phase === "recording";
+  const formCoach = useLiveFormCoach({
+    enabled:
+      formCoachEnabled && previewActive && poseDetectionEnabled && !enhancementsFailed,
+    movementId,
+    cameraAngle,
+  });
+  const pushFormCoachPose = formCoach.push;
 
   const qualityResult = computeCaptureQualityScore({
     readinessSnapshot,
@@ -575,12 +592,13 @@ export function LiveCapturePanel({
 
   const handlePoseChange = useCallback((snapshot: JointMapPoseSnapshot) => {
     poseSnapshotRef.current = snapshot;
+    pushFormCoachPose(snapshot.landmarks);
     // The ref always holds the latest frame; React state only when the
     // visible summary changes (or once a second), not on every tick.
     if (poseGateRef.current.shouldPublish(snapshot, Date.now())) {
       setPoseSnapshot(snapshot);
     }
-  }, []);
+  }, [pushFormCoachPose]);
 
   const handleReadinessSnapshotChange = useCallback(
     (snapshot: CaptureReadinessSnapshot) => {
@@ -774,6 +792,7 @@ export function LiveCapturePanel({
                   onSnapshotChange={handleReadinessSnapshotChange}
                   onReadinessFailed={handleReadinessFailed}
                 />
+                {formCoachEnabled ? <LiveFormCoachOverlay state={formCoach.state} /> : null}
               </>
             ) : null}
           </CaptureEnhancementsBoundary>
