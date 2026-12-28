@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { LoudnessLabPanel } from "@/components/voice/loudness-lab-panel";
 import { VoiceControlBar } from "@/components/voice/voice-control-bar";
 import { useVoiceController } from "@/components/voice/use-voice-controller";
 import {
@@ -162,6 +163,7 @@ export function VoiceLab() {
           ))}
         </ul>
       </section>
+      <LoudnessLabPanel />
     </div>
   );
 }
