@@ -50,6 +50,15 @@ account under 18.
 | Form coach: the camera prompt still asks for the camera only | | | |
 | Form coach: the recorded clip grades the same with the coach on or off | | | |
 | Form coach: no freezes while recording a full set | | | |
+| Live Beat v2: under-18 account sees the blocked message, no camera prompt | | | |
+| Live Beat v2: clicks heard in time (also with Bluetooth headphones) | | | |
+| Live Beat v2: squat, jump, side step each count once per rep at 2 to 3 m | | | |
+| Live Beat v2: on-beat reps read as on time next to a side video with the click | | | |
+| Live Beat v2: partial squat and same-side step are not counted | | | |
+| Live Beat v2: a call or other app's sound pauses; Resume counts in again | | | |
+| Live Beat v2: walking out of view drops the rep; locking the phone turns the camera off | | | |
+| Live Beat v2: readable at 2 to 3 m; reduced motion stops the ring moving | | | |
+| Live Beat v2: Just Lift home shows the Live Beat card only for adults with the switch on | | | |
 
 ## Gate 3: merge
 

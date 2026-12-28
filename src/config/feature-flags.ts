@@ -88,6 +88,16 @@ export interface FeatureFlags {
    * Default: false
    */
   liveFormCoach: boolean;
+
+  /**
+   * Live Beat v2: the Live Beat screen for Beat Drop and Just Lift, with a
+   * choice of squat, jump or alternating side step, a click track tied to the
+   * camera clock, pause, streaks and full timing results. Adults-only beta,
+   * practice only, nothing saved. Only takes effect when live movement games
+   * are on. With it off, Beat Drop keeps the first Live Beat (squats only).
+   * Default: false
+   */
+  liveBeat: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -100,6 +110,7 @@ export const FLAGS: FeatureFlags = {
   liveMovementGames: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES, false),
   reactBodyInput: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT, false),
   liveFormCoach: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH, false),
+  liveBeat: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_BEAT, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */
@@ -119,6 +130,13 @@ export function liveFormCoachEnabled(
   flags: Pick<FeatureFlags, "liveCamera" | "liveFormCoach"> = FLAGS
 ): boolean {
   return flags.liveCamera && flags.liveFormCoach;
+}
+
+/** Live Beat v2 needs live movement games and its own switch. */
+export function liveBeatEnabled(
+  flags: Pick<FeatureFlags, "liveCamera" | "liveMovementGames" | "liveBeat"> = FLAGS
+): boolean {
+  return liveMovementGamesEnabled(flags) && flags.liveBeat;
 }
 
 /**

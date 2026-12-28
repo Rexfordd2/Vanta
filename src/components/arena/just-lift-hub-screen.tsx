@@ -82,7 +82,14 @@ function PersonalBestPanel({ records }: { records: JustLiftPersonalRecord[] }) {
   );
 }
 
-export function JustLiftHubScreen({ records }: { records: JustLiftPersonalRecord[] }) {
+export function JustLiftHubScreen({
+  records,
+  liveBeatHref = null,
+}: {
+  records: JustLiftPersonalRecord[];
+  /** Live Beat (camera, adults beta). Null hides the link. */
+  liveBeatHref?: string | null;
+}) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const pathParam = searchParams.get("path");
@@ -170,6 +177,20 @@ export function JustLiftHubScreen({ records }: { records: JustLiftPersonalRecord
                   </div>
                 </Card>
               </Link>
+              {liveBeatHref ? (
+                <Link href={liveBeatHref as Route} className={cn("block", focusRingClass)} data-testid="just-lift-live-beat">
+                  <Card flush interactive className="min-h-[6.5rem]">
+                    <div className="flex h-full flex-col justify-between p-4 sm:p-5">
+                      <p className="font-mono text-lg font-bold uppercase tracking-[0.16em] text-fg">
+                        Live Beat
+                      </p>
+                      <p className="mt-2 text-sm text-fg-muted">
+                        Squats or jumps to the click with the camera. Practice only, beta.
+                      </p>
+                    </div>
+                  </Card>
+                </Link>
+              ) : null}
             </section>
             <PersonalBestPanel records={records} />
           </>

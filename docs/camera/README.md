@@ -31,6 +31,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Movement engine v2: one camera hook for all live games, joint map loop fix, tracker retry, local diagnostics | `feat/movement-engine-hardening` (69c9ce3) | yes | yes, 1,647 tests | yes | no | no | no |
 | React Tap or Body, body reaction trials, shared timing judge ([body-reaction-trials.md](body-reaction-trials.md)) | `feat/body-reaction-trials` (9dc43be) | yes | yes, 1,727 tests | yes | no | no | no |
 | Live form coach on the Grade live camera, adults only, text only ([live-form-coach.md](live-form-coach.md)) | `feat/live-form-coach` | yes | yes, 1,748 tests, made-up frames only | after push | no | no | no |
+| Live Beat v2 for Beat Drop and Just Lift: squat, jump, side step to a click, adults only, nothing saved ([live-beat.md](live-beat.md)) | `feat/live-beat-arena` | yes | yes, 1,793 tests, made-up frames only | after push | no | no | no |
 | Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
 
 ## Branch map
@@ -43,6 +44,7 @@ main (9be3474)
             └── feat/movement-engine-hardening   engine v2, lifecycle fixes, diagnostics
                 └── feat/body-reaction-trials    React Tap or Body, timing judge
                     └── feat/live-form-coach     on-screen form cues on Grade
+                        └── feat/live-beat-arena  Live Beat v2 in Beat Drop and Just Lift
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -67,6 +69,7 @@ All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
 | `NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES` | off (added on `feat/collapse-runner`) | Collapse Runner, Move on Cue, Live Beat. On only when live camera is also on (`liveMovementGamesEnabled()`) |
 | `NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT` | off (added on `feat/body-reaction-trials`) | the Body choice on the React game page; also needs live movement games |
 | `NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH` | off (added on `feat/live-form-coach`) | on-screen form cues on the Grade live camera, adults only; also needs live camera (`liveFormCoachEnabled()`) |
+| `NEXT_PUBLIC_ENABLE_LIVE_BEAT` | off (added on `feat/live-beat-arena`) | Live Beat v2 in Beat Drop and Just Lift; also needs live movement games (`liveBeatEnabled()`) |
 | `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
 | `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
 
