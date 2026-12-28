@@ -34,6 +34,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Live Beat v2 for Beat Drop and Just Lift: squat, jump, side step to a click, adults only, nothing saved ([live-beat.md](live-beat.md)) | `feat/live-beat-arena` | yes | yes, 1,793 tests, made-up frames only | after push | no | no | no |
 | Live coach engine on the Grade live camera: rep-aware cues, optional speech or vibration, set summary; jump and landing experimental only ([live-coach-engine.md](live-coach-engine.md)) | `feat/live-coach-engine` | yes | yes, 1,839 tests, made-up frames only | after push | no | no | no |
 | Voice commands (roadmap step 7): shared voice interface, fake adapter, tap alternatives, voice lab; microphone off ([voice-commands.md](voice-commands.md)) | `feat/voice-commands` | yes, live microphone disabled | yes, synthetic commands only | after push | no | no | no |
+| Ranked camera competition design: taxonomy, pool key, validator, draft migration (not applied) ([../scoring/ranked-camera-competition.md](../scoring/ranked-camera-competition.md)) | `feat/ranked-scoring-design` | design code only, imported by nothing | yes, synthetic data only | after push | no | no | no |
 
 ## Branch map
 
@@ -49,6 +50,7 @@ main (9be3474)
                             └── feat/diagnostics-report  Copy report on the diagnostics panel
                                 └── feat/live-coach-engine  live coach engine on Grade
                                     └── feat/voice-commands  voice interface, fake adapter, voice lab (mic off)
+                                        └── feat/ranked-scoring-design  ranked design, draft migration (not applied)
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -131,7 +133,7 @@ for the Preview environment to show the live games.
 | Production not checked from here | The production site can't be reached from the build environment | Guy |
 | Live form coach not phone checked | Built on made-up frames at Guy's ask of 12-27; cue rate and timing need an adult phone test | Guy, on a preview with live camera and form coach switches on |
 | Live coach engine not validated | No exercise has phone evidence for live form feedback; jump and landing stay experimental behind their own switch | Guy, on a preview with both coach switches on (see live-coach-engine.md) |
-| Live voice not approved | The microphone stays off by Guy's rule of 12-27; Step 7 is built on a fake adapter and waits on the decision in voice-commands.md section 10. No phone browser can promise local-only recognition today. | Guy |
+| Live voice not approved | Guy picked sound level only on 12-28. Shout on Cue is built on fake levels in the voice lab; the microphone stays off until he reviews it and approves the header change and LIVE_MICROPHONE_APPROVED in writing (voice-commands.md, last section). | Guy |
 
 ## Remaining queue, in order
 
@@ -148,3 +150,10 @@ for the Preview environment to show the live games.
 7. Database lock on the age band (needs Guy's yes and a migration).
 8. Voice commands: built with the microphone off (draft pull request). Live
    voice only after Guy's written decision in voice-commands.md section 10.
+   Guy picked sound level only (12-28); the loudness drill comes next, mic still off.
+9. Ranked camera competition: design and draft migration ready for review
+   (docs/scoring/). Camera games stay practice until it is approved, applied on
+   staging and checked. The repository is three migrations behind the live
+   database; fix that first.
+10. Shout on Cue (sound level only): built on fake levels on branch
+    feat/loudness-drill; microphone off. Next is Guy's review in the voice lab.
