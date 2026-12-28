@@ -103,6 +103,7 @@ export function ArenaPackAttemptScreen({
           <MoveOnCuePlayPanel
             attemptId={attemptId}
             onDone={() => router.push(arenaPackResultHref("move-on-cue", attemptId))}
+            onExit={() => router.push(`/app/arena/games/${gameSlug}` as Route)}
           />
         ) : null}
         {playKind === "camera" && captureHref ? (

@@ -32,6 +32,14 @@ account under 18.
 | Leaving the screen turns the camera light off | | | |
 | Collapse Runner: 60 s run, lives and score look right, practice board only | | | |
 | Move on Cue: 6 rounds, false start and wrong move show, practice board only | | | |
+| React page: Tap plays as before; Body shows only for an adult account | | | |
+| Body: step left, step right and jump each register as the cue's direction | | | |
+| Body: moving during the wait, or leaning into the cue, shows Too early | | | |
+| Body: stepping out of view after the cue shows Lost you; the round is not timed | | | |
+| Body: Visual + tone plays the tone with the cue | | | |
+| Body: pause, resume, exit and screen lock leave the camera light off when stopped | | | |
+| Body results card shows every count and the camera-estimated label | | | |
+| Body times feel plausible next to a stopwatch video (no accuracy claim) | | | |
 | Live Beat: click track plays in time, reps counted, nothing saved | | | |
 | The phone stays smooth (no long freezes) for a full game | | | |
 

@@ -56,12 +56,17 @@ import {
 } from "@/lib/arena/collapse-runner";
 import {
   MOVE_ON_CUE_SLUG,
+  MOVE_ROUND_COUNT,
   adjudicateMoveOnCue,
+  isMoveOnCueSummary,
   moveComparableParts,
+  sanitizeMoveCueMode,
   sanitizeMoveOutcomes,
-  type MoveAttemptSummary,
-  type MoveRoundOutcome,
+  type LegacyMoveAttemptSummary,
+  type MoveCueMode,
+  type MoveOnCueSummary,
 } from "@/lib/arena/move-on-cue";
+import type { TrialOutcome } from "@/lib/capture/reaction-trial";
 import type { ChallengeAttemptSource } from "@/lib/game/challenge-attempts";
 import { getTrainingGameChallenge } from "@/lib/game/training-game-config";
 import type {
@@ -118,8 +123,9 @@ type PackRaw = {
       summary: CollapseRunSummary;
     };
     moveOnCue?: {
-      outcomes: MoveRoundOutcome[];
-      summary: MoveAttemptSummary;
+      outcomes: TrialOutcome[] | unknown[];
+      summary: MoveOnCueSummary | LegacyMoveAttemptSummary;
+      cueMode?: MoveCueMode;
     };
   };
 };
@@ -479,6 +485,27 @@ export type ArenaPackResultView = {
     targetBpm: number | null;
   };
   canChallenge: boolean;
+  /** Body reaction trials (Move on Cue): the camera-estimated breakdown. */
+  bodyReaction?: BodyReactionResultView | null;
+};
+
+export type BodyReactionResultView = {
+  /** Always "Camera-estimated response time": not a laboratory reaction time. */
+  label: string;
+  measurementSource: string;
+  cueMode: MoveCueMode;
+  trials: number;
+  valid: number;
+  invalid: number;
+  medianMs: number | null;
+  bestMs: number | null;
+  consistencyMs: number | null;
+  falseStarts: number;
+  wrongDirections: number;
+  missed: number;
+  lowConfidence: number;
+  trackingInterruptions: number;
+  directionAccuracyPct: number | null;
 };
 
 function toAttemptLike(row: ChallengeAttemptRow) {
@@ -717,14 +744,19 @@ export async function finalizeArenaPackAttemptAction(
   if (meta.gameSlug === MOVE_ON_CUE_SLUG) {
     const moveOnCue = raw.arena?.moveOnCue;
     if (raw.status === "complete" && moveOnCue) {
+      const summary = moveOnCue.summary;
+      const v2 = isMoveOnCueSummary(summary);
+      const cueMode = v2 ? summary.cueMode : null;
       const valid = buildValidArenaResult({
         gameSlug: MOVE_ON_CUE_SLUG,
-        score: moveOnCue.summary.rankingScore,
-        measurementClass: moveOnCue.summary.rankingScore == null ? "unavailable" : "camera_estimated",
+        score: summary.rankingScore,
+        measurementClass: summary.rankingScore == null ? "unavailable" : "camera_estimated",
         scoringVersion: meta.scoringVersion,
         rulesVersion: meta.rulesVersion,
         challengeAttemptId: row.id,
-        comparableKeyParts: moveComparableParts(),
+        comparableKeyParts: cueMode
+          ? moveComparableParts(cueMode)
+          : { rounds: MOVE_ROUND_COUNT, input: "body", cues: "move-cue-v1" },
       });
       if (!valid.ok) return { ok: false, error: "Could not read these rounds." };
       const previousBest = await previousBestForKey(row.athlete_id, valid.comparableKey, row.id);
@@ -735,7 +767,7 @@ export async function finalizeArenaPackAttemptAction(
           row,
           meta,
           valid,
-          summary: moveOnCue.summary,
+          summary,
           previousBest: previousBest?.score ?? null,
         }),
       };
@@ -1102,7 +1134,7 @@ function moveOnCueResultView(input: {
   row: ChallengeAttemptRow;
   meta: ArenaPackMeta;
   valid: Extract<ReturnType<typeof buildValidArenaResult>, { ok: true }>;
-  summary: MoveAttemptSummary;
+  summary: MoveOnCueSummary | LegacyMoveAttemptSummary;
   previousBest: number | null;
 }): ArenaPackResultView {
   const result = packResultView({
@@ -1115,13 +1147,39 @@ function moveOnCueResultView(input: {
     techniqueScore: null,
   });
   const { summary } = input;
-  result.measurementLabel = "Practice · camera estimate";
+  result.measurementLabel = "Practice · camera-estimated";
   result.canChallenge = false;
-  const misses = summary.falseStarts + summary.wrongMoves + summary.noMoves;
+  if (!isMoveOnCueSummary(summary)) {
+    const misses = summary.falseStarts + summary.wrongMoves + summary.noMoves;
+    result.shareText = [
+      "VANTA ARENA · MOVE ON CUE",
+      summary.medianMs == null ? "No score" : `${summary.medianMs} ms median (camera-estimated)`,
+      `${summary.validCount} on cue · ${misses} missed or early`,
+    ].join("\n");
+    result.bodyReaction = null;
+    return result;
+  }
+  result.bodyReaction = {
+    label: "Camera-estimated response time",
+    measurementSource: "Phone camera body tracking, read on this phone",
+    cueMode: summary.cueMode,
+    trials: summary.trials,
+    valid: summary.valid,
+    invalid: summary.invalid,
+    medianMs: summary.medianMs,
+    bestMs: summary.bestMs,
+    consistencyMs: summary.consistencyMs,
+    falseStarts: summary.falseStarts,
+    wrongDirections: summary.wrongDirections,
+    missed: summary.missed,
+    lowConfidence: summary.lowConfidence,
+    trackingInterruptions: summary.trackingInterruptions,
+    directionAccuracyPct: summary.directionAccuracyPct,
+  };
   result.shareText = [
     "VANTA ARENA · MOVE ON CUE",
-    summary.medianMs == null ? "No score" : `${summary.medianMs} ms median first move`,
-    `${summary.validCount} on cue · ${misses} missed or early`,
+    summary.medianMs == null ? "No score" : `${summary.medianMs} ms median (camera-estimated)`,
+    `${summary.valid} of ${summary.trials} rounds counted`,
   ].join("\n");
   return result;
 }
@@ -1135,9 +1193,12 @@ function moveOnCueResultView(input: {
 export async function persistMoveOnCueAttemptAction(input: {
   attemptId: string;
   outcomes: unknown;
+  cueMode?: unknown;
 }): Promise<{ ok: true; status: "complete"; result: ArenaPackResultView } | { ok: false; error: string }> {
   const outcomes = sanitizeMoveOutcomes(input.outcomes);
   if (!outcomes) return { ok: false, error: "Finish all the rounds on this phone, then try again." };
+  const cueMode = sanitizeMoveCueMode(input.cueMode ?? "visual");
+  if (!cueMode) return { ok: false, error: "These rounds could not be checked. Start a new session." };
 
   const { supabase, user } = await getAuthenticatedUser();
   const access = await loadAdultBetaAccess(supabase, user.id);
@@ -1159,10 +1220,15 @@ export async function persistMoveOnCueAttemptAction(input: {
     return { ok: false, error: "This attempt is not a Move on cue session." };
   }
 
-  const adjudicated = adjudicateMoveOnCue(row.id, outcomes, {
-    startedAtMs: new Date(row.created_at).getTime(),
-    submittedAtMs: Date.now(),
-  });
+  const adjudicated = adjudicateMoveOnCue(
+    row.id,
+    outcomes,
+    {
+      startedAtMs: new Date(row.created_at).getTime(),
+      submittedAtMs: Date.now(),
+    },
+    cueMode
+  );
   if (!adjudicated.ok) {
     return { ok: false, error: "These rounds could not be checked. Start a new session." };
   }
@@ -1175,7 +1241,7 @@ export async function persistMoveOnCueAttemptAction(input: {
     scoringVersion: meta.scoringVersion,
     rulesVersion: meta.rulesVersion,
     challengeAttemptId: row.id,
-    comparableKeyParts: moveComparableParts(),
+    comparableKeyParts: moveComparableParts(cueMode),
   });
   if (!valid.ok) return { ok: false, error: "Could not save these rounds." };
 
@@ -1199,7 +1265,7 @@ export async function persistMoveOnCueAttemptAction(input: {
           ...meta,
           comparableKey: valid.comparableKey,
           measurementClass: valid.measurementClass,
-          moveOnCue: { outcomes: adjudicated.outcomes, summary },
+          moveOnCue: { outcomes: adjudicated.outcomes, summary, cueMode },
         },
       } as Json,
       updated_at: nowIso,

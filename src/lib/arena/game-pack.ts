@@ -365,14 +365,14 @@ export const ARENA_GAME_PACK: readonly ArenaGameDefinition[] = [
   {
     slug: "move-on-cue",
     name: "Move on Cue",
-    description: "React with your whole body: step, jump or squat on the signal. Live camera, adults-only beta.",
+    description: "React with your whole body: step left, step right or jump on the signal. Live camera, adults-only beta.",
     instructions:
-      "Stand back until your shoulders and hips are in view, then hold still for a second. Stand in the middle until the cue shows, then step left or right, jump, or squat to match it as fast as you can. Six rounds. Moving early or the wrong way does not count. Your result is the median of rounds on cue.",
+      "Stand back until your shoulders and hips are in view, then hold still for a second. Stand in the middle until the cue shows, then step left, step right or jump to match it as fast as you can. Six rounds. Moving early, the wrong way, or out of the camera's view does not count. Your result is the median of the rounds that count, as a camera-estimated response time.",
     equipmentRequirement: "phone_camera",
     scoringModel: "move-on-cue-median-first-move",
     scoringField: "react",
     measurementRequirements: ["live camera pose", "server round check"],
-    comparableResultKeyParts: ["rounds", "input"],
+    comparableResultKeyParts: ["rounds", "input", "cues", "trial", "cueMode"],
     safetyConstraints: [
       "Clear a space about two steps wide, with nothing overhead.",
       "Small, quick moves are enough. Land softly and stop if anything hurts.",
@@ -384,7 +384,7 @@ export const ARENA_GAME_PACK: readonly ArenaGameDefinition[] = [
     options: [],
     honestLimitations: [
       "Moves are read by this phone's camera in real time. Nothing is recorded, and no video or picture leaves the phone.",
-      "The camera adds a little delay, so body times are slower than tap times and are kept on their own board.",
+      "The camera adds a little delay, so body times are slower than tap times and are kept on their own board. Times are camera estimates, not laboratory reaction times.",
       "Beta: sessions save to your history as practice. They are not ranked and cannot be used in challenges.",
     ],
     audience: "adults_beta",

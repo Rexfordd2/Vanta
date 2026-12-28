@@ -12,6 +12,7 @@
  *   NEXT_PUBLIC_ENABLE_LIVE_CAMERA=true — opt-in live record (off by default)
  *   NEXT_PUBLIC_CLIENT_POSE=false — disable MediaPipe landmark extraction before analyze
  *   NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES=true — adults-only live camera Arena games (needs live camera too)
+ *   NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT=true — Tap or Body choice on the React game (adults only; needs live movement games too)
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -68,6 +69,15 @@ export interface FeatureFlags {
    * Default: false
    */
   liveMovementGames: boolean;
+
+  /**
+   * React body input: a Tap or Body choice on the React game. Body plays the
+   * Move on Cue trials (step left, step right, jump) with the live camera.
+   * Adults-only beta, practice only. Only takes effect when live movement
+   * games are on. Tap play and scoring do not change either way.
+   * Default: false
+   */
+  reactBodyInput: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -78,11 +88,19 @@ export const FLAGS: FeatureFlags = {
   clientPoseExtraction: envBoolValue(process.env.NEXT_PUBLIC_CLIENT_POSE, true),
   liveCamera: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_CAMERA, false),
   liveMovementGames: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES, false),
+  reactBodyInput: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */
 export function liveMovementGamesEnabled(flags: Pick<FeatureFlags, "liveCamera" | "liveMovementGames"> = FLAGS): boolean {
   return flags.liveCamera && flags.liveMovementGames;
+}
+
+/** The React game's Body choice needs live movement games and its own switch. */
+export function reactBodyInputEnabled(
+  flags: Pick<FeatureFlags, "liveCamera" | "liveMovementGames" | "reactBodyInput"> = FLAGS
+): boolean {
+  return liveMovementGamesEnabled(flags) && flags.reactBodyInput;
 }
 
 /**

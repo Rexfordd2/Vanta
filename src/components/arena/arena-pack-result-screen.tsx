@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Card } from "@/components/ui/card";
+import { BodyReactionBreakdown } from "@/components/arena/body-reaction-breakdown";
 import { Button } from "@/components/ui/button";
 import { ArenaScoreChip } from "@/components/arena/arena-score-chip";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
@@ -178,6 +179,7 @@ export function ArenaPackResultScreen({
                 ) : null}
               </div>
             </Card>
+            {result.bodyReaction ? <BodyReactionBreakdown view={result.bodyReaction} /> : null}
             <p className="text-sm text-fg-muted">{result.safetyCopy}</p>
             {result.limitations.map((line) => (
               <p key={line} className="text-xs text-fg-subtle">

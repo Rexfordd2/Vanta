@@ -36,6 +36,12 @@ export type LiveMovementFrame = {
   detected: boolean;
   /** A move confirmed on this frame, at most once per move. */
   event: MovementEventV2 | null;
+  /**
+   * The video's media time (seconds) of the newest camera frame the tracker
+   * has read, or null before the first read. Reaction trials use it to tell a
+   * picture delivered before a cue from one delivered after it.
+   */
+  mediaTimeS: number | null;
 };
 
 const IDLE_STATE: MovementEngineState = {
@@ -271,7 +277,8 @@ export function useLiveMovementCamera(options: {
           diagnostics.setEngineStats(engine.getStats());
         }
       }
-      onFrameRef.current({ state, landmarks: landmarksRef.current, now, detected, event });
+      const mediaTimeS = lastMediaTimeRef.current >= 0 ? lastMediaTimeRef.current : null;
+      onFrameRef.current({ state, landmarks: landmarksRef.current, now, detected, event, mediaTimeS });
     };
     rafRef.current = requestAnimationFrame(tick);
     return null;
@@ -286,5 +293,12 @@ export function useLiveMovementCamera(options: {
 
   const getState = useCallback(() => engineRef.current?.getState() ?? IDLE_STATE, []);
 
-  return { videoRef, cameraOn, start, stop, recalibrate, getDiagnostics, getState };
+  /** Media time (seconds) of the newest frame the camera has delivered, or null. */
+  const getVideoMediaTimeS = useCallback((): number | null => {
+    const v = videoRef.current;
+    if (!v || v.readyState < 2) return null;
+    return Number.isFinite(v.currentTime) ? v.currentTime : null;
+  }, []);
+
+  return { videoRef, cameraOn, start, stop, recalibrate, getDiagnostics, getState, getVideoMediaTimeS };
 }

@@ -1,5 +1,5 @@
 import { redirect, notFound } from "next/navigation";
-import { FLAGS, liveMovementGamesEnabled } from "@/config/feature-flags";
+import { FLAGS, liveMovementGamesEnabled, reactBodyInputEnabled } from "@/config/feature-flags";
 import { ArenaPackHubScreen } from "@/components/arena/arena-pack-hub-screen";
 import { isArenaPackSlug } from "@/lib/arena/game-definition";
 import { getArenaGameDefinition } from "@/lib/arena/game-pack";
@@ -48,6 +48,21 @@ export default async function ArenaPackGamePage({ params }: Props) {
     }
   }
 
+  // Tap or Body on the React game: adults only, both switches on. Under-18 and
+  // unknown ages never see the Body choice; the server checks again on start.
+  let bodyInputAvailable = false;
+  if (gameSlug === "react" && reactBodyInputEnabled() && !FLAGS.demoMode) {
+    const moveOnCue = getArenaGameDefinition("move-on-cue");
+    if (moveOnCue?.availability === "live") {
+      try {
+        const access = await getArenaAdultBetaAccessAction();
+        bodyInputAvailable = access.allowed;
+      } catch {
+        bodyInputAvailable = false;
+      }
+    }
+  }
+
   let records: { label: string; score: number; comparableKey: string }[] = [];
   if (!FLAGS.demoMode) {
     try {
@@ -83,6 +98,7 @@ export default async function ArenaPackGamePage({ params }: Props) {
       records={records}
       blockedMessage={blockedMessage}
       liveBeatHref={liveBeatHref}
+      bodyInputAvailable={bodyInputAvailable}
     />
   );
 }
