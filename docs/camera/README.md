@@ -33,7 +33,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Live form coach on the Grade live camera, adults only, text only ([live-form-coach.md](live-form-coach.md)) | `feat/live-form-coach` | yes | yes, 1,748 tests, made-up frames only | after push | no | no | no |
 | Live Beat v2 for Beat Drop and Just Lift: squat, jump, side step to a click, adults only, nothing saved ([live-beat.md](live-beat.md)) | `feat/live-beat-arena` | yes | yes, 1,793 tests, made-up frames only | after push | no | no | no |
 | Live coach engine on the Grade live camera: rep-aware cues, optional speech or vibration, set summary; jump and landing experimental only ([live-coach-engine.md](live-coach-engine.md)) | `feat/live-coach-engine` | yes | yes, 1,839 tests, made-up frames only | after push | no | no | no |
-| Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
+| Voice commands (roadmap step 7): shared voice interface, fake adapter, tap alternatives, voice lab; microphone off ([voice-commands.md](voice-commands.md)) | `feat/voice-commands` | yes, live microphone disabled | yes, synthetic commands only | after push | no | no | no |
 
 ## Branch map
 
@@ -48,6 +48,7 @@ main (9be3474)
                         └── feat/live-beat-arena  Live Beat v2 in Beat Drop and Just Lift
                             └── feat/diagnostics-report  Copy report on the diagnostics panel
                                 └── feat/live-coach-engine  live coach engine on Grade
+                                    └── feat/voice-commands  voice interface, fake adapter, voice lab (mic off)
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -75,6 +76,8 @@ All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
 | `NEXT_PUBLIC_ENABLE_LIVE_BEAT` | off (added on `feat/live-beat-arena`) | Live Beat v2 in Beat Drop and Just Lift; also needs live movement games (`liveBeatEnabled()`) |
 | `NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE` | off (added on `feat/live-coach-engine`) | the live coach engine in place of the v1 form coach; also needs the form coach and live camera (`liveCoachEngineEnabled()`) |
 | `NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL` | off (added on `feat/live-coach-engine`) | lets unvalidated exercises (jump, landing) give live feedback; preview testing only |
+| `NEXT_PUBLIC_ENABLE_VOICE_LAB` | off (added on `feat/voice-commands`) | the preview voice lab at `/app/voice-lab`, adults only; fake adapter, never the microphone |
+| `NEXT_PUBLIC_ENABLE_VOICE_COMMANDS` | off (added on `feat/voice-commands`) | reserved for live voice; does nothing while `LIVE_MICROPHONE_APPROVED` is false |
 | `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
 | `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
 
@@ -128,7 +131,7 @@ for the Preview environment to show the live games.
 | Production not checked from here | The production site can't be reached from the build environment | Guy |
 | Live form coach not phone checked | Built on made-up frames at Guy's ask of 12-27; cue rate and timing need an adult phone test | Guy, on a preview with live camera and form coach switches on |
 | Live coach engine not validated | No exercise has phone evidence for live form feedback; jump and landing stay experimental behind their own switch | Guy, on a preview with both coach switches on (see live-coach-engine.md) |
-| Voice cues on hold | The microphone stays off by Guy's rule of 12-27 | Guy |
+| Live voice not approved | The microphone stays off by Guy's rule of 12-27; Step 7 is built on a fake adapter and waits on the decision in voice-commands.md section 10. No phone browser can promise local-only recognition today. | Guy |
 
 ## Remaining queue, in order
 
@@ -143,4 +146,5 @@ for the Preview environment to show the live games.
 6. A slow-phone guard for live games: engine v2 reads less often when the
    tracker is slow; check on a low-end phone with diagnostics on.
 7. Database lock on the age band (needs Guy's yes and a migration).
-8. Voice cues, only if Guy lifts the microphone rule.
+8. Voice commands: built with the microphone off (draft pull request). Live
+   voice only after Guy's written decision in voice-commands.md section 10.

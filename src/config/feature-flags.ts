@@ -117,6 +117,21 @@ export interface FeatureFlags {
    * Default: false
    */
   liveCoachExperimental: boolean;
+
+  /**
+   * Voice lab (preview only): /app/voice-lab, where voice commands are tried
+   * with typed or tapped phrases through the mock adapter. It never uses the
+   * microphone. NEXT_PUBLIC_ENABLE_VOICE_LAB, default false.
+   */
+  voiceLab: boolean;
+
+  /**
+   * Live voice commands. Reserved: even when true, the browser adapter stays
+   * off until LIVE_MICROPHONE_APPROVED is changed in a reviewed pull request
+   * and the microphone Permissions-Policy is changed for previews.
+   * NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, default false.
+   */
+  voiceCommands: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -132,6 +147,8 @@ export const FLAGS: FeatureFlags = {
   liveBeat: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_BEAT, false),
   liveCoachEngine: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE, false),
   liveCoachExperimental: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL, false),
+  voiceLab: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_LAB, false),
+  voiceCommands: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */

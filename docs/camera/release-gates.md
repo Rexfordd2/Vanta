@@ -70,6 +70,9 @@ account under 18.
 | Live coach: the summary's reps read match a side video count (20 reps) | | | |
 | Live coach: the recorded clip grades the same with the coach on or off | | | |
 | Live Beat v2: Just Lift home shows the Live Beat card only for adults with the switch on | | | |
+| Voice lab (lab switch on): opens for adults only; never shows a microphone prompt | | | |
+| Voice lab: every command has a tap button; Stop and Cancel ask for a tap on Confirm | | | |
+| Live voice: not testable until Guy approves it (voice-commands.md section 10) | | | |
 
 ## Gate 3: merge
 
