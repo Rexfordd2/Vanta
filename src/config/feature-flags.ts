@@ -132,6 +132,14 @@ export interface FeatureFlags {
    * NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, default false.
    */
   voiceCommands: boolean;
+
+  /**
+   * Rep Analysis (preview testing): /app/grade/rep-analysis, a rep-by-rep
+   * read of a clip the athlete picks, on the device. Adults only. Exercises
+   * whose live coach is experimental also need liveCoachExperimental.
+   * Nothing is uploaded or saved. NEXT_PUBLIC_ENABLE_REP_ANALYSIS, default false.
+   */
+  repAnalysis: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -149,6 +157,7 @@ export const FLAGS: FeatureFlags = {
   liveCoachExperimental: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL, false),
   voiceLab: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_LAB, false),
   voiceCommands: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, false),
+  repAnalysis: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REP_ANALYSIS, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */

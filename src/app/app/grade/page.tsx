@@ -22,8 +22,18 @@ async function loadLiveFormCoachAccess(): Promise<boolean> {
   }
 }
 
+/** Rep Analysis link: its own switch plus the same adults-only check. */
+async function loadRepAnalysisAccess(): Promise<boolean> {
+  if (!FLAGS.repAnalysis || FLAGS.demoMode) return false;
+  try {
+    return (await getArenaAdultBetaAccessAction()).allowed;
+  } catch {
+    return false;
+  }
+}
+
 export default async function GradeClipPage() {
-  const liveFormCoach = await loadLiveFormCoachAccess();
+  const [liveFormCoach, repAnalysis] = await Promise.all([loadLiveFormCoachAccess(), loadRepAnalysisAccess()]);
   // The live coach engine rides on the same adults-only gate as the form coach.
   const liveCoach = {
     enabled: liveFormCoach && liveCoachEngineEnabled(),
@@ -32,7 +42,7 @@ export default async function GradeClipPage() {
   return (
     <Suspense>
       <AthleteFlowErrorBoundary context="grade">
-        <GradeClipScreen liveFormCoach={liveFormCoach} liveCoach={liveCoach} />
+        <GradeClipScreen liveFormCoach={liveFormCoach} liveCoach={liveCoach} repAnalysis={repAnalysis} />
       </AthleteFlowErrorBoundary>
     </Suspense>
   );

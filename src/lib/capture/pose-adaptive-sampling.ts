@@ -4,6 +4,7 @@
  */
 
 import {
+  REP_ANALYSIS_MAX_SAMPLES,
   POSE_HARD_MAX_SAMPLES,
   POSE_INITIAL_SAMPLE_COUNT,
   POSE_REFINEMENT_SAMPLE_COUNT,
@@ -54,6 +55,21 @@ export function buildUniformSampleTimestampsMs(
   for (let i = 0; i < n; i++) {
     out.push(n === 1 ? 0 : Math.round((usableMs * i) / denom));
   }
+  return uniqueSortedMs(out);
+}
+
+/**
+ * Rep Analysis only: evenly spaced samples at `hz`, capped at
+ * REP_ANALYSIS_MAX_SAMPLES. When the clip is long enough to hit the cap, the
+ * spacing widens rather than dropping the end of the clip.
+ */
+export function buildDenseSampleTimestampsMs(durationSec: number, hz: number): number[] {
+  const usableMs = usableDurationMs(durationSec);
+  if (usableMs <= 0 || !Number.isFinite(hz) || hz <= 0) return [];
+  const wanted = Math.floor((usableMs / 1000) * hz) + 1;
+  const n = Math.min(REP_ANALYSIS_MAX_SAMPLES, Math.max(2, wanted));
+  const out: number[] = [];
+  for (let i = 0; i < n; i++) out.push(Math.round((usableMs * i) / (n - 1)));
   return uniqueSortedMs(out);
 }
 
@@ -120,10 +136,11 @@ export function buildFirstStepRefinementTimestampsMs(
 
 export function assertSamplePlanValid(
   durationSec: number,
-  timestampsMs: readonly number[]
+  timestampsMs: readonly number[],
+  maxSamples: number = POSE_HARD_MAX_SAMPLES
 ): boolean {
   if (!areTimestampsMonotonic(timestampsMs)) return false;
   const usableMs = usableDurationMs(durationSec);
-  if (timestampsMs.length === 0 || timestampsMs.length > POSE_HARD_MAX_SAMPLES) return false;
+  if (timestampsMs.length === 0 || timestampsMs.length > maxSamples) return false;
   return timestampsMs.every((t) => t >= 0 && t <= usableMs + 1);
 }
