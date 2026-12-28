@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { persistCollapseRunnerAttemptAction } from "@/app/app/arena-pack-actions";
@@ -15,17 +15,12 @@ import {
   type CollapseLane,
   type CollapseRunState,
 } from "@/lib/arena/collapse-runner";
-import {
-  createLiveMovementReader,
-  type LiveMovementReader,
-  type LiveMovementSensitivity,
-  type LiveMovementState,
+import type {
+  LiveMovementSensitivity,
+  LiveMovementState,
 } from "@/lib/capture/live-movement";
-import {
-  disposeVideoPoseLandmarker,
-  getPoseLandmarker,
-} from "@/lib/capture/pose-landmarker-client";
-import { selectPrimaryPose } from "@/lib/capture/movement-contract";
+import { MovementDiagnosticsPanel } from "@/components/arena/movement-diagnostics-panel";
+import { useLiveMovementCamera, type LiveMovementFrame } from "@/components/arena/use-live-movement-camera";
 
 type Phase =
   | "intro"
@@ -37,11 +32,6 @@ type Phase =
   | "stopped";
 
 const COUNTDOWN_SECONDS = 3;
-const DETECT_INTERVAL_MS = 33;
-
-function stopStream(stream: MediaStream | null) {
-  stream?.getTracks().forEach((track) => track.stop());
-}
 
 export function CollapseRunnerPlayPanel({
   attemptId,
@@ -57,18 +47,11 @@ export function CollapseRunnerPlayPanel({
   const [movement, setMovement] = useState<LiveMovementState | null>(null);
   const [countdown, setCountdown] = useState(COUNTDOWN_SECONDS);
   const [hud, setHud] = useState({ seconds: 0, lives: COLLAPSE_LIVES, cleared: 0 });
-
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const readerRef = useRef<LiveMovementReader | null>(null);
   const runRef = useRef<CollapseRunState | null>(null);
   const phaseRef = useRef<Phase>("intro");
   const countdownEndsRef = useRef(0);
   const lastFrameRef = useRef(0);
-  const lastDetectRef = useRef(0);
-  const lastTimestampRef = useRef(0);
   const flashRef = useRef(0);
   const savingRef = useRef(false);
   const shownMovementRef = useRef("");
@@ -79,20 +62,25 @@ export function CollapseRunnerPlayPanel({
     setPhase(next);
   }, []);
 
-  /** Camera off, loop off. Safe to call more than once. */
-  const shutdown = useCallback(() => {
-    if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-    rafRef.current = null;
-    stopStream(streamRef.current);
-    streamRef.current = null;
-    if (videoRef.current) videoRef.current.srcObject = null;
-  }, []);
+  // The shared live camera hook owns the camera, the tracker loop and every
+  // cleanup path (screen hidden, page left, camera taken, unmount).
+  const camera = useLiveMovementCamera({
+    sensitivity,
+    onInterrupted: (reason) => {
+      const active = phaseRef.current;
+      if (active === "intro" || active === "saving" || active === "stopped") return;
+      runRef.current = null;
+      setMessage(reason.replace("The game stopped", "The run stopped"));
+      setPhaseBoth("stopped");
+    },
+    onFrame: (frame) => handleFrame(frame),
+  });
 
   const save = useCallback(
     async (run: CollapseRunState) => {
       if (savingRef.current) return;
       savingRef.current = true;
-      shutdown();
+      camera.stop();
       setPhaseBoth("saving");
       const saved = await persistCollapseRunnerAttemptAction({
         attemptId,
@@ -106,179 +94,79 @@ export function CollapseRunnerPlayPanel({
       }
       onDone();
     },
-    [attemptId, onDone, setPhaseBoth, shutdown]
+    [attemptId, camera, onDone, setPhaseBoth]
   );
 
-  const stopRun = useCallback(
-    (reason: string) => {
-      const active = phaseRef.current;
-      if (active === "intro" || active === "saving" || active === "stopped") return;
-      shutdown();
-      runRef.current = null;
-      setMessage(reason);
-      setPhaseBoth("stopped");
-    },
-    [setPhaseBoth, shutdown]
-  );
-
-  // The camera stops whenever this screen closes or the phone leaves the page.
-  useEffect(() => {
-    const onHide = () => {
-      if (document.visibilityState === "hidden") {
-        stopRun("The run stopped because the screen was hidden, and the camera is off.");
+  function handleFrame({ state, now, detected }: LiveMovementFrame) {
+    if (detected) {
+      // Re-render only when what the overlay shows changes, not every frame.
+      const shown = `${state.status}:${Math.round(state.calibrationProgress * 10)}`;
+      if (shown !== shownMovementRef.current) {
+        shownMovementRef.current = shown;
+        setMovement(state);
       }
-    };
-    const onPageHide = () => stopRun("The run stopped because you left the page, and the camera is off.");
-    document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("pagehide", onPageHide);
-    return () => {
-      document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("pagehide", onPageHide);
-      shutdown();
-      disposeVideoPoseLandmarker();
-    };
-  }, [shutdown, stopRun]);
+    }
 
-  useEffect(() => {
-    readerRef.current?.setSensitivity(sensitivity);
-  }, [sensitivity]);
+    const dt = lastFrameRef.current ? (now - lastFrameRef.current) / 1000 : 0;
+    lastFrameRef.current = now;
+    const current = phaseRef.current;
 
-  const loop = useCallback(
-    (landmarker: NonNullable<Awaited<ReturnType<typeof getPoseLandmarker>>>) => {
-      const tick = (now: number) => {
-        rafRef.current = requestAnimationFrame(tick);
-        const video = videoRef.current;
-        const reader = readerRef.current;
-        if (!video || !reader) return;
-
-        let state = reader.getState();
-        if (
-          now - lastDetectRef.current >= DETECT_INTERVAL_MS &&
-          video.readyState >= 2 &&
-          video.videoWidth > 0
-        ) {
-          lastDetectRef.current = now;
-          // Timestamps must only go up, even if another screen used the landmarker.
-          const ts = Math.max(lastTimestampRef.current + 1, Math.round(now));
-          lastTimestampRef.current = ts;
-          try {
-            const result = landmarker.detectForVideo(video, ts);
-            state = reader.update(selectPrimaryPose(result.landmarks));
-            // Re-render only when what the overlay shows changes, not every frame.
-            const shown = `${state.status}:${Math.round(state.calibrationProgress * 10)}`;
-            if (shown !== shownMovementRef.current) {
-              shownMovementRef.current = shown;
-              setMovement(state);
-            }
-          } catch {
-            state = reader.update(null);
-          }
+    if (current === "calibrating" && state.status === "ready") {
+      countdownEndsRef.current = now + COUNTDOWN_SECONDS * 1000;
+      setPhaseBoth("countdown");
+    } else if (current === "countdown") {
+      const left = Math.max(0, Math.ceil((countdownEndsRef.current - now) / 1000));
+      setCountdown((previous) => (previous === left ? previous : left));
+      if (now >= countdownEndsRef.current) {
+        runRef.current = createCollapseRun(course);
+        setPhaseBoth("running");
+      }
+    } else if (current === "running" && runRef.current) {
+      const run = runRef.current;
+      // The run waits while the body is out of view, so nobody is hit unseen.
+      if (state.status === "ready") {
+        const events = stepCollapseRun(
+          run,
+          { lane: state.lane as CollapseLane, jump: state.jump, squat: state.squat },
+          dt
+        );
+        for (const event of events) {
+          if (event.type === "hit") flashRef.current = 0.35;
         }
-
-        const dt = lastFrameRef.current ? (now - lastFrameRef.current) / 1000 : 0;
-        lastFrameRef.current = now;
-        const current = phaseRef.current;
-
-        if (current === "calibrating" && state.status === "ready") {
-          countdownEndsRef.current = now + COUNTDOWN_SECONDS * 1000;
-          setPhaseBoth("countdown");
-        } else if (current === "countdown") {
-          const left = Math.max(0, Math.ceil((countdownEndsRef.current - now) / 1000));
-          setCountdown((previous) => (previous === left ? previous : left));
-          if (now >= countdownEndsRef.current) {
-            runRef.current = createCollapseRun(course);
-            setPhaseBoth("running");
-          }
-        } else if (current === "running" && runRef.current) {
-          const run = runRef.current;
-          // The run waits while the body is out of view, so nobody is hit unseen.
-          if (state.status === "ready") {
-            const events = stepCollapseRun(
-              run,
-              { lane: state.lane as CollapseLane, jump: state.jump, squat: state.squat },
-              dt
-            );
-            for (const event of events) {
-              if (event.type === "hit") flashRef.current = 0.35;
-            }
-            flashRef.current = Math.max(0, flashRef.current - dt);
-            const nextHud = {
-              seconds: Math.max(0, Math.ceil(COLLAPSE_RUN_SECONDS - run.elapsedSec)),
-              lives: run.lives,
-              cleared: run.outcomes.filter((o) => o === "cleared").length,
-            };
-            const hudKey = `${nextHud.seconds}:${nextHud.lives}:${nextHud.cleared}`;
-            if (hudKey !== shownHudRef.current) {
-              shownHudRef.current = hudKey;
-              setHud(nextHud);
-            }
-            if (run.finished) {
-              drawScene(canvasRef.current, run, flashRef.current, state);
-              void save(run);
-              return;
-            }
-          }
+        flashRef.current = Math.max(0, flashRef.current - dt);
+        const nextHud = {
+          seconds: Math.max(0, Math.ceil(COLLAPSE_RUN_SECONDS - run.elapsedSec)),
+          lives: run.lives,
+          cleared: run.outcomes.filter((o) => o === "cleared").length,
+        };
+        const hudKey = `${nextHud.seconds}:${nextHud.lives}:${nextHud.cleared}`;
+        if (hudKey !== shownHudRef.current) {
+          shownHudRef.current = hudKey;
+          setHud(nextHud);
         }
-        drawScene(canvasRef.current, runRef.current, flashRef.current, state);
-      };
-      rafRef.current = requestAnimationFrame(tick);
-    },
-    [course, save, setPhaseBoth]
-  );
+        if (run.finished) {
+          drawScene(canvasRef.current, run, flashRef.current, state);
+          void save(run);
+          return;
+        }
+      }
+    }
+    drawScene(canvasRef.current, runRef.current, flashRef.current, state);
+  }
 
   async function startCamera() {
     setMessage(null);
-    setPhaseBoth("starting");
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      });
-    } catch (error) {
-      const name = error instanceof Error ? (error as { name?: string }).name ?? "" : "";
-      setMessage(
-        name === "NotAllowedError" || name === "PermissionDeniedError"
-          ? "Camera permission was not given. Allow the camera for this site and try again."
-          : "The camera could not start. Close other apps using it and try again."
-      );
-      setPhaseBoth("intro");
-      return;
-    }
-    // The screen may have closed while the permission prompt was open.
-    if (phaseRef.current !== "starting") {
-      stopStream(stream);
-      return;
-    }
-    streamRef.current = stream;
-    const video = videoRef.current;
-    if (!video) {
-      stopStream(stream);
-      setPhaseBoth("intro");
-      return;
-    }
-    video.srcObject = stream;
-    try {
-      await video.play();
-    } catch {
-      /* autoplay is muted and inline; a failed play still shows frames on most phones */
-    }
-    const landmarker = await getPoseLandmarker();
-    if (phaseRef.current !== "starting") {
-      stopStream(stream);
-      return;
-    }
-    if (!landmarker) {
-      shutdown();
-      setMessage("The body tracker could not load on this phone. Try again on a newer browser.");
-      setPhaseBoth("intro");
-      return;
-    }
-    readerRef.current = createLiveMovementReader({ sensitivity });
+    shownMovementRef.current = "";
     lastFrameRef.current = 0;
-    lastDetectRef.current = 0;
+    setPhaseBoth("starting");
+    const error = await camera.start();
+    if (phaseRef.current !== "starting") return;
+    if (error) {
+      setMessage(error);
+      setPhaseBoth("intro");
+      return;
+    }
     setPhaseBoth("calibrating");
-    loop(landmarker);
   }
 
   const cameraOn = phase === "starting" || phase === "calibrating" || phase === "countdown" || phase === "running";
@@ -319,7 +207,7 @@ export function CollapseRunnerPlayPanel({
           aria-label="Collapse Runner game"
         />
         <video
-          ref={videoRef}
+          ref={camera.videoRef}
           muted
           playsInline
           className={`absolute right-2 top-2 w-24 -scale-x-100 rounded-sm border border-edge/70 ${
@@ -365,6 +253,7 @@ export function CollapseRunnerPlayPanel({
           </Button>
         </div>
       ) : null}
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
     </div>
   );
 }

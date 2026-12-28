@@ -15,7 +15,8 @@ import {
   type MoveRoundOutcome,
 } from "@/lib/arena/move-on-cue";
 import type { LiveMovementSensitivity, LiveMovementStatus } from "@/lib/capture/live-movement";
-import { createMovementEventDetector, type MovementEvent } from "@/lib/capture/movement-contract";
+import { toContractV1Event } from "@/lib/capture/movement-engine";
+import { MovementDiagnosticsPanel } from "@/components/arena/movement-diagnostics-panel";
 import { useLiveMovementCamera, type LiveMovementFrame } from "@/components/arena/use-live-movement-camera";
 
 type Phase =
@@ -82,8 +83,6 @@ export function MoveOnCuePlayPanel({
 
   const phaseRef = useRef<Phase>("intro");
   const outcomesRef = useRef<MoveRoundOutcome[]>([]);
-  // Movement contract v1: one move per change, a squat held 200 ms, timed from its start.
-  const detectorRef = useRef(createMovementEventDetector());
   const waitEndsRef = useRef(0);
   const cueAtRef = useRef<number | null>(null);
   const holdEndsRef = useRef(0);
@@ -136,13 +135,13 @@ export function MoveOnCuePlayPanel({
     [attemptId, camera, onDone, setPhaseBoth]
   );
 
-  function handleFrame({ state, now, detected }: LiveMovementFrame) {
+  function handleFrame({ state, now, detected, event: engineEvent }: LiveMovementFrame) {
     if (detected) setBodyStatus((prev) => (prev === state.status ? prev : state.status));
     const current = phaseRef.current;
     const ready = state.status === "ready";
-    let event: MovementEvent | null = null;
-    // Frames out of view reset the detector, so no move carries over a gap.
-    if (detected) event = detectorRef.current.update(state, now);
+    // Movement engine v2: one move per change, a squat held 200 ms, timed from its start.
+    // A long gap out of view starts the moves from scratch, so no move carries over it.
+    const event = engineEvent ? toContractV1Event(engineEvent) : null;
     const move: MoveCue | null = event?.move ?? null;
 
     if (current === "calibrating") {
@@ -205,7 +204,6 @@ export function MoveOnCuePlayPanel({
     outcomesRef.current = [];
     setRoundIndex(0);
     setLastOutcome(null);
-    detectorRef.current.reset();
     if (!audioRef.current && typeof window !== "undefined" && "AudioContext" in window) {
       try {
         audioRef.current = new AudioContext();
@@ -335,6 +333,7 @@ export function MoveOnCuePlayPanel({
           Take the still reading again
         </Button>
       ) : null}
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
     </div>
   );
 }

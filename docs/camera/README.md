@@ -1,7 +1,7 @@
 # Camera integration status (Vanta)
 
-Last checked: 2026-12-27. Read this first before working on live camera games.
-Related: [movement contract v1](movement-contract-v1.md),
+Last checked: 2026-12-28. Read this first before working on live camera games.
+Related: [movement engine v2](movement-contract-v2.md), [movement contract v1](movement-contract-v1.md),
 [decisions](decisions.md), [release gates and device tests](release-gates.md).
 GameSpeed keeps the same set of documents in `docs/camera/`.
 
@@ -27,7 +27,8 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Live camera capture fixes (PR #32) | `main` (9be3474) | yes | yes | yes | reported by Guy 12-26 | reported by Guy 12-26 | flag reported on by Guy 12-26; not checked here |
 | Collapse Runner (adults beta, practice) | `feat/collapse-runner` (65c2d1c) | yes | yes, 1,560 tests | yes | no | no | no |
 | Move on Cue (adults beta, practice) and Live Beat (nothing saved) | `feat/move-on-cue` (74b7bb4) | yes | yes, 1,577 tests | yes | no | no | no |
-| Movement contract v1, closest-person pick, flaky test fix, these docs | `feat/movement-contract-v1` | yes | yes, 1,592 tests | after push | no | no | no |
+| Movement contract v1, closest-person pick, flaky test fix, these docs | `feat/movement-contract-v1` (edc369d) | yes | yes, 1,592 tests | yes | no | no | no |
+| Movement engine v2: one camera hook for all live games, joint map loop fix, tracker retry, local diagnostics | `feat/movement-engine-hardening` | yes | see the pull request | after push | no | no | no |
 | Live form coach | not started | no | no | no | no | no | no |
 | Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
 
@@ -38,6 +39,7 @@ main (9be3474)
 └── feat/collapse-runner (65c2d1c)      Collapse Runner, shared live movement reader
     └── feat/move-on-cue (74b7bb4)      Move on Cue, Live Beat, use-live-movement-camera hook
         └── feat/movement-contract-v1   contract v1, shared fixtures, these docs
+            └── feat/movement-engine-hardening   engine v2, lifecycle fixes, diagnostics
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -82,9 +84,10 @@ for the Preview environment to show the live games.
   only `server_*` scores can enter Arena results (migration
   `20261007200000_arena_prize_integrity.sql`, confirmed on the live database
   2026-12-27). Live Beat saves nothing.
-- **Camera life:** `src/components/arena/use-live-movement-camera.ts` (Move on
-  Cue, Live Beat) and `collapse-runner-play-panel.tsx` (Collapse Runner) stop the
-  camera on stop, screen hidden, page left and unmount, and close the tracker.
+- **Camera life:** `src/components/arena/use-live-movement-camera.ts` is the one
+  camera loop for Collapse Runner, Move on Cue and Live Beat (engine v2 branch).
+  It stops the camera on stop, screen hidden, page left, camera ended and
+  unmount, and closes the tracker. See [movement engine v2](movement-contract-v2.md).
 
 ## What contract v1 changed in the live games
 
@@ -115,12 +118,14 @@ for the Preview environment to show the live games.
 
 ## Remaining queue, in order
 
-1. Movement contract v1 in both apps, with shared fixtures (this branch).
+1. Movement contract v1 in both apps, with shared fixtures (done), then
+   movement engine v2 and lifecycle hardening (done, draft pull request).
 2. Draft pull requests for the passing branches, bottom first.
 3. Guy's phone test of Collapse Runner, Move on Cue and Live Beat on a preview.
 4. Merge in branch order after review, then turn the live games switch on for
    Preview, then Production, one step at a time.
 5. Live form coach (after the phone test).
-6. A slow-phone guard for live games (the capture overlay already has one).
+6. A slow-phone guard for live games: engine v2 reads less often when the
+   tracker is slow; check on a low-end phone with diagnostics on.
 7. Database lock on the age band (needs Guy's yes and a migration).
 8. Voice cues, only if Guy lifts the microphone rule.

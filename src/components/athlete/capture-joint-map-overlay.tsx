@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { registerTrackingLoop } from "@/lib/capture/movement-diagnostics";
 import {
   disposeVideoPoseLandmarker,
   getPoseLandmarker,
+  nextVideoTimestampMs,
 } from "@/lib/capture/pose-landmarker-client";
 import {
   assessJointMapPose,
@@ -89,7 +91,6 @@ export function CaptureJointMapOverlay({
   onStatusChange,
 }: CaptureJointMapOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const timestampRef = useRef(0);
   const [snapshot, setSnapshot] = useState<JointMapPoseSnapshot | null>(null);
   const [jointMapStatus, setJointMapStatus] = useState<JointMapStatus>("idle");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -127,14 +128,16 @@ export function CaptureJointMapOverlay({
 
     let cancelled = false;
     const abort = new AbortController();
-    let intervalId: ReturnType<typeof setInterval> | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
     let rafId = 0;
     let slowFrameCount = 0;
     let poseDetectionEnabled = true;
+    let releaseLoop: (() => void) | null = null;
 
     const publishSnapshot = (next: JointMapPoseSnapshot) => {
       if (cancelled) return;
-      setSnapshot(next);
+      // The overlay itself only shows the quality, so it re-renders only when that changes.
+      setSnapshot((prev) => (prev && prev.quality === next.quality ? prev : next));
       onPoseChangeRef.current?.(next);
     };
 
@@ -154,8 +157,29 @@ export function CaptureJointMapOverlay({
     const startLoop = () => {
       const intervalMs = poseIntervalMs();
 
+      // One self-scheduling loop: the next read is booked only after this one
+      // ends, so reads never overlap and nothing piles up while the tab is in
+      // the background (the old interval queued a frame callback every tick,
+      // and they all ran at once on return, which tripped the slow-frame stop).
+      const schedule = () => {
+        if (cancelled || !poseDetectionEnabled) return;
+        timerId = setTimeout(() => {
+          timerId = null;
+          rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            tick();
+            schedule();
+          });
+        }, intervalMs);
+      };
+
       const tick = () => {
         if (cancelled || !poseDetectionEnabled) return;
+        // Hidden tab: skip the read, and don't count the gap as a slow frame.
+        if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+          slowFrameCount = 0;
+          return;
+        }
 
         try {
           const video = videoRef.current;
@@ -178,8 +202,8 @@ export function CaptureJointMapOverlay({
             canvas.height = h;
           }
 
-          timestampRef.current += intervalMs;
-          const result = landmarker.detectForVideo(video, timestampRef.current);
+          // Real, strictly rising timestamps shared with every other live screen.
+          const result = landmarker.detectForVideo(video, nextVideoTimestampMs(performance.now()));
           const lm0 = result.landmarks?.[0];
           const landmarks = lm0?.length ? mapBlazePoseLandmarks(lm0) : null;
           const next = assessJointMapPose(landmarks);
@@ -212,9 +236,8 @@ export function CaptureJointMapOverlay({
         }
       };
 
-      intervalId = setInterval(() => {
-        rafId = requestAnimationFrame(tick);
-      }, intervalMs);
+      releaseLoop = registerTrackingLoop();
+      schedule();
     };
 
     updateStatus("loading");
@@ -258,8 +281,9 @@ export function CaptureJointMapOverlay({
     return () => {
       cancelled = true;
       abort.abort();
-      if (intervalId) clearInterval(intervalId);
+      if (timerId) clearTimeout(timerId);
       if (rafId) cancelAnimationFrame(rafId);
+      releaseLoop?.();
       landmarkerRef.current = null;
       disposeVideoPoseLandmarker();
     };

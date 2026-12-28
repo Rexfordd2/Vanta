@@ -157,6 +157,20 @@ async function createLandmarker(
   }
 }
 
+let lastVideoTimestampMs = 0;
+
+/**
+ * Timestamp for detectForVideo. The VIDEO landmarker is shared by every live
+ * screen (joint map overlay, live games), and MediaPipe rejects a timestamp
+ * that is not higher than the last one it saw. One clock for all callers keeps
+ * them strictly rising, so a second screen can't break the first one's loop.
+ */
+export function nextVideoTimestampMs(nowMs: number): number {
+  const next = Math.max(lastVideoTimestampMs + 1, Math.round(nowMs));
+  lastVideoTimestampMs = next;
+  return next;
+}
+
 /**
  * Lazy-init PoseLandmarker for live VIDEO streams (GPU with CPU fallback).
  * Returns null when WASM / assets unavailable.
@@ -169,7 +183,12 @@ export async function getPoseLandmarker(): Promise<Landmarker | null> {
     videoSingleton = (async () => {
       const lm = await createLandmarker("VIDEO", generation);
       // A dispose during init must not clobber a newer session's instance.
-      if (generation === videoInitGeneration) videoInstance = lm;
+      if (generation === videoInitGeneration) {
+        videoInstance = lm;
+        // A failed load is not kept, so the next start tries again instead of
+        // getting the same null until the screen is left (weak signal, slow phone).
+        if (!lm) videoSingleton = null;
+      }
       return lm;
     })();
   }
@@ -187,7 +206,10 @@ export async function getPoseLandmarkerForImage(): Promise<Landmarker | null> {
     captureDebug("pose_landmarker_loading", { runningMode: "IMAGE" });
     imageSingleton = (async () => {
       const lm = await createLandmarker("IMAGE", generation);
-      if (generation === imageInitGeneration) imageInstance = lm;
+      if (generation === imageInitGeneration) {
+        imageInstance = lm;
+        if (!lm) imageSingleton = null;
+      }
       return lm;
     })();
   }

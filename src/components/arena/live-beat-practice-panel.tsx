@@ -15,6 +15,7 @@ import {
 } from "@/lib/game/live-beat";
 import { effectiveBeatIntervalMs } from "@/lib/game/beat-sync";
 import type { LiveMovementSensitivity } from "@/lib/capture/live-movement";
+import { MovementDiagnosticsPanel } from "@/components/arena/movement-diagnostics-panel";
 import { useLiveMovementCamera, type LiveMovementFrame } from "@/components/arena/use-live-movement-camera";
 
 type Phase = "intro" | "starting" | "calibrating" | "set" | "done" | "stopped";
@@ -286,6 +287,7 @@ export function LiveBeatPracticePanel() {
           Stop and turn off camera
         </Button>
       )}
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
     </div>
   );
 }

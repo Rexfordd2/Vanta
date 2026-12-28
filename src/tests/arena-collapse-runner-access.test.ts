@@ -55,17 +55,23 @@ describe("collapse runner server wiring", () => {
 
 describe("collapse runner play screen", () => {
   const panel = readSrc("src/components/arena/collapse-runner-play-panel.tsx");
+  // The run uses the shared live camera hook, which owns the camera and its cleanup.
+  const hook = readSrc("src/components/arena/use-live-movement-camera.ts");
 
   it("never records or uploads video", () => {
-    expect(panel).not.toMatch(/MediaRecorder|toDataURL|toBlob|fetch\(|sendBeacon/);
-    expect(panel).toContain("audio: false");
+    for (const source of [panel, hook]) {
+      expect(source).not.toMatch(/MediaRecorder|toDataURL|toBlob|fetch\(|sendBeacon/);
+    }
+    expect(panel).toContain("useLiveMovementCamera(");
+    expect(panel).not.toContain("getUserMedia");
+    expect(hook).toContain("audio: false");
   });
 
   it("turns the camera off when the screen closes or the page is left", () => {
-    expect(panel).toContain("getTracks().forEach((track) => track.stop())");
-    expect(panel).toContain('"visibilitychange"');
-    expect(panel).toContain('"pagehide"');
-    expect(panel).toContain("disposeVideoPoseLandmarker()");
+    expect(hook).toContain("getTracks().forEach((track) => track.stop())");
+    expect(hook).toContain('"visibilitychange"');
+    expect(hook).toContain('"pagehide"');
+    expect(hook).toContain("disposeVideoPoseLandmarker()");
   });
 
   it("re-renders only when the shown values change", () => {
