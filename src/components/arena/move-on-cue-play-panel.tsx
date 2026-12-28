@@ -517,7 +517,7 @@ export function MoveOnCuePlayPanel({
           </Button>
         </div>
       ) : null}
-      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} feature="Move on Cue" />
     </div>
   );
 }

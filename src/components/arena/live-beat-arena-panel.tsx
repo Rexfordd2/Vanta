@@ -638,7 +638,7 @@ export function LiveBeatArenaPanel({
           Set up another
         </Button>
       ) : null}
-      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} feature="Live Beat" />
     </div>
   );
 }

@@ -253,7 +253,7 @@ export function CollapseRunnerPlayPanel({
           </Button>
         </div>
       ) : null}
-      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} feature="Collapse Runner" />
     </div>
   );
 }

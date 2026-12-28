@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   MOVEMENT_DIAGNOSTICS_LATENCY_NOTE,
+  createDiagnosticsSessionLog,
+  formatMovementDiagnosticsReport,
   getMovementRuntimeCounts,
+  readDiagnosticsDeviceInfo,
   type MovementDiagnosticsSnapshot,
 } from "@/lib/capture/movement-diagnostics";
 
@@ -30,12 +33,18 @@ function fmt(value: number, digits = 0): string {
 export function MovementDiagnosticsPanel({
   read,
   active,
+  feature = "Movement game",
 }: {
   read: () => MovementDiagnosticsSnapshot;
   active: boolean;
+  /** Names the game in the copied report. */
+  feature?: string;
 }) {
   const [allowed, setAllowed] = useState(false);
   const [snap, setSnap] = useState<MovementDiagnosticsSnapshot | null>(null);
+  const [report, setReport] = useState<string | null>(null);
+  const [copyState, setCopyState] = useState<"idle" | "copied" | "select">("idle");
+  const log = useRef(createDiagnosticsSessionLog());
 
   useEffect(() => {
     setAllowed(isMovementDiagnosticsAllowed());
@@ -43,10 +52,34 @@ export function MovementDiagnosticsPanel({
 
   useEffect(() => {
     if (!allowed || !active) return;
+    // A new camera session starts a new report.
+    log.current.reset();
     // Once a second, not per frame, so the panel itself doesn't slow the game.
-    const id = setInterval(() => setSnap(read()), 1000);
+    const id = setInterval(() => {
+      const next = read();
+      log.current.add(next);
+      setSnap(next);
+    }, 1000);
     return () => clearInterval(id);
   }, [allowed, active, read]);
+
+  const copyReport = async () => {
+    const text = formatMovementDiagnosticsReport({
+      app: "Vanta",
+      feature,
+      generatedAt: new Date(),
+      device: readDiagnosticsDeviceInfo(),
+      summary: log.current.summary(),
+    });
+    setReport(text);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(text);
+      setCopyState("copied");
+    } catch {
+      setCopyState("select");
+    }
+  };
 
   if (!allowed) return null;
   const counts = getMovementRuntimeCounts();
@@ -91,6 +124,24 @@ export function MovementDiagnosticsPanel({
         </p>
       ))}
       <p style={{ marginTop: 4, opacity: 0.75 }}>{MOVEMENT_DIAGNOSTICS_LATENCY_NOTE}</p>
+      <button
+        type="button"
+        onClick={() => void copyReport()}
+        style={{ marginTop: 6, padding: "4px 8px", border: "1px solid currentColor", borderRadius: 6 }}
+      >
+        Copy report
+      </button>
+      {copyState === "copied" && <p role="status">Report copied. Paste it into your message.</p>}
+      {copyState === "select" && <p role="status">Copying isn&apos;t allowed here. Select the text below and copy it.</p>}
+      {report !== null && (
+        <textarea
+          readOnly
+          aria-label="Diagnostics report"
+          value={report}
+          rows={8}
+          style={{ marginTop: 4, width: "100%", fontSize: 10, background: "transparent", color: "inherit" }}
+        />
+      )}
     </div>
   );
 }

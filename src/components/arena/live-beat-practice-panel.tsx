@@ -287,7 +287,7 @@ export function LiveBeatPracticePanel() {
           Stop and turn off camera
         </Button>
       )}
-      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} />
+      <MovementDiagnosticsPanel read={camera.getDiagnostics} active={camera.cameraOn} feature="Live Beat practice" />
     </div>
   );
 }

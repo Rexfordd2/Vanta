@@ -115,6 +115,18 @@ live loop and camera track counts, calibration failures, mean tracking
 confidence, browser processing time (mean and p95), moves and held-back
 duplicates, and time out of frame.
 
+**Copy report** (added on `feat/diagnostics-report`) copies a plain-text
+summary of the camera session for a phone-test message: the game, the browser
+and screen the phone reports, the low, median and high frame and tracker rates,
+the worst tracker and processing times, the lowest tracking confidence, skipped
+frames, calibration failures, moves and time out of frame. GameSpeed's Scan
+Check adds its head reading (how still the turn value stayed, the furthest turn
+each way, classes and which points were used). The report keeps working after
+the camera turns off and starts over with the next camera session. If the
+browser refuses the clipboard, the text shows in a box to select. It never
+holds camera images or body points, and it goes nowhere unless the tester
+pastes it.
+
 Browser processing time covers only the work inside the browser for the frame
 that confirmed a move. It leaves out camera capture, video decoding and the
 screen, so the real time from a body moving to the game reacting is longer.

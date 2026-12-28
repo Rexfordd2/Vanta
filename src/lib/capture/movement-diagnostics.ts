@@ -283,3 +283,143 @@ export function createMovementDiagnostics(options: { windowMs?: number; sampleSi
     },
   };
 }
+
+// ---------------------------------------------------------------------------
+// Copyable report for phone tests
+
+export type DiagnosticsRange = { min: number; median: number; max: number };
+
+export type DiagnosticsSessionSummary = {
+  /** Snapshots taken while the camera was delivering frames. */
+  samples: number;
+  cameraFps: DiagnosticsRange;
+  inferenceFps: DiagnosticsRange;
+  worstTrackerP95Ms: number;
+  worstProcessingP95Ms: number;
+  slowestReadEveryMs: number;
+  lowestMeanConfidence: number;
+  maxTrackingLoops: number;
+  maxCameraTracks: number;
+  latest: MovementDiagnosticsSnapshot | null;
+};
+
+export type DiagnosticsSessionLog = {
+  add(snapshot: MovementDiagnosticsSnapshot): void;
+  summary(): DiagnosticsSessionSummary;
+  reset(): void;
+};
+
+const range = (values: readonly number[]): DiagnosticsRange =>
+  values.length === 0
+    ? { min: 0, median: 0, max: 0 }
+    : { min: Math.min(...values), median: percentile(values, 0.5), max: Math.max(...values) };
+
+/**
+ * Keeps the once-a-second diagnostics snapshots of one camera session so a
+ * tester can copy a summary at the end. Numbers about the browser's work only:
+ * no frames and no body points. Memory only; nothing is stored or sent.
+ */
+export function createDiagnosticsSessionLog(options: { maxSamples?: number } = {}): DiagnosticsSessionLog {
+  const maxSamples = options.maxSamples ?? 900;
+  let snapshots: MovementDiagnosticsSnapshot[] = [];
+  let latest: MovementDiagnosticsSnapshot | null = null;
+  return {
+    add(snapshot) {
+      latest = snapshot;
+      // Before the first frames arrive both rates are 0; leave those out so the
+      // lows describe the session, not the start-up.
+      if (snapshot.cameraFps === 0 && snapshot.inferenceFps === 0) return;
+      snapshots.push(snapshot);
+      if (snapshots.length > maxSamples) snapshots.shift();
+    },
+    summary() {
+      const confidences = snapshots.map(s => s.meanTrackingConfidence).filter(c => c > 0);
+      return {
+        samples: snapshots.length,
+        cameraFps: range(snapshots.map(s => s.cameraFps)),
+        inferenceFps: range(snapshots.map(s => s.inferenceFps)),
+        worstTrackerP95Ms: Math.max(0, ...snapshots.map(s => s.inferenceP95Ms)),
+        worstProcessingP95Ms: Math.max(0, ...snapshots.map(s => s.processingLatencyP95Ms)),
+        slowestReadEveryMs: Math.max(0, ...snapshots.map(s => s.detectIntervalMs)),
+        lowestMeanConfidence: confidences.length > 0 ? Math.min(...confidences) : 0,
+        maxTrackingLoops: Math.max(0, ...snapshots.map(s => s.activeTrackingLoops)),
+        maxCameraTracks: Math.max(0, ...snapshots.map(s => s.activeCameraTracks)),
+        latest,
+      };
+    },
+    reset() {
+      snapshots = [];
+      latest = null;
+    },
+  };
+}
+
+export type DiagnosticsDeviceInfo = {
+  userAgent?: string;
+  viewport?: string;
+  orientation?: string;
+  pixelRatio?: number;
+};
+
+const f = (value: number, digits = 1) => (Number.isFinite(value) ? value.toFixed(digits) : "-");
+const r = (value: DiagnosticsRange, digits = 1) => `${f(value.min, digits)} / ${f(value.median, digits)} / ${f(value.max, digits)}`;
+
+/**
+ * Plain text a tester can paste into a message. It holds the browser's numbers
+ * and the device description the browser itself reports, never camera images
+ * or body points.
+ */
+export function formatMovementDiagnosticsReport(input: {
+  app: string;
+  feature: string;
+  generatedAt: Date;
+  device: DiagnosticsDeviceInfo;
+  summary: DiagnosticsSessionSummary;
+  extraLines?: readonly string[];
+}): string {
+  const { summary } = input;
+  const last = summary.latest;
+  const lines = [
+    `Movement diagnostics report (${input.app})`,
+    `Feature: ${input.feature}`,
+    `Made: ${input.generatedAt.toISOString()}`,
+    `Browser: ${input.device.userAgent ?? "-"}`,
+    `Screen: ${input.device.viewport ?? "-"}, ${input.device.orientation ?? "-"}, pixel ratio ${f(input.device.pixelRatio ?? NaN, 2)}`,
+    "",
+    `Seconds with camera frames: ${summary.samples}`,
+    `Camera frames/s (low / median / high): ${r(summary.cameraFps)}`,
+    `Tracker runs/s (low / median / high): ${r(summary.inferenceFps)}`,
+    `Worst tracker ms p95: ${f(summary.worstTrackerP95Ms)}`,
+    `Worst browser processing ms p95: ${f(summary.worstProcessingP95Ms)}`,
+    `Slowest read every (ms): ${f(summary.slowestReadEveryMs, 0)}`,
+    `Lowest tracking confidence (mean of a window): ${f(summary.lowestMeanConfidence, 2)}`,
+    `Most tracking loops / camera tracks at once: ${summary.maxTrackingLoops} / ${summary.maxCameraTracks}`,
+  ];
+  if (last) {
+    lines.push(
+      `Skipped frames (stale / hidden / not ready / error): ${last.skippedFrames.stale} / ${last.skippedFrames.hidden} / ${last.skippedFrames.notReady} / ${last.skippedFrames.error}`,
+      `Calibration failures: ${last.calibrationFailures}`,
+      `Moves / duplicates held back: ${last.eventsEmitted} / ${last.duplicateEvents}`,
+      `Time out of frame (s): ${f(last.outOfFrameMs / 1000)}`,
+    );
+  } else {
+    lines.push("No camera frames were seen.");
+  }
+  if (input.extraLines && input.extraLines.length > 0) lines.push("", ...input.extraLines);
+  lines.push("", "Numbers only: no camera images or body points. Processing time leaves out camera capture and the screen.");
+  return lines.join("\n");
+}
+
+/** What the browser says about the device and screen, for the report. */
+export function readDiagnosticsDeviceInfo(): DiagnosticsDeviceInfo {
+  if (typeof window === "undefined") return {};
+  const orientation =
+    (typeof screen !== "undefined" && screen.orientation?.type) ||
+    (window.innerWidth > window.innerHeight ? "landscape" : "portrait");
+  return {
+    userAgent: typeof navigator !== "undefined" ? navigator.userAgent : undefined,
+    viewport: `${window.innerWidth}x${window.innerHeight}`,
+    orientation,
+    pixelRatio: window.devicePixelRatio,
+  };
+}
