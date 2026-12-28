@@ -371,7 +371,9 @@ describe("LiveCapturePanel with the form coach", () => {
     requestMock.fn.mockResolvedValue(fakeSession());
     renderPanel(true);
     await screen.findByTestId("capture-record-button");
-    expect(screen.getByTestId("live-form-coach-cue")).toHaveAttribute("data-status", "warming_up");
+    // The overlay mounts once the camera preview and pose hook are live, which
+    // can be a tick after the record button; wait for it instead of racing it.
+    await waitFor(() => expect(screen.getByTestId("live-form-coach-cue")).toHaveAttribute("data-status", "warming_up"));
     expect(poseHook.onPoseChange).not.toBeNull();
 
     act(() => {
