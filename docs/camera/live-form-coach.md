@@ -95,3 +95,10 @@ feels right, or that it runs smoothly on a phone.
   will mostly say it needs a clearer view from the front. Side views get cues.
 - The extra work runs on the phone once a second. Watch for freezes with
   `?movementDiagnostics=1`.
+
+## Next version
+
+`live-coach-engine.md` (branch `feat/live-coach-engine`) answers the first
+known limit: it waits for a full rep using the existing phase segmentation,
+needs the same fault on two reps in a row, and limits how often cues show. It
+is behind its own switch, and v1 is unchanged while that switch is off.

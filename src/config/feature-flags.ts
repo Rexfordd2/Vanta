@@ -14,6 +14,8 @@
  *   NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES=true — adults-only live camera Arena games (needs live camera too)
  *   NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT=true — Tap or Body choice on the React game (adults only; needs live movement games too)
  *   NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH=true — on-screen form cues on the Grade live camera (adults only; needs live camera too)
+ *   NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE=true — the live coach engine in place of the v1 form coach (needs the form coach switch)
+ *   NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL=true — lets unvalidated exercises give live feedback (preview testing only)
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -98,6 +100,23 @@ export interface FeatureFlags {
    * Default: false
    */
   liveBeat: boolean;
+
+  /**
+   * Live coach engine: replaces the v1 form coach on the Grade live camera
+   * with rep-aware cue selection, optional spoken or haptic cues and a set
+   * summary. Only takes effect when the live form coach (and so the live
+   * camera) is on, so it inherits the adults-only gate.
+   * Default: false
+   */
+  liveCoachEngine: boolean;
+
+  /**
+   * Lets the live coach give feedback for exercises that are not validated on
+   * physical devices yet. Preview testing only; never for production until
+   * docs/camera/live-coach-engine.md records device evidence per exercise.
+   * Default: false
+   */
+  liveCoachExperimental: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -111,6 +130,8 @@ export const FLAGS: FeatureFlags = {
   reactBodyInput: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT, false),
   liveFormCoach: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH, false),
   liveBeat: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_BEAT, false),
+  liveCoachEngine: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE, false),
+  liveCoachExperimental: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */
@@ -130,6 +151,13 @@ export function liveFormCoachEnabled(
   flags: Pick<FeatureFlags, "liveCamera" | "liveFormCoach"> = FLAGS
 ): boolean {
   return flags.liveCamera && flags.liveFormCoach;
+}
+
+/** The live coach engine needs the live form coach (and so the live camera). */
+export function liveCoachEngineEnabled(
+  flags: Pick<FeatureFlags, "liveCamera" | "liveFormCoach" | "liveCoachEngine"> = FLAGS
+): boolean {
+  return liveFormCoachEnabled(flags) && flags.liveCoachEngine;
 }
 
 /** Live Beat v2 needs live movement games and its own switch. */

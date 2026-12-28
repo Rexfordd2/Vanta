@@ -32,6 +32,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | React Tap or Body, body reaction trials, shared timing judge ([body-reaction-trials.md](body-reaction-trials.md)) | `feat/body-reaction-trials` (9dc43be) | yes | yes, 1,727 tests | yes | no | no | no |
 | Live form coach on the Grade live camera, adults only, text only ([live-form-coach.md](live-form-coach.md)) | `feat/live-form-coach` | yes | yes, 1,748 tests, made-up frames only | after push | no | no | no |
 | Live Beat v2 for Beat Drop and Just Lift: squat, jump, side step to a click, adults only, nothing saved ([live-beat.md](live-beat.md)) | `feat/live-beat-arena` | yes | yes, 1,793 tests, made-up frames only | after push | no | no | no |
+| Live coach engine on the Grade live camera: rep-aware cues, optional speech or vibration, set summary; jump and landing experimental only ([live-coach-engine.md](live-coach-engine.md)) | `feat/live-coach-engine` | yes | yes, 1,839 tests, made-up frames only | after push | no | no | no |
 | Voice cues (roadmap step 7) | on hold: the microphone stays off | no | no | no | no | no | no |
 
 ## Branch map
@@ -45,6 +46,8 @@ main (9be3474)
                 └── feat/body-reaction-trials    React Tap or Body, timing judge
                     └── feat/live-form-coach     on-screen form cues on Grade
                         └── feat/live-beat-arena  Live Beat v2 in Beat Drop and Just Lift
+                            └── feat/diagnostics-report  Copy report on the diagnostics panel
+                                └── feat/live-coach-engine  live coach engine on Grade
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -70,6 +73,8 @@ All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
 | `NEXT_PUBLIC_ENABLE_REACT_BODY_INPUT` | off (added on `feat/body-reaction-trials`) | the Body choice on the React game page; also needs live movement games |
 | `NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH` | off (added on `feat/live-form-coach`) | on-screen form cues on the Grade live camera, adults only; also needs live camera (`liveFormCoachEnabled()`) |
 | `NEXT_PUBLIC_ENABLE_LIVE_BEAT` | off (added on `feat/live-beat-arena`) | Live Beat v2 in Beat Drop and Just Lift; also needs live movement games (`liveBeatEnabled()`) |
+| `NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE` | off (added on `feat/live-coach-engine`) | the live coach engine in place of the v1 form coach; also needs the form coach and live camera (`liveCoachEngineEnabled()`) |
+| `NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL` | off (added on `feat/live-coach-engine`) | lets unvalidated exercises (jump, landing) give live feedback; preview testing only |
 | `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
 | `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
 
@@ -122,6 +127,7 @@ for the Preview environment to show the live games.
 | Preview switches unknown | The Vercel environment can't be read from here | Guy |
 | Production not checked from here | The production site can't be reached from the build environment | Guy |
 | Live form coach not phone checked | Built on made-up frames at Guy's ask of 12-27; cue rate and timing need an adult phone test | Guy, on a preview with live camera and form coach switches on |
+| Live coach engine not validated | No exercise has phone evidence for live form feedback; jump and landing stay experimental behind their own switch | Guy, on a preview with both coach switches on (see live-coach-engine.md) |
 | Voice cues on hold | The microphone stays off by Guy's rule of 12-27 | Guy |
 
 ## Remaining queue, in order
@@ -133,6 +139,7 @@ for the Preview environment to show the live games.
 4. Merge in branch order after review, then turn the live games switch on for
    Preview, then Production, one step at a time.
 5. Live form coach: built (draft pull request); phone test with an adult account next.
+   Live coach engine: built on top (draft pull request); per-exercise validation in live-coach-engine.md.
 6. A slow-phone guard for live games: engine v2 reads less often when the
    tracker is slow; check on a low-end phone with diagnostics on.
 7. Database lock on the age band (needs Guy's yes and a migration).

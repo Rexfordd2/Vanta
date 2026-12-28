@@ -58,6 +58,17 @@ account under 18.
 | Live Beat v2: a call or other app's sound pauses; Resume counts in again | | | |
 | Live Beat v2: walking out of view drops the rep; locking the phone turns the camera off | | | |
 | Live Beat v2: readable at 2 to 3 m; reduced motion stops the ring moving | | | |
+| Live coach (both coach switches on): jump, side view, one cue at a time, not every rep | | | |
+| Live coach: jump from the front says it needs the side view, with no cue | | | |
+| Live coach: landing, front 45 view, cues only after a full landing | | | |
+| Live coach: stepping out of view or a second person behind gives no cue | | | |
+| Live coach: with the experimental switch off, jump and landing say still being tested | | | |
+| Live coach: sprint and first step say live feedback isn't available | | | |
+| Live coach: Speak cues talks, stops on lock or camera stop, no microphone prompt | | | |
+| Live coach: Vibrate pulses on Android; the choice is hidden where unsupported | | | |
+| Live coach: Silent shows no cues; the summary still shows after the set | | | |
+| Live coach: the summary's reps read match a side video count (20 reps) | | | |
+| Live coach: the recorded clip grades the same with the coach on or off | | | |
 | Live Beat v2: Just Lift home shows the Live Beat card only for adults with the switch on | | | |
 
 ## Gate 3: merge

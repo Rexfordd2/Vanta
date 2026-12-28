@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import { BRAND } from "@/config/brand";
-import { FLAGS, liveFormCoachEnabled } from "@/config/feature-flags";
+import { FLAGS, liveCoachEngineEnabled, liveFormCoachEnabled } from "@/config/feature-flags";
 import { AthleteFlowErrorBoundary } from "@/components/athlete/athlete-flow-error-boundary";
 import { GradeClipScreen } from "@/components/athlete/grade-clip-screen";
 import { getArenaAdultBetaAccessAction } from "@/app/app/arena-pack-actions";
@@ -24,10 +24,15 @@ async function loadLiveFormCoachAccess(): Promise<boolean> {
 
 export default async function GradeClipPage() {
   const liveFormCoach = await loadLiveFormCoachAccess();
+  // The live coach engine rides on the same adults-only gate as the form coach.
+  const liveCoach = {
+    enabled: liveFormCoach && liveCoachEngineEnabled(),
+    experimentalAllowed: liveFormCoach && FLAGS.liveCoachExperimental,
+  };
   return (
     <Suspense>
       <AthleteFlowErrorBoundary context="grade">
-        <GradeClipScreen liveFormCoach={liveFormCoach} />
+        <GradeClipScreen liveFormCoach={liveFormCoach} liveCoach={liveCoach} />
       </AthleteFlowErrorBoundary>
     </Suspense>
   );

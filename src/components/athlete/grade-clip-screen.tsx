@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { FullScreenCaptureViewer } from "@/components/athlete/full-screen-capture-viewer";
 import { LiveCapturePanel } from "@/components/athlete/live-capture-panel";
+import { LiveCoachSummaryCard } from "@/components/athlete/live-coach-summary-card";
+import type { LiveCoachSummary } from "@/lib/capture/live-coach-summary";
 import type {
   CaptureMetronomeSoundMode,
   CaptureMetronomeSoundStatus,
@@ -292,10 +294,14 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 
 export function GradeClipScreen({
   liveFormCoach = false,
+  liveCoach,
 }: {
   /** Adults-only live form coach; decided on the server from its switch and the age band. */
   liveFormCoach?: boolean;
+  /** Experimental live coach engine; only used when liveFormCoach is on. */
+  liveCoach?: { enabled: boolean; experimentalAllowed: boolean };
 } = {}) {
+  const [coachSummary, setCoachSummary] = useState<LiveCoachSummary | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -1227,6 +1233,11 @@ export function GradeClipScreen({
           </Card>
         )}
 
+        {coachSummary ? (
+          <div className="mt-4">
+            <LiveCoachSummaryCard summary={coachSummary} onDismiss={() => setCoachSummary(null)} />
+          </div>
+        ) : null}
       </main>
 
       {FLAGS.liveCamera ? (
@@ -1264,6 +1275,8 @@ export function GradeClipScreen({
             onSoundStatusChange={setCaptureSoundStatus}
             onSoundModeChange={setCaptureSoundMode}
             formCoachEnabled={liveFormCoach}
+            coachEngine={liveFormCoach ? liveCoach : undefined}
+            onCoachSummary={setCoachSummary}
           />
         </FullScreenCaptureViewer>
       ) : null}
