@@ -18,6 +18,7 @@ import {
   buildFirstStepInitialTimestampsMs,
   buildFirstStepRefinementTimestampsMs,
   buildUniformSampleTimestampsMs,
+  buildDenseSampleTimestampsMs,
   assertSamplePlanValid,
 } from "@/lib/capture/pose-adaptive-sampling";
 import {
@@ -25,6 +26,7 @@ import {
   POSE_HARD_MAX_SAMPLES,
   POSE_INIT_TIMEOUT_MS,
   POSE_VIDEO_READY_TIMEOUT_MS,
+  REP_ANALYSIS_MAX_SAMPLES,
 } from "@/lib/capture/pose-stage-budgets";
 import {
   createPoseStageTelemetry,
@@ -167,6 +169,12 @@ export interface ExtractPoseFramesOptions {
   signal?: AbortSignal;
   /** Optional external telemetry collector. */
   telemetry?: ReturnType<typeof createPoseStageTelemetry>;
+  /**
+   * Rep Analysis only: sample evenly at this rate (capped at
+   * REP_ANALYSIS_MAX_SAMPLES) instead of the bounded grading plan. Leave unset
+   * for grading; the production path is unchanged when it is absent.
+   */
+  denseSampleHz?: number;
 }
 
 export interface ClientPoseExtractionResult {
@@ -518,13 +526,22 @@ export async function extractClientPoseFromVideoFile(
       const movementId = options?.movementId;
       const isFirstStep = movementId === "first-step-acceleration" || movementId == null;
 
-      let initialTimestamps = isFirstStep
-        ? buildFirstStepInitialTimestampsMs(effectiveDuration)
-        : buildUniformSampleTimestampsMs(effectiveDuration, 16);
-      if (initialTimestamps.length > hardMax) {
+      const dense = typeof options?.denseSampleHz === "number" && options.denseSampleHz > 0;
+      let initialTimestamps = dense
+        ? buildDenseSampleTimestampsMs(effectiveDuration, options!.denseSampleHz!)
+        : isFirstStep
+          ? buildFirstStepInitialTimestampsMs(effectiveDuration)
+          : buildUniformSampleTimestampsMs(effectiveDuration, 16);
+      if (!dense && initialTimestamps.length > hardMax) {
         initialTimestamps = initialTimestamps.slice(0, hardMax);
       }
-      if (!assertSamplePlanValid(effectiveDuration, initialTimestamps)) {
+      if (
+        !assertSamplePlanValid(
+          effectiveDuration,
+          initialTimestamps,
+          dense ? REP_ANALYSIS_MAX_SAMPLES : POSE_HARD_MAX_SAMPLES
+        )
+      ) {
         initialTimestamps = buildBoundedSampleTimestampsMs(effectiveDuration, 12);
       }
       telemetry.mark("samples_generated", { ok: true, count: initialTimestamps.length });
@@ -564,6 +581,7 @@ export async function extractClientPoseFromVideoFile(
 
       // Bounded refinement only when inference ran but evidence is thin.
       if (
+        !dense &&
         isFirstStep &&
         frames.length > 0 &&
         frames.length < MIN_FRAMES_REQUIRED &&

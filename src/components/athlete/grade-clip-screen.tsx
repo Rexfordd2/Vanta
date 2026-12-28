@@ -295,11 +295,14 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 export function GradeClipScreen({
   liveFormCoach = false,
   liveCoach,
+  repAnalysis = false,
 }: {
   /** Adults-only live form coach; decided on the server from its switch and the age band. */
   liveFormCoach?: boolean;
   /** Experimental live coach engine; only used when liveFormCoach is on. */
   liveCoach?: { enabled: boolean; experimentalAllowed: boolean };
+  /** Adults-only Rep Analysis link; decided on the server from its switch and the age band. */
+  repAnalysis?: boolean;
 } = {}) {
   const [coachSummary, setCoachSummary] = useState<LiveCoachSummary | null>(null);
   const router = useRouter();
@@ -1020,6 +1023,15 @@ export function GradeClipScreen({
               <p className="mt-2 text-xs text-fg-subtle">
                 Not sure? Use side angle for most lifts and sprints.
               </p>
+              {repAnalysis ? (
+                <Link
+                  href="/app/grade/rep-analysis"
+                  data-testid="rep-analysis-link"
+                  className="mt-2 inline-block text-xs text-fg-muted underline"
+                >
+                  Rep analysis (beta): see each rep from a clip on this device
+                </Link>
+              ) : null}
             </div>
           </div>
 

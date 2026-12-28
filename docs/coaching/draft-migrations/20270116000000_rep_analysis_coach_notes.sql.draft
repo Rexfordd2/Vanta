@@ -1,0 +1,121 @@
+-- DRAFT, NOT APPLIED. Proposal for review only (see README.md beside this file).
+--
+-- Coach notes on a Rep Analysis of a saved rep capture.
+--
+-- What is stored: only what a coach writes or decides. AI findings are not
+-- stored; they are worked out again from the existing analysis. The AI
+-- verdict a coach agreed with or overrode is kept as a small snapshot (fault
+-- id, cue id, analysis version, rep score) so an override always shows both
+-- sides even if the engine changes later.
+--
+-- What is not stored: video, frames, pose points or audio.
+--
+-- Who can see what:
+-- - A coach writes notes only for athletes on their teams (is_assigned_athlete).
+-- - The athlete reads notes on their own captures; they cannot write or edit
+--   them.
+-- - A coach edits or deletes only their own notes.
+--
+-- Adults only is enforced where Rep Analysis is offered (the screen and its
+-- server action); this table adds no age logic of its own.
+
+create table if not exists public.rep_analysis_coach_notes (
+  id uuid primary key default gen_random_uuid(),
+  rep_capture_id uuid not null references public.rep_captures (id) on delete cascade,
+  athlete_id uuid not null references public.athlete_profiles (id) on delete cascade,
+  coach_id uuid not null references public.coach_profiles (id) on delete cascade,
+  -- 'note' is pinned to a rep or a time; 'agree' and 'override' are about the AI verdict.
+  kind text not null check (kind in ('note', 'agree', 'override')),
+  rep_index integer check (rep_index is null or rep_index >= 1),
+  timestamp_ms integer check (timestamp_ms is null or timestamp_ms >= 0),
+  body text check (body is null or char_length(body) between 1 and 1000),
+  -- AI verdict at the time: { "faultId", "cueId", "analysisVersion", "repScore" }. No pose data.
+  ai_verdict jsonb,
+  analysis_version text not null default 'rep-analysis-v1',
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  constraint rep_analysis_coach_notes_note_pinned
+    check (kind <> 'note' or ((rep_index is not null or timestamp_ms is not null) and body is not null)),
+  constraint rep_analysis_coach_notes_override_has_text
+    check (kind <> 'override' or (body is not null and ai_verdict is not null)),
+  constraint rep_analysis_coach_notes_agree_has_verdict
+    check (kind <> 'agree' or ai_verdict is not null)
+);
+
+create index if not exists rep_analysis_coach_notes_capture_idx
+  on public.rep_analysis_coach_notes (rep_capture_id, created_at);
+create index if not exists rep_analysis_coach_notes_athlete_idx
+  on public.rep_analysis_coach_notes (athlete_id, created_at desc);
+create index if not exists rep_analysis_coach_notes_coach_idx
+  on public.rep_analysis_coach_notes (coach_id, created_at desc);
+
+-- One verdict decision per coach per capture; a new one replaces the old.
+create unique index if not exists rep_analysis_coach_notes_one_verdict
+  on public.rep_analysis_coach_notes (rep_capture_id, coach_id)
+  where kind in ('agree', 'override');
+
+drop trigger if exists set_rep_analysis_coach_notes_updated_at on public.rep_analysis_coach_notes;
+create trigger set_rep_analysis_coach_notes_updated_at
+before update on public.rep_analysis_coach_notes
+for each row execute function public.set_updated_at();
+
+-- The capture must belong to the athlete named on the note.
+create or replace function public.rep_analysis_coach_notes_check_capture()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if not exists (
+    select 1 from public.rep_captures rc
+    where rc.id = new.rep_capture_id and rc.athlete_id = new.athlete_id
+  ) then
+    raise exception 'rep capture does not belong to this athlete';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists rep_analysis_coach_notes_capture_guard on public.rep_analysis_coach_notes;
+create trigger rep_analysis_coach_notes_capture_guard
+before insert or update on public.rep_analysis_coach_notes
+for each row execute function public.rep_analysis_coach_notes_check_capture();
+
+alter table public.rep_analysis_coach_notes enable row level security;
+
+drop policy if exists "rep_analysis_coach_notes_select" on public.rep_analysis_coach_notes;
+create policy "rep_analysis_coach_notes_select"
+on public.rep_analysis_coach_notes
+for select
+to authenticated
+using (
+  coach_id = auth.uid()
+  or athlete_id = auth.uid()
+  or public.is_assigned_athlete(athlete_id)
+);
+
+drop policy if exists "rep_analysis_coach_notes_insert" on public.rep_analysis_coach_notes;
+create policy "rep_analysis_coach_notes_insert"
+on public.rep_analysis_coach_notes
+for insert
+to authenticated
+with check (
+  coach_id = auth.uid()
+  and public.is_assigned_athlete(athlete_id)
+);
+
+drop policy if exists "rep_analysis_coach_notes_update" on public.rep_analysis_coach_notes;
+create policy "rep_analysis_coach_notes_update"
+on public.rep_analysis_coach_notes
+for update
+to authenticated
+using (coach_id = auth.uid() and public.is_assigned_athlete(athlete_id))
+with check (coach_id = auth.uid() and public.is_assigned_athlete(athlete_id));
+
+drop policy if exists "rep_analysis_coach_notes_delete" on public.rep_analysis_coach_notes;
+create policy "rep_analysis_coach_notes_delete"
+on public.rep_analysis_coach_notes
+for delete
+to authenticated
+using (coach_id = auth.uid());

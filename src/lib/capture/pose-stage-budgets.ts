@@ -21,6 +21,15 @@ export const POSE_ANALYSIS_REQUEST_TIMEOUT_MS = 60_000;
 /** Hard maximum samples across initial + refinement passes. */
 export const POSE_HARD_MAX_SAMPLES = 28;
 
+/**
+ * Rep Analysis only (opt-in through denseSampleHz): an evenly spaced pass so
+ * each phase of every rep can be timed. The production grading path never
+ * uses these and keeps POSE_HARD_MAX_SAMPLES.
+ */
+export const REP_ANALYSIS_SAMPLE_HZ = 12;
+export const REP_ANALYSIS_MAX_SAMPLES = 240;
+export const REP_ANALYSIS_LOOP_TIMEOUT_MS = 90_000;
+
 /** Initial adaptive pass size (bounded). */
 export const POSE_INITIAL_SAMPLE_COUNT = 16;
 
