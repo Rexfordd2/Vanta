@@ -57,7 +57,7 @@ and `NEXT_PUBLIC_ENABLE_LIVE_MOVEMENT_GAMES`. All four are off unless set.
 
 The same timing judge runs in Vanta and GameSpeed. It is
 `reaction-trial.ts` (judge) and `reaction-session.ts` (round flow), copied
-byte for byte into both repos with the same fixture file
+into both repos (only an import path differs) with the same fixture file
 (`reaction-trial-v1.json`), so a rule change has to be made in both apps.
 
 **Clock.** One monotonic clock: `performance.now()` and the timestamps that
