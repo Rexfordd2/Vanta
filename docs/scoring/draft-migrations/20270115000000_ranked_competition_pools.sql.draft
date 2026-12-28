@@ -1,0 +1,219 @@
+-- DRAFT FOR REVIEW. NOT APPLIED. NOT IN supabase/migrations.
+-- ranked-design-v1: competition pools and a closed gate for ranked camera
+-- scores. See docs/scoring/ranked-camera-competition.md.
+--
+-- What this does when someone later applies it (after approval, on staging
+-- first):
+--   * adds nullable taxonomy columns to challenge_attempts and
+--     arena_match_results; existing rows keep null and keep working;
+--   * allows one new score authority, server_camera_reconstruction, but a
+--     guard trigger refuses to finalize it while the ranked camera setting
+--     is false (it starts false);
+--   * leaves arena_finalize_match_result unchanged, so even a finalized
+--     camera reconstruction cannot reach a match, room, event or board
+--     until a later, separately approved migration teaches it pools;
+--   * adds a read-only view that labels legacy rows with an inferred input.
+--
+-- It changes no score, no existing authority rule, no policy and no
+-- existing trigger. Rollback: 20270115000000_ranked_competition_pools.rollback.sql.draft
+
+begin;
+
+-- 1. Taxonomy columns on attempts (all nullable, no backfill).
+alter table public.challenge_attempts
+  add column if not exists input_method text,
+  add column if not exists game_build text,
+  add column if not exists ruleset_id text,
+  add column if not exists difficulty text,
+  add column if not exists cue_modality text,
+  add column if not exists competition_pool_key text,
+  add column if not exists submission_nonce uuid,
+  add column if not exists nonce_spent_at timestamptz,
+  add column if not exists expires_at timestamptz,
+  add column if not exists result_tier text,
+  add column if not exists validation_reasons text[],
+  add column if not exists validation_flags text[];
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'challenge_attempts_input_method_known') then
+    alter table public.challenge_attempts
+      add constraint challenge_attempts_input_method_known
+      check (input_method is null or input_method in
+        ('touch', 'body_camera', 'head_camera', 'voice_level', 'connected_hardware'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'challenge_attempts_cue_modality_known') then
+    alter table public.challenge_attempts
+      add constraint challenge_attempts_cue_modality_known
+      check (cue_modality is null or cue_modality in ('visual', 'audio', 'visual_audio', 'none'));
+  end if;
+  -- verified is named so the vocabulary is fixed, and refused so nothing reaches it.
+  if not exists (select 1 from pg_constraint where conname = 'challenge_attempts_result_tier_known') then
+    alter table public.challenge_attempts
+      add constraint challenge_attempts_result_tier_known
+      check (result_tier is null or result_tier in ('practice', 'ranked'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'challenge_attempts_taxonomy_len') then
+    alter table public.challenge_attempts
+      add constraint challenge_attempts_taxonomy_len
+      check (
+        (game_build is null or char_length(game_build) between 1 and 64)
+        and (ruleset_id is null or char_length(ruleset_id) between 1 and 64)
+        and (difficulty is null or char_length(difficulty) between 1 and 32)
+        and (competition_pool_key is null or char_length(competition_pool_key) between 1 and 240)
+      );
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'challenge_attempts_expiry_after_start') then
+    alter table public.challenge_attempts
+      add constraint challenge_attempts_expiry_after_start
+      check (expires_at is null or expires_at > created_at);
+  end if;
+end $$;
+
+-- One nonce, one attempt, forever.
+create unique index if not exists challenge_attempts_submission_nonce_key
+  on public.challenge_attempts (submission_nonce)
+  where submission_nonce is not null;
+
+create index if not exists challenge_attempts_pool_ranked_idx
+  on public.challenge_attempts (competition_pool_key, movement_score desc)
+  where result_tier = 'ranked' and score_status = 'finalized';
+
+-- 2. Allow the new authority in the vocabulary only.
+alter table public.challenge_attempts
+  drop constraint if exists challenge_attempts_score_authority_check;
+alter table public.challenge_attempts
+  add constraint challenge_attempts_score_authority_check
+  check (score_authority in (
+    'legacy', 'pending', 'server_analysis', 'server_local_device', 'server_copy', 'practice',
+    'server_camera_reconstruction'
+  ));
+
+-- 3. The switch. One row, false, readable and writable by the service role only.
+create table if not exists public.arena_ranked_settings (
+  id boolean primary key default true check (id),
+  ranked_camera_approved boolean not null default false,
+  approved_by text,
+  approved_at timestamptz,
+  updated_at timestamptz not null default timezone('utc', now())
+);
+insert into public.arena_ranked_settings (id) values (true) on conflict (id) do nothing;
+alter table public.arena_ranked_settings enable row level security;
+revoke all on public.arena_ranked_settings from anon, authenticated;
+
+-- 4. Guard. Runs after the existing integrity trigger (name order) and only
+--    adds refusals; it never relaxes one.
+create or replace function public.tg_challenge_attempts_ranked_guard()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  v_approved boolean;
+begin
+  if current_user in ('authenticated', 'anon') then
+    raise exception 'challenge attempts are written by the server' using errcode = '42501';
+  end if;
+
+  if new.result_tier = 'ranked' and new.score_authority not in
+     ('server_analysis', 'server_local_device', 'server_copy', 'server_camera_reconstruction') then
+    raise exception 'ranked results need a server scoring authority' using errcode = '22023';
+  end if;
+
+  if new.result_tier = 'ranked' and new.input_method in ('body_camera', 'head_camera')
+     and new.score_authority <> 'server_camera_reconstruction' then
+    raise exception 'ranked camera results need server reconstruction' using errcode = '22023';
+  end if;
+
+  if new.input_method = 'voice_level' and new.result_tier = 'ranked' then
+    raise exception 'voice level results have no ranked class' using errcode = '22023';
+  end if;
+
+  if new.score_authority = 'server_camera_reconstruction' then
+    if new.input_method not in ('body_camera', 'head_camera')
+       or new.game_build is null or new.ruleset_id is null or new.difficulty is null
+       or new.cue_modality is null or new.competition_pool_key is null
+       or new.submission_nonce is null or new.expires_at is null then
+      raise exception 'camera reconstruction needs a complete pool and session' using errcode = '22023';
+    end if;
+    if new.score_status = 'finalized' then
+      select ranked_camera_approved into v_approved from public.arena_ranked_settings where id;
+      if coalesce(v_approved, false) is not true then
+        raise exception 'ranked camera scores are not approved' using errcode = '42501';
+      end if;
+      if new.nonce_spent_at is null or new.nonce_spent_at > new.expires_at then
+        raise exception 'camera attempt submitted after it expired' using errcode = '22023';
+      end if;
+      if new.raw_output #> '{arena,ranked,events}' is null then
+        raise exception 'camera reconstruction keeps its event log' using errcode = '22023';
+      end if;
+    end if;
+  end if;
+
+  -- Once a nonce is spent it stays spent.
+  if tg_op = 'UPDATE' and old.nonce_spent_at is not null
+     and new.nonce_spent_at is distinct from old.nonce_spent_at then
+    raise exception 'submission nonce already spent' using errcode = '42501';
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists challenge_attempts_ranked_guard on public.challenge_attempts;
+create trigger challenge_attempts_ranked_guard
+before insert or update on public.challenge_attempts
+for each row execute function public.tg_challenge_attempts_ranked_guard();
+
+-- 5. Results: carry the pool beside the existing comparable_key.
+alter table public.arena_match_results
+  add column if not exists input_method text,
+  add column if not exists competition_pool_key text;
+
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'arena_match_results_input_method_known') then
+    alter table public.arena_match_results
+      add constraint arena_match_results_input_method_known
+      check (input_method is null or input_method in
+        ('touch', 'body_camera', 'head_camera', 'voice_level', 'connected_hardware'));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'arena_match_results_pool_len') then
+    alter table public.arena_match_results
+      add constraint arena_match_results_pool_len
+      check (competition_pool_key is null or char_length(competition_pool_key) between 1 and 240);
+  end if;
+end $$;
+
+-- 6. Read-only labels for older rows. Inferred, never written back.
+create or replace view public.arena_attempt_taxonomy_v
+with (security_invoker = true) as
+select
+  ca.id,
+  ca.athlete_id,
+  coalesce(ca.raw_output #>> '{arena,gameSlug}', ca.challenge_slug) as game_slug,
+  coalesce(
+    ca.input_method,
+    case
+      when ca.challenge_slug like 'react%' and ca.score_authority = 'server_local_device' then 'touch'
+      when ca.raw_output #>> '{arena,gameSlug}' in ('collapse-runner', 'move-on-cue') then 'body_camera'
+      else null
+    end
+  ) as input_method,
+  ca.input_method is null as input_method_inferred,
+  coalesce(ca.result_tier,
+    case
+      when ca.score_authority = 'practice' then 'practice'
+      when ca.score_status = 'finalized'
+           and ca.score_authority in ('server_analysis', 'server_local_device', 'server_copy') then 'ranked'
+      else 'practice'
+    end
+  ) as result_tier,
+  ca.score_authority,
+  ca.score_status,
+  ca.competition_pool_key
+from public.challenge_attempts ca;
+
+grant select on public.arena_attempt_taxonomy_v to authenticated;
+
+commit;

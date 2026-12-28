@@ -1,0 +1,134 @@
+-- DRAFT FOR REVIEW. Staging only, never production.
+-- Data integrity and authorization tests for the ranked pools draft.
+-- Run inside one transaction on a staging branch after applying the draft,
+-- then ROLLBACK, so nothing is left behind. Each block raises on failure.
+--
+-- Needs: one staging test athlete id in :athlete (a throwaway account).
+
+begin;
+
+-- psql variables do not reach inside DO blocks, so keep the athlete here.
+create temp table ranked_test_cfg as select :'athlete'::uuid as athlete;
+grant select on ranked_test_cfg to authenticated;
+
+-- A. The switch starts closed and the browser roles cannot see it.
+do $$ begin
+  if (select ranked_camera_approved from public.arena_ranked_settings where id) is distinct from false then
+    raise exception 'A1 ranked camera setting must start false';
+  end if;
+  if has_table_privilege('authenticated', 'public.arena_ranked_settings', 'select') then
+    raise exception 'A2 authenticated must not read the ranked setting';
+  end if;
+  if has_table_privilege('anon', 'public.arena_ranked_settings', 'update') then
+    raise exception 'A3 anon must not change the ranked setting';
+  end if;
+end $$;
+
+-- B. Existing rows are untouched.
+do $$ begin
+  if exists (select 1 from public.challenge_attempts
+             where result_tier is not null or input_method is not null or competition_pool_key is not null) then
+    raise exception 'B1 the migration must not write to existing rows';
+  end if;
+end $$;
+
+-- C. A camera reconstruction cannot be finalized while the switch is off.
+do $$
+declare v_id uuid;
+begin
+  insert into public.challenge_attempts
+    (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+     score_authority, score_status, input_method, game_build, ruleset_id, difficulty,
+     cue_modality, competition_pool_key, submission_nonce, expires_at)
+  values
+    ((select athlete from pg_temp.ranked_test_cfg), 'collapse-runner', 'Collapse Runner', 'squat', 0, 'heuristic',
+     'pending', 'pending', 'body_camera', 'collapse-v1', 'collapse-runner/r1', 'standard',
+     'visual', 'pool-v1|test', gen_random_uuid(), timezone('utc', now()) + interval '3 minutes')
+  returning id into v_id;
+  begin
+    update public.challenge_attempts
+       set score_authority = 'server_camera_reconstruction', score_status = 'finalized',
+           result_tier = 'ranked', nonce_spent_at = timezone('utc', now()), movement_score = 100,
+           raw_output = '{"arena":{"ranked":{"events":[]}}}'
+     where id = v_id;
+    raise exception 'C1 finalize must be refused while ranked camera is off';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- D. A camera result cannot be ranked under any other authority.
+do $$ begin
+  begin
+    insert into public.challenge_attempts
+      (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+       score_authority, score_status, input_method, result_tier)
+    values ((select athlete from pg_temp.ranked_test_cfg), 'collapse-runner', 'Collapse Runner', 'squat', 0, 'heuristic',
+       'practice', 'finalized', 'body_camera', 'ranked');
+    raise exception 'D1 practice camera rows must not be ranked';
+  exception when invalid_parameter_value then null;
+  end;
+end $$;
+
+-- E. verified cannot be written.
+do $$ begin
+  begin
+    insert into public.challenge_attempts
+      (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+       score_authority, score_status, result_tier)
+    values ((select athlete from pg_temp.ranked_test_cfg), 'react', 'React', 'react', 0, 'heuristic', 'practice', 'finalized', 'verified');
+    raise exception 'E1 verified must be refused';
+  exception when check_violation then null;
+  end;
+end $$;
+
+-- F. A nonce works once.
+do $$
+declare v_nonce uuid := gen_random_uuid();
+begin
+  insert into public.challenge_attempts
+    (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+     score_authority, score_status, submission_nonce)
+  values ((select athlete from pg_temp.ranked_test_cfg), 'react', 'React', 'react', 0, 'heuristic', 'pending', 'pending', v_nonce);
+  begin
+    insert into public.challenge_attempts
+      (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+       score_authority, score_status, submission_nonce)
+    values ((select athlete from pg_temp.ranked_test_cfg), 'react', 'React', 'react', 0, 'heuristic', 'pending', 'pending', v_nonce);
+    raise exception 'F1 a nonce must not be reused';
+  exception when unique_violation then null;
+  end;
+end $$;
+
+-- G. The browser roles still cannot write attempts at all.
+do $$ begin
+  set local role authenticated;
+  begin
+    insert into public.challenge_attempts
+      (athlete_id, challenge_slug, challenge_name, exercise_type, target_bpm, source,
+       score_authority, score_status)
+    values ((select athlete from pg_temp.ranked_test_cfg), 'react', 'React', 'react', 0, 'heuristic', 'pending', 'pending');
+    raise exception 'G1 authenticated must not insert attempts';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+end $$;
+
+-- H. The finalize function still refuses anything but the three old authorities.
+do $$ begin
+  if position('server_camera_reconstruction' in pg_get_functiondef('public.arena_finalize_match_result(uuid,uuid)'::regprocedure)) > 0 then
+    raise exception 'H1 finalize must not accept camera reconstruction in this phase';
+  end if;
+end $$;
+
+-- I. The taxonomy view respects row-level security (security_invoker).
+do $$ begin
+  if not exists (select 1 from pg_class c where c.relname = 'arena_attempt_taxonomy_v'
+                 and 'security_invoker=true' = any (c.reloptions)) then
+    raise exception 'I1 view must run as the caller';
+  end if;
+end $$;
+
+-- J. Rollback guard: once a ranked-design row exists, the rollback refuses.
+--    Run the rollback draft here and expect its exception, then ROLLBACK.
+
+rollback;
