@@ -36,6 +36,7 @@ Each level is separate. A later level is never claimed from an earlier one.
 | Voice commands (roadmap step 7): shared voice interface, fake adapter, tap alternatives, voice lab; microphone off ([voice-commands.md](voice-commands.md)) | `feat/voice-commands` | yes, live microphone disabled | yes, synthetic commands only | after push | no | no | no |
 | Ranked camera competition design: taxonomy, pool key, validator, draft migration (not applied) ([../scoring/ranked-camera-competition.md](../scoring/ranked-camera-competition.md)) | `feat/ranked-scoring-design` | design code only, imported by nothing | yes, synthetic data only | after push | no | no | no |
 | Rep Analysis: rep-by-rep read of a clip on the device, panel beside the video, coach and AI notes; adults only, nothing uploaded ([rep-analysis.md](rep-analysis.md)) | `feat/rep-analysis` | yes | yes, synthetic pose only | after push | no | no | no |
+| Movement Lab: ideas deck and a provisional grade, tier and personal best for any movement, on the device; adults only, nothing uploaded ([movement-lab.md](movement-lab.md)) | `feat/movement-lab` | yes | yes, synthetic pose only | after push | no | no | no |
 
 ## Branch map
 
@@ -54,6 +55,8 @@ main (9be3474)
                                         └── feat/ranked-scoring-design  ranked design, draft migration (not applied)
                                             └── fix/release-audit  release audit fixes
                                                 └── feat/rep-analysis  Rep Analysis view (off)
+                                                    └── feat/analysis-studio  analysis studio layout (PR 48)
+                                                        └── feat/movement-lab  Movement Lab (off)
 ```
 
 Each branch holds the one before it. Merge in this order. CI
@@ -84,6 +87,7 @@ All are build-time `NEXT_PUBLIC_` values, read in `src/config/feature-flags.ts`.
 | `NEXT_PUBLIC_ENABLE_VOICE_LAB` | off (added on `feat/voice-commands`) | the preview voice lab at `/app/voice-lab`, adults only; fake adapter, never the microphone |
 | `NEXT_PUBLIC_ENABLE_VOICE_COMMANDS` | off (added on `feat/voice-commands`) | reserved for live voice; does nothing while `LIVE_MICROPHONE_APPROVED` is false |
 | `NEXT_PUBLIC_ENABLE_REP_ANALYSIS` | off (added on `feat/rep-analysis`) | Rep Analysis at `/app/grade/rep-analysis` and its Grade link, adults only; experimental exercises also need `NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL` |
+| `NEXT_PUBLIC_ENABLE_MOVEMENT_LAB` | off (added on `feat/movement-lab`) | Movement Lab at `/app/grade/movement-lab` and its Grade card, adults only; bests kept in the browser only |
 | `NEXT_PUBLIC_CLIENT_POSE` | on | pose tracking in the browser for capture |
 | `NEXT_PUBLIC_DEMO_MODE` | off | demo data; live games stay hidden in demo mode |
 

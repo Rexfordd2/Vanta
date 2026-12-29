@@ -140,6 +140,14 @@ export interface FeatureFlags {
    * Nothing is uploaded or saved. NEXT_PUBLIC_ENABLE_REP_ANALYSIS, default false.
    */
   repAnalysis: boolean;
+
+  /**
+   * Movement Lab (preview testing): /app/grade/movement-lab, an ideas deck and
+   * a provisional general grade for any movement, read on the device. Adults
+   * only. Personal bests stay in this browser; nothing is uploaded or saved to
+   * the athlete's record. NEXT_PUBLIC_ENABLE_MOVEMENT_LAB, default false.
+   */
+  movementLab: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -158,6 +166,7 @@ export const FLAGS: FeatureFlags = {
   voiceLab: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_LAB, false),
   voiceCommands: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, false),
   repAnalysis: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REP_ANALYSIS, false),
+  movementLab: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_MOVEMENT_LAB, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */

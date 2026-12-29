@@ -296,6 +296,7 @@ export function GradeClipScreen({
   liveFormCoach = false,
   liveCoach,
   repAnalysis = false,
+  movementLab = false,
 }: {
   /** Adults-only live form coach; decided on the server from its switch and the age band. */
   liveFormCoach?: boolean;
@@ -303,6 +304,8 @@ export function GradeClipScreen({
   liveCoach?: { enabled: boolean; experimentalAllowed: boolean };
   /** Adults-only Rep Analysis link; decided on the server from its switch and the age band. */
   repAnalysis?: boolean;
+  /** Adults-only Movement Lab link; decided on the server from its switch and the age band. */
+  movementLab?: boolean;
 } = {}) {
   const [coachSummary, setCoachSummary] = useState<LiveCoachSummary | null>(null);
   const router = useRouter();
@@ -984,6 +987,25 @@ export function GradeClipScreen({
               <span className="block text-xs text-fg-subtle">Runs on this device. Nothing is uploaded.</span>
             </span>
             <span aria-hidden className="shrink-0 font-mono text-lg text-vanta-lime">→</span>
+          </Link>
+        ) : null}
+
+        {movementLab && !gameContext ? (
+          <Link
+            href="/app/grade/movement-lab"
+            data-testid="movement-lab-link"
+            className="group flex items-center justify-between gap-3 rounded-sm border border-vanta-cyan/40 bg-vanta-cyan/[0.06] px-4 py-3 transition-colors active:bg-vanta-cyan/[0.12] [@media(hover:hover)]:hover:border-vanta-cyan/70"
+          >
+            <span className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-vanta-cyan">
+                Movement lab · beta
+              </span>
+              <span className="mt-0.5 block text-sm text-fg">
+                Film any movement and get a grade, a tier and a personal best
+              </span>
+              <span className="block text-xs text-fg-subtle">Ideas for every sport. Runs on this device.</span>
+            </span>
+            <span aria-hidden className="shrink-0 font-mono text-lg text-vanta-cyan">→</span>
           </Link>
         ) : null}
 
