@@ -33,8 +33,16 @@ function pointsPx(frame: LandmarkFrame, names: readonly string[], size: VideoSiz
 function bestSide(frame: LandmarkFrame, joint: RepJointDefinition, size: VideoSize) {
   const a = pointsPx(frame, joint.points, size);
   const b = joint.mirror ? pointsPx(frame, joint.mirror, size) : null;
-  if (a && b) return b.vis > a.vis ? b : a;
-  return a ?? b;
+  if (a && b) return b.vis > a.vis ? { ...b, mirrored: true } : { ...a, mirrored: false };
+  if (a) return { ...a, mirrored: false };
+  return b ? { ...b, mirrored: true } : null;
+}
+
+/** The anchor on the side that was measured, so the marker sits on the joint being read. */
+export function mirroredAnchor(anchor: string): string {
+  if (anchor.startsWith("left_")) return `right_${anchor.slice(5)}`;
+  if (anchor.startsWith("right_")) return `left_${anchor.slice(6)}`;
+  return anchor;
 }
 
 export function formatTravel(value: number, unit: TravelUnit): string {
@@ -65,6 +73,10 @@ export function readJoints(
     }
     const side = bestSide(frame, joint, size);
     if (!side) return reading;
+    if (side.mirrored) {
+      const moved = seenPoint(frame, mirroredAnchor(joint.anchor));
+      if (moved) reading.anchor = { x: moved.x, y: moved.y };
+    }
     const degrees =
       joint.kind === "angle" ? angleAt(side.px[0]!, side.px[1]!, side.px[2]!) : leanFromUpright(side.px[0]!, side.px[1]!);
     reading.value = degrees == null ? null : `${Math.round(degrees)}°`;

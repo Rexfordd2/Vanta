@@ -118,6 +118,24 @@ export function RepAnalysisScreen({
     setStage({ kind: "ready", movementId, cameraAngle, frames: result.frames, url: URL.createObjectURL(file), size, durationMs: result.durationMs });
   };
 
+  if (stage.kind === "ready" && analysis) {
+    const exerciseName = ACTIVE_MOVEMENTS.find((m) => m.id === stage.movementId)?.name ?? stage.movementId;
+    return (
+      <div className="space-y-3" data-testid="rep-analysis-screen">
+        <div data-testid="rep-analysis-summary" className="flex items-center justify-between gap-3 rounded-md border border-edge bg-depth px-3 py-2">
+          <p className="min-w-0 truncate text-xs text-fg-muted">
+            <span className="font-semibold text-fg">{exerciseName}</span> · {cameraLabel(stage.cameraAngle)}
+            {heightCm ? ` · ${heightCm} cm` : " · no height"}
+          </p>
+          <Button size="sm" variant="secondary" onClick={() => setStage({ kind: "idle" })}>
+            New clip
+          </Button>
+        </div>
+        <RepAnalysisView analysis={analysis} frames={stage.frames} videoUrl={stage.url} videoSize={stage.size} durationMs={stage.durationMs} />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5" data-testid="rep-analysis-screen">
       <div className="space-y-3">
@@ -161,11 +179,11 @@ export function RepAnalysisScreen({
               ft in
             </button>
             {unit === "cm" ? (
-              <input aria-label="Height in centimetres" inputMode="decimal" value={cm} onChange={(e) => setCm(e.target.value)} className="w-24 rounded-sm border border-edge bg-depth px-2 py-1" />
+              <input aria-label="Height in centimetres" inputMode="decimal" value={cm} onChange={(e) => setCm(e.target.value)} className="w-24 rounded-sm border border-edge bg-depth px-2 py-1 text-base" />
             ) : (
               <>
-                <input aria-label="Feet" inputMode="numeric" value={ft} onChange={(e) => setFt(e.target.value)} className="w-14 rounded-sm border border-edge bg-depth px-2 py-1" />
-                <input aria-label="Inches" inputMode="numeric" value={inch} onChange={(e) => setInch(e.target.value)} className="w-14 rounded-sm border border-edge bg-depth px-2 py-1" />
+                <input aria-label="Feet" inputMode="numeric" value={ft} onChange={(e) => setFt(e.target.value)} className="w-14 rounded-sm border border-edge bg-depth px-2 py-1 text-base" />
+                <input aria-label="Inches" inputMode="numeric" value={inch} onChange={(e) => setInch(e.target.value)} className="w-14 rounded-sm border border-edge bg-depth px-2 py-1 text-base" />
               </>
             )}
             <span className="text-xs text-fg-subtle">{heightCm ? `${heightCm} cm` : "Optional. Without it, distances show as a share of height."}</span>
@@ -174,17 +192,23 @@ export function RepAnalysisScreen({
       </div>
 
       {availability.available ? (
-        <label className="block">
-          <span className="label mb-2 block">Clip</span>
+        <label
+          className={cn(
+            focusRingClass,
+            "flex min-h-[3.5rem] cursor-pointer flex-col items-center justify-center rounded-md border border-dashed border-edge-strong bg-depth px-4 py-3 text-center active:scale-[0.99]",
+            stage.kind === "reading" && "pointer-events-none opacity-60"
+          )}
+        >
+          <span className="text-sm font-semibold text-fg">{stage.kind === "reading" ? "Reading the clip…" : "Choose a clip"}</span>
+          <span className="mt-0.5 block text-xs text-fg-subtle">Read on this device. The clip is not uploaded or saved.</span>
           <input
             type="file"
             accept="video/*"
             aria-label="Choose a clip"
             disabled={stage.kind === "reading"}
             onChange={(e) => void onFile(e.target.files?.[0] ?? null)}
-            className="text-sm"
+            className="sr-only"
           />
-          <span className="mt-1 block text-xs text-fg-subtle">Read on this device. The clip is not uploaded or saved.</span>
         </label>
       ) : (
         <p data-testid="rep-analysis-unavailable" className="rounded-sm border border-edge bg-depth px-3 py-2 text-sm text-fg-muted">
@@ -200,9 +224,6 @@ export function RepAnalysisScreen({
             Try another clip
           </Button>
         </div>
-      ) : null}
-      {stage.kind === "ready" && analysis ? (
-        <RepAnalysisView analysis={analysis} frames={stage.frames} videoUrl={stage.url} videoSize={stage.size} durationMs={stage.durationMs} />
       ) : null}
     </div>
   );

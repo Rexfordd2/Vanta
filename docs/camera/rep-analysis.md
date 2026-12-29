@@ -1,8 +1,24 @@
 # Rep Analysis (preview, adults only, off by default)
 
-A rep-by-rep read of one clip the athlete picks, laid out as video on the left
-and a data panel on the right (stacked on phones). It lives at
-`/app/grade/rep-analysis`, linked from the Grade screen when it is on.
+A rep-by-rep read of one clip the athlete picks. It lives at
+`/app/grade/rep-analysis`, reached from a card at the top of the Grade screen
+when it is on.
+
+## Layout (analysis studio, 2026-12-29)
+
+- Phone: once a clip is read, the setup folds into one summary line with
+  "New clip". The video is pinned at the top (about 46% of the screen height)
+  and carries the skeleton lines (cyan left side, lime right side), numbered
+  joint markers with their live angle, the exercise and rep, and the set grade
+  ("Not graded" with the reason when no rep scored). Under the video: play,
+  a scrubber with rep bands coloured by score, playback speed (1x, 0.5x,
+  0.25x) and a lines toggle. The panel scrolls under the pinned video: rep
+  cards, the verdict, then tabs for Live (phase, graph, joints), the rep's
+  numbers and checks, and Coach notes.
+- Tablet and laptop (768px and up): the athlete frame widens to 72rem for
+  this page only, with the video and panel side by side.
+- Lines are blended between 12 Hz pose frames for smooth motion, but never
+  across a gap over 250 ms. Read-outs use the nearest measured frame.
 
 ## Status
 
@@ -116,21 +132,25 @@ clears it.
 Turn on for Preview only: `NEXT_PUBLIC_ENABLE_REP_ANALYSIS=true` and
 `NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL=true`, then redeploy the branch.
 
-1. Grade shows the "Rep analysis (beta)" link; an under-18 account does not,
-   and the page is not found for it.
+1. Grade shows the "Rep analysis · beta" card at the top; an under-18 account
+   does not, and the page is not found for it.
 2. Pick Jump takeoff, Side, enter height (5 ft 8 in should show 172.7 cm).
+   The height box doesn't zoom the page when tapped.
 3. Choose a clip of three or more jumps, filmed side on, whole body in view.
-4. On a phone the panel sits under the video; on a wide screen beside it.
-5. Rep cards: one per jump; tapping one moves the video there.
-6. Play: the phase bar lights one phase at a time, the graph marker moves
-   with the video, numbered markers sit on the knee, hip, shoulder and hips.
-7. Scale line shows your height and the measured pixel span; travel in cm.
-8. Rep numbers show times and speeds, or "waiting" with a reason.
-9. Film one jump with your feet cut off: that rep says not scored and why,
-   and it appears in "Reps the AI couldn't score".
+4. The setup folds into one line. Without scrolling you see the video with
+   the grade on it, the controls, and the first rep cards.
+5. Play: lines and numbered markers follow the body; the angle next to each
+   marker changes; the travel and speed read-out at the bottom of the video
+   moves; the graph's bright line and dot keep pace with the video.
+6. Scroll the panel: the video stays pinned at the top.
+7. Drag the scrubber and tap a rep card: the video, lines and numbers jump
+   together. Try 0.5x and 0.25x. Turn lines off and on.
+8. Live, Rep and Coach tabs each show their part; the verdict sits above them.
+9. Film one jump with your feet cut off: that rep says not scored and why.
+   A clip with no scored rep shows "Not graded" and the reason on the video.
 10. Switch to Landing from front 45°: distances show as a share of height.
-11. Sprint and first step say unavailable.
-12. Add a coach note to a rep and to a time, agree, then override: both
-    verdicts show. Reload: notes are gone (not saved yet).
-13. Note the phone, browser, clip length, reps found and any rep that looked
-    wrong, and send them back.
+11. On a laptop or tablet the video and panel sit side by side.
+12. Open a normal graded clip's Full breakdown: the grade shows at the top,
+    or "Not graded" with the reason below.
+13. Note the phone, browser, clip length, reps found and any rep or line that
+    looked wrong, and send them back.

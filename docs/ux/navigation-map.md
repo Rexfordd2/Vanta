@@ -1,0 +1,71 @@
+# Vanta navigation map
+
+Status: proposal plus the first changes (branch `feat/analysis-studio`, 2026-12-29).
+Nothing here removes a route. Every move below is a link change, not a URL change.
+
+## How it works today
+
+Bottom tabs (athlete shell, fixed, max 430px wide):
+
+| Tab | Route | What it holds |
+| --- | --- | --- |
+| Today | `/app` | Focus card, last result, open session, quick grade by movement |
+| Grade | `/app/grade` | Record or upload a clip, angle, then processing and result |
+| Arcade (when game modes are on) | `/app/game-modes` | Game modes, Just Lift, events; Arena lives inside |
+| History | `/app/progress` | Rep history and trends |
+
+Header: back link, Metronome (`/app/metronome`), Settings (`/app/settings`).
+
+Flow after a clip: Grade → `/app/processing/[captureId]` → `/app/result/[repId]` →
+Full breakdown (`/app/result/[repId]/breakdown`) or Compare (`/app/compare/[repId]`).
+
+Coach area: `/coach` with Athletes, Insights, Review and Settings.
+
+## What was hard to find
+
+- Rep Analysis (`/app/grade/rep-analysis`) was one small underlined line inside the Grade form.
+- Its grade sat about 1.5 screens below the top on a phone, under the setup and a full-height video.
+- Breakdown showed a bare "—" when a clip couldn't be graded.
+- Pages with no link in: `/app/voice-lab`, `/app/audio-test`, `/app/synthetic-canary`,
+  `/app/game-modes/athletic-trials`, `/app/game-modes/apocalyptic-training`.
+  (`/app/history`, `/app/trials` and `/app/capture` are redirects kept for old links, which is fine.)
+- The whole athlete frame was capped at 430px even on a laptop, so wide layouts never had room.
+
+## Proposed structure
+
+Keep four tabs. Each tab answers one question.
+
+1. **Today**: what should I do now? Focus, last result, the one fix to carry into the next set.
+2. **Grade**: how did that rep go? One hub with two clear doors:
+   - *Grade a clip* (record or upload, saved to History).
+   - *Rep analysis* (on this device, nothing uploaded): the studio with lines on the video,
+     a grade per rep, the live graph and the verdict.
+   Results, Breakdown and Compare stay as steps under Grade, each with a back link to the step before.
+3. **Arcade**: play. Game modes, Just Lift, events, and Arena (Party, Challenge, Crews, Rankings).
+4. **History**: how am I trending? Reps, sessions, compare.
+
+Header on every athlete page: back, Metronome, Settings. Settings gets a "Labs" group for the
+test pages (Voice lab, Audio test), shown only when their switches are on, instead of leaving
+them with no way in. The synthetic canary stays internal and unlinked.
+
+Rules for new screens:
+
+- The grade and the one fix are visible without scrolling on a 390 × 844 phone.
+- The video stays pinned while the numbers scroll under it.
+- Every page deeper than a tab has a back link that names where it goes.
+- No new bottom tab; a new area goes inside an existing tab.
+
+## Done on this branch
+
+- Rep Analysis has its own card at the top of Grade (when its switch is on).
+- The studio pins the video with the grade on it, and folds the setup into one summary line.
+- On a tablet or laptop, the frame widens for the studio only, with the video and panel side by side.
+- Breakdown says "Not graded" with a pointer to the reason, instead of "—".
+- Sticky headers work again: the athlete frame used `overflow-x: hidden`, which stops sticky
+  positioning; it now uses `overflow-x: clip`.
+
+## Left for later (needs Guy's call)
+
+- Settings "Labs" group for Voice lab and Audio test.
+- Links in for Athletic Trials and Apocalyptic Training, or retire them.
+- Whether Today should show the last Rep Analysis verdict (it is not saved today, by design).

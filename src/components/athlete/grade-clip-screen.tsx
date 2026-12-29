@@ -968,6 +968,24 @@ export function GradeClipScreen({
     <>
       <AthleteHeader title={BRAND.nav.athlete.grade} back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }} />
       <main className={athleteMainStack()}>
+        {repAnalysis && !gameContext ? (
+          <Link
+            href="/app/grade/rep-analysis"
+            data-testid="rep-analysis-link"
+            className="group flex items-center justify-between gap-3 rounded-sm border border-vanta-lime/40 bg-vanta-lime/[0.06] px-4 py-3 transition-colors active:bg-vanta-lime/[0.12] [@media(hover:hover)]:hover:border-vanta-lime/70"
+          >
+            <span className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-vanta-lime">
+                Rep analysis · beta
+              </span>
+              <span className="mt-0.5 block text-sm text-fg">
+                Lines on your video, a grade per rep and one fix
+              </span>
+              <span className="block text-xs text-fg-subtle">Runs on this device. Nothing is uploaded.</span>
+            </span>
+            <span aria-hidden className="shrink-0 font-mono text-lg text-vanta-lime">→</span>
+          </Link>
+        ) : null}
 
         {gameContext && gameChallenge && gameMode ? (
           <Card accent="blue" flush className="overflow-hidden">
@@ -1023,15 +1041,6 @@ export function GradeClipScreen({
               <p className="mt-2 text-xs text-fg-subtle">
                 Not sure? Use side angle for most lifts and sprints.
               </p>
-              {repAnalysis ? (
-                <Link
-                  href="/app/grade/rep-analysis"
-                  data-testid="rep-analysis-link"
-                  className="mt-2 inline-block text-xs text-fg-muted underline"
-                >
-                  Rep analysis (beta): see each rep from a clip on this device
-                </Link>
-              ) : null}
             </div>
           </div>
 

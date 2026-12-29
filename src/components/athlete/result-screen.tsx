@@ -850,7 +850,10 @@ export function RealBreakdownScreen() {
             {displayOverall != null ? (
               <ScoreChip score={displayOverall} size="lg" showBand />
             ) : (
-              <div className="font-mono text-vanta-smoke text-lg">—</div>
+              <div className="text-right" data-testid="breakdown-not-graded">
+                <p className="font-display text-vanta-smoke text-lg">Not graded</p>
+                <p className="text-vanta-smoke text-xs">See why below</p>
+              </div>
             )}
           </div>
         </Card>
