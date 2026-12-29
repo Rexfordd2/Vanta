@@ -8,13 +8,12 @@ export const metadata = {
 };
 
 /**
- * Hidden diagnostic route for capture audio — not linked from main nav.
- * Visit /app/audio-test directly during QA.
+ * Diagnostic route for capture audio, linked from Settings > Labs.
  */
 export default function AudioTestPage() {
   return (
     <>
-      <AthleteHeader title="Audio Test" back={{ href: "/app/grade", label: "Grade" }} />
+      <AthleteHeader title="Audio Test" back={{ href: "/app/settings", label: "Settings" }} />
       <main className={athleteMainStack()}>
         <CaptureAudioTestPanel />
       </main>

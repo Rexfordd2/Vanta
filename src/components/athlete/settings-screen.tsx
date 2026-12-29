@@ -10,6 +10,7 @@
  *   2. Password — change password with current-password confirmation
  *   3. Privacy and data requests
  *   4. Athlete Houze sharing — pair with a one-time code, or stop sharing
+ *   5. Labs — test pages: Audio test, and Voice lab when its switch is on (adults)
  *
  * Each section is an independent form with its own submit button, loading
  * state, and inline success/error feedback. The page itself has a single
@@ -352,7 +353,56 @@ function PrivacyAndDataForms() {
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
-export function RealSettingsScreen() {
+export interface SettingsLabs {
+  /** Voice lab switch is on and the account is on the adults-only list. */
+  voiceLab: boolean;
+}
+
+export function LabsCard({ labs }: { labs: SettingsLabs }) {
+  const items: { href: string; title: string; detail: string; testId: string }[] = [
+    {
+      href: "/app/audio-test",
+      title: "Audio test",
+      detail: "Check the metronome and sound cues on this device's speaker.",
+      testId: "labs-audio-test",
+    },
+  ];
+  if (labs.voiceLab) {
+    items.push({
+      href: "/app/voice-lab",
+      title: "Voice lab",
+      detail: "Try voice commands by tapping or typing. The microphone stays off.",
+      testId: "labs-voice-lab",
+    });
+  }
+  return (
+    <Card flush>
+      <section className="p-4" aria-labelledby="settings-labs-heading" data-testid="settings-labs">
+        <h2 id="settings-labs-heading" className="label">Labs</h2>
+        <p className="text-vanta-smoke text-xs mt-0.5">Test pages. They may change or go away.</p>
+        <ul className="mt-3 divide-y divide-edge/60">
+          {items.map((item) => (
+            <li key={item.href}>
+              <a
+                href={item.href}
+                data-testid={item.testId}
+                className="flex items-center justify-between gap-3 py-3 active:opacity-70"
+              >
+                <span className="min-w-0">
+                  <span className="block text-sm text-fg">{item.title}</span>
+                  <span className="block text-xs text-fg-subtle">{item.detail}</span>
+                </span>
+                <span aria-hidden className="shrink-0 text-fg-subtle">→</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </Card>
+  );
+}
+
+export function RealSettingsScreen({ labs = { voiceLab: false } }: { labs?: SettingsLabs } = {}) {
   const [profile, setProfile] = useState<ProfileData | null | "loading">("loading");
 
   const load = useCallback(async () => {
@@ -417,6 +467,7 @@ export function RealSettingsScreen() {
         <PasswordForm />
         <PrivacyAndDataForms />
         <AthleteHouzeSharingCard />
+        <LabsCard labs={labs} />
 
         <div className="pt-2 pb-6 flex flex-col items-center gap-3">
           <form action={logoutAction} className="w-full">

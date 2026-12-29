@@ -257,6 +257,6 @@ describe("full-screen capture viewer", () => {
 
   it("audio diagnostic route exists", () => {
     expect(audioTestPageSource).toContain("CaptureAudioTestPanel");
-    expect(audioTestPageSource).toContain("/app/grade");
+    expect(audioTestPageSource).toContain("/app/settings");
   });
 });

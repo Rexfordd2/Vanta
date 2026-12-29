@@ -26,9 +26,10 @@ Coach area: `/coach` with Athletes, Insights, Review and Settings.
 - Rep Analysis (`/app/grade/rep-analysis`) was one small underlined line inside the Grade form.
 - Its grade sat about 1.5 screens below the top on a phone, under the setup and a full-height video.
 - Breakdown showed a bare "—" when a clip couldn't be graded.
-- Pages with no link in: `/app/voice-lab`, `/app/audio-test`, `/app/synthetic-canary`,
-  `/app/game-modes/athletic-trials`, `/app/game-modes/apocalyptic-training`.
+- Pages with no link in: `/app/voice-lab`, `/app/audio-test`, `/app/synthetic-canary`.
   (`/app/history`, `/app/trials` and `/app/capture` are redirects kept for old links, which is fine.)
+- Athletic Trials and Apocalyptic Training are mode cards on the Arcade hub, but the Arcade tab
+  only shows when `NEXT_PUBLIC_ENABLE_GAME_MODE=true`. With that off, nothing reaches them.
 - The whole athlete frame was capped at 430px even on a laptop, so wide layouts never had room.
 
 ## Proposed structure
@@ -44,9 +45,9 @@ Keep four tabs. Each tab answers one question.
 3. **Arcade**: play. Game modes, Just Lift, events, and Arena (Party, Challenge, Crews, Rankings).
 4. **History**: how am I trending? Reps, sessions, compare.
 
-Header on every athlete page: back, Metronome, Settings. Settings gets a "Labs" group for the
-test pages (Voice lab, Audio test), shown only when their switches are on, instead of leaving
-them with no way in. The synthetic canary stays internal and unlinked.
+Header on every athlete page: back, Metronome, Settings. Settings has a "Labs" group for the
+test pages: Audio test always, Voice lab when its switch is on and the account is an adult.
+Both pages link back to Settings. The synthetic canary stays internal and unlinked.
 
 Rules for new screens:
 
@@ -60,12 +61,14 @@ Rules for new screens:
 - Rep Analysis has its own card at the top of Grade (when its switch is on).
 - The studio pins the video with the grade on it, and folds the setup into one summary line.
 - On a tablet or laptop, the frame widens for the studio only, with the video and panel side by side.
+- Settings > Labs links Audio test, and Voice lab when it is on (adults only).
+- A test checks that the Arcade hub links Athletic Trials and Apocalyptic Training.
 - Breakdown says "Not graded" with a pointer to the reason, instead of "—".
 - Sticky headers work again: the athlete frame used `overflow-x: hidden`, which stops sticky
   positioning; it now uses `overflow-x: clip`.
 
 ## Left for later (needs Guy's call)
 
-- Settings "Labs" group for Voice lab and Audio test.
-- Links in for Athletic Trials and Apocalyptic Training, or retire them.
+- Turn on `NEXT_PUBLIC_ENABLE_GAME_MODE` wherever the Arcade tab, and with it Athletic Trials and
+  Apocalyptic Training, should show.
 - Whether Today should show the last Rep Analysis verdict (it is not saved today, by design).

@@ -13,7 +13,7 @@ export const metadata = {
 /**
  * Preview-only voice lab (NEXT_PUBLIC_ENABLE_VOICE_LAB). Voice commands are
  * tried with tapped or typed phrases; the microphone is never used. Adults
- * only, like the other camera and audio betas. Not linked from the nav.
+ * only, like the other camera and audio betas. Linked from Settings > Labs.
  */
 export default async function VoiceLabPage() {
   if (!FLAGS.voiceLab || FLAGS.demoMode) notFound();
@@ -26,7 +26,7 @@ export default async function VoiceLabPage() {
   if (!allowed) notFound();
   return (
     <>
-      <AthleteHeader title="Voice lab" back={{ href: "/app/grade", label: "Grade" }} />
+      <AthleteHeader title="Voice lab" back={{ href: "/app/settings", label: "Settings" }} />
       <main className={athleteMainStack()}>
         <VoiceLab />
       </main>
