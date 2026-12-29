@@ -1,4 +1,4 @@
--- Scratch-Postgres fixture for 20261229210000_revoke_anon_security_definer_helpers.sql.
+-- Scratch-Postgres fixture for 20261229210352_revoke_anon_security_definer_helpers.sql.
 -- Mimics Supabase roles, auth.uid()/auth.jwt(), the six live function bodies and
 -- the ensure_rls event trigger. Run as a superuser on a throwaway local cluster only.
 -- Never run against the Vanta project.

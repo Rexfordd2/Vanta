@@ -11,7 +11,7 @@ describe("anon SECURITY DEFINER revoke migration contract", () => {
   const migration = fs.readFileSync(
     path.join(
       process.cwd(),
-      "supabase/migrations/20261229210000_revoke_anon_security_definer_helpers.sql"
+      "supabase/migrations/20261229210352_revoke_anon_security_definer_helpers.sql"
     ),
     "utf8"
   );
