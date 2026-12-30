@@ -1,0 +1,12 @@
+-- DRAFT, NOT APPLIED. Undo for 20270116000000_rep_analysis_coach_notes.
+-- Refuses to run if any coach note exists, so no coach's words are lost by accident.
+do $$
+begin
+  if exists (select 1 from public.rep_analysis_coach_notes limit 1) then
+    raise exception 'rep_analysis_coach_notes has rows; export them before rolling back';
+  end if;
+end;
+$$;
+
+drop table if exists public.rep_analysis_coach_notes;
+drop function if exists public.rep_analysis_coach_notes_check_capture();

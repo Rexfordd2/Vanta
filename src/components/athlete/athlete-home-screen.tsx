@@ -34,6 +34,8 @@ import type { AthleteHistoryItem } from "@/app/app/actions";
 import { getAthleteRepVideoPlaybackAction } from "@/app/app/actions";
 import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
 import { useState } from "react";
+import { SoloTodayHero } from "@/components/solo/solo-today-hero";
+import type { SoloAccess } from "@/components/solo/solo-links";
 
 function formatCapturedBrief(iso: string): string {
   const secs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -82,12 +84,13 @@ function MomentumStat({
   );
 }
 
-function RecentRowProduction({ item }: { item: AthleteHistoryItem }) {
+function RecentRowProduction({ item, solo = false }: { item: AthleteHistoryItem; solo?: boolean }) {
   const [replayOpen, setReplayOpen] = useState(false);
   const status = repHistoryStatus({
     analysisStatus: item.analysisStatus,
     hasScore: item.movementScore != null,
     requiresCoachReview: item.requiresCoachReview,
+    solo,
   });
 
   return (
@@ -178,7 +181,12 @@ function RecentRowDemo({ rep, movementLabel }: { rep: DemoRepRecord; movementLab
   );
 }
 
-export function AthleteHomeScreen() {
+export function AthleteHomeScreen({
+  solo = null,
+}: {
+  /** Solo mode: set only for an athlete with no team while the switch is on. */
+  solo?: SoloAccess | null;
+} = {}) {
   const router = useRouter();
   const { state, ready, athleteWorkspaceSyncError, reloadAthleteWorkspace } = useDemoAthlete();
   const history = useAthleteHistory(!FLAGS.demoMode, state?.reps.length ?? 0);
@@ -302,6 +310,10 @@ export function AthleteHomeScreen() {
           </FeedbackBanner>
         ) : null}
 
+        {solo ? (
+          <SoloTodayHero access={solo} />
+        ) : (
+          <>
         {/* Where / why / primary CTA */}
         <section
           className={cn(
@@ -368,6 +380,8 @@ export function AthleteHomeScreen() {
             </div>
           </div>
         </section>
+          </>
+        )}
 
         {!FLAGS.demoMode && history.error ? (
           <FeedbackBanner tone="warning" role="alert" aria-live="assertive">
@@ -635,7 +649,7 @@ export function AthleteHomeScreen() {
             {!FLAGS.demoMode && prodRecents.length > 0 ? (
               <div className="divide-y divide-edge/45 rounded-sm border border-edge/45 bg-depth/35">
                 {prodRecents.map((item) => (
-                  <RecentRowProduction key={item.repId} item={item} />
+                  <RecentRowProduction solo={solo != null} key={item.repId} item={item} />
                 ))}
               </div>
             ) : null}

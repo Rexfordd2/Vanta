@@ -22,6 +22,11 @@ const config: Config = {
           ash: "#A3A3A3",
           ghost: "#E5E5E5",
           white: "#F5F5F5",
+          // Live Beat accents: cyan for on time, gold for streaks.
+          cyan: "#38D6E8",
+          gold: "#D4AF37",
+          // Rep Analysis overlay: right-side skeleton lines and joint markers.
+          lime: "#C6F432",
         },
         signal: {
           red: "#E63946",

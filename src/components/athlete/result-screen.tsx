@@ -70,7 +70,7 @@ type ScreenState =
  * Loads a rep result and polls every 5 s when the rep is awaiting coach review.
  * Polling stops once published_to_athlete flips to true (coach has reviewed).
  */
-function useRepResult(repId: string) {
+function useRepResult(repId: string, pollForReview = true) {
   const router = useRouter();
   const [screen, setScreen] = useState<ScreenState>({ phase: "loading" });
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -122,8 +122,8 @@ function useRepResult(repId: string) {
 
       setScreen({ phase: "ready", data });
 
-      // Poll while awaiting coach review
-      if (data.requiresReview && !data.publishedToAthlete) {
+      // Poll while awaiting coach review (solo athletes have no coach to wait on)
+      if (pollForReview && data.requiresReview && !data.publishedToAthlete) {
         pollRef.current = setInterval(async () => {
           const updated = await getRepResultForAthleteAction(repId);
           if (!cancelled && updated) {
@@ -142,7 +142,7 @@ function useRepResult(repId: string) {
       cancelled = true;
       stopPolling();
     };
-  }, [repId, router, stopPolling]);
+  }, [repId, router, stopPolling, pollForReview]);
 
   return screen;
 }
@@ -170,7 +170,8 @@ function Loading({ title }: { title: string }) {
 }
 
 /** Screen-reader-only updates when coach publish state changes (polled). */
-function CoachReviewStatusAnnouncer({ data }: { data: RepResultData }) {
+function CoachReviewStatusAnnouncer({ data, solo = false }: { data: RepResultData; solo?: boolean }) {
+  if (solo) return null;
   const msg =
     data.requiresReview && !data.publishedToAthlete
       ? "Awaiting coach review. This page updates automatically when your coach publishes your result."
@@ -200,20 +201,34 @@ function NotFound({ title }: { title: string }) {
   );
 }
 
+/** Solo mode copy: no coach will review, so a low-confidence clip is a provisional grade. */
+export const SOLO_PROVISIONAL_TITLE = "Provisional grade";
+export const SOLO_PROVISIONAL_REASON =
+  "This clip read with lower confidence than usual, so treat the grade as provisional. Retry with the cue below, with your whole body in frame and steady light, for a firmer read.";
+
 /**
  * Confidence callouts driven only by persisted analysis + real gating rules.
  * Order: incomplete stored data → coach-review states → known low without review (edge).
  */
-function RepConfidenceCallouts({ data }: { data: RepResultData }) {
+export function RepConfidenceCallouts({ data, solo = false }: { data: RepResultData; solo?: boolean }) {
   if (!data.confidenceKnown) {
     return (
       <ConfidenceIncompleteBanner
-        awaitingCoachReview={data.requiresReview && !data.publishedToAthlete}
+        awaitingCoachReview={!solo && data.requiresReview && !data.publishedToAthlete}
       />
     );
   }
 
   if (data.requiresReview && !data.publishedToAthlete) {
+    if (solo) {
+      return (
+        <LowConfidenceBanner
+          awaitingReview={false}
+          title={SOLO_PROVISIONAL_TITLE}
+          reason={SOLO_PROVISIONAL_REASON}
+        />
+      );
+    }
     return <LowConfidenceBanner awaitingReview={true} />;
   }
 
@@ -223,9 +238,13 @@ function RepConfidenceCallouts({ data }: { data: RepResultData }) {
 
   if (data.confidenceLevel === "low") {
     const primaryReason = data.confidenceReasons[0];
-    const reason = primaryReason
-      ? `${primaryReason} Use “Retry with cue” below for a cleaner sample, or ask your coach if you’re unsure.`
-      : "The system scored this rep, but confidence was lower than usual. Retry with the cue to build a cleaner sample, or ask your coach for a second look.";
+    const reason = solo
+      ? primaryReason
+        ? `${primaryReason} Use “Retry with cue” below for a cleaner sample.`
+        : "The system scored this rep, but confidence was lower than usual. Retry with the cue to build a cleaner sample."
+      : primaryReason
+        ? `${primaryReason} Use “Retry with cue” below for a cleaner sample, or ask your coach if you’re unsure.`
+        : "The system scored this rep, but confidence was lower than usual. Retry with the cue to build a cleaner sample, or ask your coach for a second look.";
 
     return (
       <LowConfidenceBanner
@@ -243,7 +262,7 @@ function RepConfidenceCallouts({ data }: { data: RepResultData }) {
  * Shows provenance when a numeric grade is shown: automated vs coach-reviewed.
  * Hidden for unconfident / insufficient clips (those use Ungraded + review banners).
  */
-function AnalysisProvenanceBanner({ data }: { data: RepResultData }) {
+function AnalysisProvenanceBanner({ data, solo = false }: { data: RepResultData; solo?: boolean }) {
   if (isRepUnconfident(data)) return null;
 
   const provenance =
@@ -277,7 +296,9 @@ function AnalysisProvenanceBanner({ data }: { data: RepResultData }) {
             ? "Your coach confirmed or adjusted this grade. It is not a raw machine-only score."
             : insufficient
               ? "This capture needs more usable movement data before an automated grade can publish."
-              : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}{" "}
+              : solo
+                ? "Graded from pose landmarks extracted from your clip. Clips Vanta can't read clearly are marked provisional or ungraded instead of inventing a score."
+                : "Graded from pose landmarks extracted from your clip. Low-confidence clips are held for coach review instead of inventing a score."}{" "}
           {RESULT_DISCLAIMER_SHORT}
         </p>
       </div>
@@ -512,10 +533,10 @@ function VideoPerformanceCard({ data }: { data: RepResultData }) {
 
 // ─── Result screen ────────────────────────────────────────────────────────────
 
-export function RealRepResultScreen() {
+export function RealRepResultScreen({ solo = false }: { solo?: boolean } = {}) {
   const params = useParams<{ repId: string }>();
   const router = useRouter();
-  const screen = useRepResult(params.repId);
+  const screen = useRepResult(params.repId, !solo);
 
   if (screen.phase === "loading") return <Loading title="Rep Result" />;
   if (screen.phase === "not_found") return <NotFound title="Rep Result" />;
@@ -555,7 +576,7 @@ export function RealRepResultScreen() {
     <>
       <AthleteHeader title="Rep Result" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
       <main className={athleteMainDenseFlow()}>
-        <CoachReviewStatusAnnouncer data={data} />
+        <CoachReviewStatusAnnouncer data={data} solo={solo} />
         {showAttemptRecovery ? (
           <GameAttemptRecoveryBanner
             repId={data.repId}
@@ -572,9 +593,9 @@ export function RealRepResultScreen() {
           challengeId={data.challengeId}
           attemptId={data.gameAttemptId}
         />
-        {!unconfident ? <AnalysisProvenanceBanner data={data} /> : null}
+        {!unconfident ? <AnalysisProvenanceBanner data={data} solo={solo} /> : null}
         {!unconfident ? <BetaScoreBanner data={data} /> : null}
-        {!unconfident ? <RepConfidenceCallouts data={data} /> : null}
+        {!unconfident ? <RepConfidenceCallouts data={data} solo={solo} /> : null}
         {gradeView.unavailableMessages.length > 0 ? (
           <Card flush className="border border-edge/60">
             <div className="space-y-1 p-4 text-sm text-fg-muted">
@@ -630,7 +651,9 @@ export function RealRepResultScreen() {
               {unconfident
                 ? "Ungraded"
                 : data.requiresReview
-                  ? "Review"
+                  ? solo && !data.publishedToAthlete
+                    ? "Provisional"
+                    : "Review"
                   : data.confidenceKnown
                     ? `${data.confidenceLevel} confidence`
                     : "Confidence unavailable"}
@@ -790,9 +813,9 @@ export function RealRepResultScreen() {
 
 // ─── Breakdown screen ─────────────────────────────────────────────────────────
 
-export function RealBreakdownScreen() {
+export function RealBreakdownScreen({ solo = false }: { solo?: boolean } = {}) {
   const params = useParams<{ repId: string }>();
-  const screen = useRepResult(params.repId);
+  const screen = useRepResult(params.repId, !solo);
 
   if (screen.phase === "loading") return <Loading title="Breakdown" />;
   if (screen.phase === "not_found") return <NotFound title="Breakdown" />;
@@ -835,7 +858,7 @@ export function RealBreakdownScreen() {
         back={{ href: `/app/result/${data.repId}` as Route }}
       />
       <main className={athleteMainDenseFlow()}>
-        <CoachReviewStatusAnnouncer data={data} />
+        <CoachReviewStatusAnnouncer data={data} solo={solo} />
         <RepConfidenceCallouts data={data} />
 
         <Card flush>
@@ -850,7 +873,10 @@ export function RealBreakdownScreen() {
             {displayOverall != null ? (
               <ScoreChip score={displayOverall} size="lg" showBand />
             ) : (
-              <div className="font-mono text-vanta-smoke text-lg">—</div>
+              <div className="text-right" data-testid="breakdown-not-graded">
+                <p className="font-display text-vanta-smoke text-lg">Not graded</p>
+                <p className="text-vanta-smoke text-xs">See why below</p>
+              </div>
             )}
           </div>
         </Card>

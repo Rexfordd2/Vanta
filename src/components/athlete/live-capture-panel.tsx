@@ -17,7 +17,21 @@ import {
   CaptureJointMapOverlay,
   type JointMapStatus,
 } from "@/components/athlete/capture-joint-map-overlay";
+import {
+  LiveCoachEngineOverlay,
+  LiveCoachOutputControls,
+  useLiveCoachEngine,
+} from "@/components/athlete/live-coach-engine-overlay";
+import {
+  DEFAULT_LIVE_COACH_OUTPUT,
+  type LiveCoachOutputSettings,
+} from "@/lib/capture/live-coach-output";
+import type { LiveCoachSummary } from "@/lib/capture/live-coach-summary";
 import { CaptureEnhancementsBoundary } from "@/components/athlete/capture-enhancements-boundary";
+import {
+  LiveFormCoachOverlay,
+  useLiveFormCoach,
+} from "@/components/athlete/live-form-coach-overlay";
 import {
   CaptureReadinessConfirm,
   CaptureReadinessOverlay,
@@ -96,6 +110,18 @@ export interface LiveCapturePanelProps {
   onSoundStatusChange?: (status: CaptureMetronomeSoundStatus) => void;
   onSoundModeChange?: (mode: CaptureMetronomeSoundMode) => void;
   onCaptureTagChange?: (tag: string) => void;
+  /**
+   * Live form coach (adults-only beta). The parent decides: its switch and the
+   * athlete's saved age band. Text cues only; nothing it sees is saved.
+   */
+  formCoachEnabled?: boolean;
+  /**
+   * Live coach engine (experimental). Only used when formCoachEnabled is true,
+   * so it shares the adults-only gate. Replaces the v1 form coach's cues.
+   */
+  coachEngine?: { enabled: boolean; experimentalAllowed: boolean };
+  /** Receives the live coach set summary when the athlete stops recording. */
+  onCoachSummary?: (summary: LiveCoachSummary) => void;
 }
 
 function formatElapsed(ms: number): string {
@@ -154,6 +180,9 @@ export function LiveCapturePanel({
   onSoundStatusChange,
   onSoundModeChange,
   onCaptureTagChange,
+  formCoachEnabled = false,
+  coachEngine,
+  onCoachSummary,
 }: LiveCapturePanelProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const activeSessionRef = useRef<LiveCaptureSession | null>(null);
@@ -237,6 +266,28 @@ export function LiveCapturePanel({
 
   const isRecording = capture.phase === "recording";
   const previewActive = capture.phase === "ready" || capture.phase === "recording";
+  const coachEngineOn = formCoachEnabled && coachEngine?.enabled === true;
+  const formCoach = useLiveFormCoach({
+    enabled:
+      formCoachEnabled &&
+      !coachEngineOn &&
+      previewActive &&
+      poseDetectionEnabled &&
+      !enhancementsFailed,
+    movementId,
+    cameraAngle,
+  });
+  const [coachOutput, setCoachOutput] = useState<LiveCoachOutputSettings>(DEFAULT_LIVE_COACH_OUTPUT);
+  const liveCoach = useLiveCoachEngine({
+    enabled: coachEngineOn,
+    cameraLive: previewActive && poseDetectionEnabled && !enhancementsFailed,
+    movementId,
+    cameraAngle,
+    experimentalAllowed: coachEngine?.experimentalAllowed === true,
+    output: coachOutput,
+  });
+  const pushFormCoachPose = coachEngineOn ? liveCoach.push : formCoach.push;
+  const finishLiveCoach = liveCoach.finish;
 
   const qualityResult = computeCaptureQualityScore({
     readinessSnapshot,
@@ -497,6 +548,10 @@ export function LiveCapturePanel({
     if (capture.phase !== "recording") return;
     const session = capture.session;
     const startedAtMs = capture.startedAtMs;
+    if (coachEngineOn) {
+      const summary = finishLiveCoach();
+      if (summary) onCoachSummary?.(summary);
+    }
     dispatchCapture({ type: "stop" });
     try {
       const file = await session.stop();
@@ -575,12 +630,13 @@ export function LiveCapturePanel({
 
   const handlePoseChange = useCallback((snapshot: JointMapPoseSnapshot) => {
     poseSnapshotRef.current = snapshot;
+    pushFormCoachPose(snapshot.landmarks);
     // The ref always holds the latest frame; React state only when the
     // visible summary changes (or once a second), not on every tick.
     if (poseGateRef.current.shouldPublish(snapshot, Date.now())) {
       setPoseSnapshot(snapshot);
     }
-  }, []);
+  }, [pushFormCoachPose]);
 
   const handleReadinessSnapshotChange = useCallback(
     (snapshot: CaptureReadinessSnapshot) => {
@@ -774,6 +830,10 @@ export function LiveCapturePanel({
                   onSnapshotChange={handleReadinessSnapshotChange}
                   onReadinessFailed={handleReadinessFailed}
                 />
+                {formCoachEnabled && !coachEngineOn ? <LiveFormCoachOverlay state={formCoach.state} /> : null}
+                {coachEngineOn ? (
+                  <LiveCoachEngineOverlay state={liveCoach.state} silent={coachOutput.silent} />
+                ) : null}
               </>
             ) : null}
           </CaptureEnhancementsBoundary>
@@ -870,6 +930,16 @@ export function LiveCapturePanel({
             />
             <span className="text-[10px] text-white/60">{soundLabel}</span>
           </div>
+        ) : null}
+
+        {coachEngineOn &&
+        liveCoach.state?.availability.available &&
+        (capture.phase === "ready" || capture.phase === "recording") ? (
+          <LiveCoachOutputControls
+            value={coachOutput}
+            onChange={setCoachOutput}
+            supports={liveCoach.supports}
+          />
         ) : null}
 
         {capture.phase === "ready" && (

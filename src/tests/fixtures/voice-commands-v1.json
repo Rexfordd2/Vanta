@@ -1,0 +1,31 @@
+{
+  "version": "voice-control-v1",
+  "note": "Synthetic phrases only. Shared by Vanta and GameSpeed. Each case is one final or interim result as an adapter would report it.",
+  "cases": [
+    { "text": "start", "isFinal": true, "confidence": 0.92, "expect": { "command": "start" } },
+    { "text": "Stop.", "isFinal": true, "confidence": 0.88, "expect": { "command": "stop" } },
+    { "text": "  PAUSE ", "isFinal": true, "confidence": null, "expect": { "command": "pause" } },
+    { "text": "continue", "isFinal": true, "confidence": 0.8, "expect": { "command": "resume" } },
+    { "text": "resume", "isFinal": true, "confidence": 0, "expect": { "command": "resume" } },
+    { "text": "say again", "isFinal": true, "confidence": 0.7, "expect": { "command": "repeat" } },
+    { "text": "repeat!", "isFinal": true, "confidence": 0.9, "expect": { "command": "repeat" } },
+    { "text": "next", "isFinal": true, "confidence": 0.95, "expect": { "command": "next" } },
+    { "text": "calibrate", "isFinal": true, "confidence": 0.9, "expect": { "command": "recalibrate" } },
+    { "text": "recalibrate", "isFinal": true, "confidence": 0.9, "expect": { "command": "recalibrate" } },
+    { "text": "cancel", "isFinal": true, "confidence": 0.9, "expect": { "command": "cancel" } },
+    { "text": "start", "isFinal": false, "confidence": 0.9, "expect": { "ignored": "not_final" } },
+    { "text": "stop", "isFinal": true, "confidence": 0.3, "expect": { "ignored": "low_confidence" } },
+    { "text": "", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "empty" } },
+    { "text": "...", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "empty" } },
+    { "text": "can you stop the recording now", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "too_long" } },
+    { "text": "don't stop", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "stop stop", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "startle", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "go", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "grade", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "submit", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "save", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "delete", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } },
+    { "text": "confirm", "isFinal": true, "confidence": 0.9, "expect": { "ignored": "no_match" } }
+  ]
+}

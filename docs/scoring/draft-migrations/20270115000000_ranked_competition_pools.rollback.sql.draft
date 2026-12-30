@@ -1,0 +1,60 @@
+-- DRAFT FOR REVIEW. NOT APPLIED.
+-- Rolls back 20270115000000_ranked_competition_pools.sql.draft.
+--
+-- Refuses to run if any row already uses the new authority or a ranked
+-- tier, because dropping the columns would silently lose those results.
+-- In that case export them first and decide with the owner.
+
+begin;
+
+do $$
+begin
+  if exists (select 1 from public.challenge_attempts
+             where score_authority = 'server_camera_reconstruction' or result_tier is not null) then
+    raise exception 'rows use the ranked design columns; export them before rolling back';
+  end if;
+end $$;
+
+drop view if exists public.arena_attempt_taxonomy_v;
+
+drop trigger if exists challenge_attempts_ranked_guard on public.challenge_attempts;
+drop function if exists public.tg_challenge_attempts_ranked_guard();
+
+drop table if exists public.arena_ranked_settings;
+
+alter table public.challenge_attempts
+  drop constraint if exists challenge_attempts_score_authority_check;
+alter table public.challenge_attempts
+  add constraint challenge_attempts_score_authority_check
+  check (score_authority in
+    ('legacy', 'pending', 'server_analysis', 'server_local_device', 'server_copy', 'practice'));
+
+drop index if exists public.challenge_attempts_pool_ranked_idx;
+drop index if exists public.challenge_attempts_submission_nonce_key;
+
+alter table public.challenge_attempts
+  drop constraint if exists challenge_attempts_input_method_known,
+  drop constraint if exists challenge_attempts_cue_modality_known,
+  drop constraint if exists challenge_attempts_result_tier_known,
+  drop constraint if exists challenge_attempts_taxonomy_len,
+  drop constraint if exists challenge_attempts_expiry_after_start,
+  drop column if exists input_method,
+  drop column if exists game_build,
+  drop column if exists ruleset_id,
+  drop column if exists difficulty,
+  drop column if exists cue_modality,
+  drop column if exists competition_pool_key,
+  drop column if exists submission_nonce,
+  drop column if exists nonce_spent_at,
+  drop column if exists expires_at,
+  drop column if exists result_tier,
+  drop column if exists validation_reasons,
+  drop column if exists validation_flags;
+
+alter table public.arena_match_results
+  drop constraint if exists arena_match_results_input_method_known,
+  drop constraint if exists arena_match_results_pool_len,
+  drop column if exists input_method,
+  drop column if exists competition_pool_key;
+
+commit;

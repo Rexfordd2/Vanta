@@ -281,14 +281,30 @@
     @apply mx-auto w-full max-w-[min(430px,100vw)] px-4 sm:px-6;
   }
 
+  /*
+   * overflow-x: clip, not hidden: hidden turns the frame into a scroll box,
+   * which stops sticky headers (and the pinned analysis video) from sticking
+   * to the window. Browsers without clip fall back to hidden.
+   */
   .app-shell-athlete-frame {
-    @apply app-athlete-track flex min-h-screen flex-1 flex-col overflow-x-hidden border-x border-transparent bg-canvas pb-[calc(6.25rem+env(safe-area-inset-bottom))];
+    overflow-x: hidden;
+    @apply app-athlete-track flex min-h-screen flex-1 flex-col overflow-x-clip border-x border-transparent bg-canvas pb-[calc(6.25rem+env(safe-area-inset-bottom))];
   }
 
   @media (min-width: 768px) {
     .app-shell-athlete-frame {
       border-left-color: color-mix(in srgb, var(--vanta-edge) 30%, transparent);
       border-right-color: color-mix(in srgb, var(--vanta-edge) 30%, transparent);
+    }
+  }
+
+  /*
+   * Analysis pages (video plus a data panel) need more than the phone column
+   * on a wide screen. A page opts in with data-wide-stage; phones are unchanged.
+   */
+  @media (min-width: 768px) {
+    .app-shell-athlete-frame:has([data-wide-stage]) {
+      max-width: min(72rem, 100vw);
     }
   }
 

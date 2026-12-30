@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ScoreChip } from "@/components/ui/score-chip";
 import { FullScreenCaptureViewer } from "@/components/athlete/full-screen-capture-viewer";
 import { LiveCapturePanel } from "@/components/athlete/live-capture-panel";
+import { LiveCoachSummaryCard } from "@/components/athlete/live-coach-summary-card";
+import type { LiveCoachSummary } from "@/lib/capture/live-coach-summary";
 import type {
   CaptureMetronomeSoundMode,
   CaptureMetronomeSoundStatus,
@@ -290,7 +292,22 @@ function RecentResults({ refreshKey }: { refreshKey: number }) {
 
 // ─── Main GradeClipScreen ─────────────────────────────────────────────────────
 
-export function GradeClipScreen() {
+export function GradeClipScreen({
+  liveFormCoach = false,
+  liveCoach,
+  repAnalysis = false,
+  movementLab = false,
+}: {
+  /** Adults-only live form coach; decided on the server from its switch and the age band. */
+  liveFormCoach?: boolean;
+  /** Experimental live coach engine; only used when liveFormCoach is on. */
+  liveCoach?: { enabled: boolean; experimentalAllowed: boolean };
+  /** Adults-only Rep Analysis link; decided on the server from its switch and the age band. */
+  repAnalysis?: boolean;
+  /** Adults-only Movement Lab link; decided on the server from its switch and the age band. */
+  movementLab?: boolean;
+} = {}) {
+  const [coachSummary, setCoachSummary] = useState<LiveCoachSummary | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -954,6 +971,43 @@ export function GradeClipScreen() {
     <>
       <AthleteHeader title={BRAND.nav.athlete.grade} back={{ href: "/app" as Route, label: BRAND.nav.athlete.home }} />
       <main className={athleteMainStack()}>
+        {repAnalysis && !gameContext ? (
+          <Link
+            href="/app/grade/rep-analysis"
+            data-testid="rep-analysis-link"
+            className="group flex items-center justify-between gap-3 rounded-sm border border-vanta-lime/40 bg-vanta-lime/[0.06] px-4 py-3 transition-colors active:bg-vanta-lime/[0.12] [@media(hover:hover)]:hover:border-vanta-lime/70"
+          >
+            <span className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-vanta-lime">
+                Rep analysis · beta
+              </span>
+              <span className="mt-0.5 block text-sm text-fg">
+                Lines on your video, a grade per rep and one fix
+              </span>
+              <span className="block text-xs text-fg-subtle">Runs on this device. Nothing is uploaded.</span>
+            </span>
+            <span aria-hidden className="shrink-0 font-mono text-lg text-vanta-lime">→</span>
+          </Link>
+        ) : null}
+
+        {movementLab && !gameContext ? (
+          <Link
+            href="/app/grade/movement-lab"
+            data-testid="movement-lab-link"
+            className="group flex items-center justify-between gap-3 rounded-sm border border-vanta-cyan/40 bg-vanta-cyan/[0.06] px-4 py-3 transition-colors active:bg-vanta-cyan/[0.12] [@media(hover:hover)]:hover:border-vanta-cyan/70"
+          >
+            <span className="min-w-0">
+              <span className="block font-mono text-[10px] uppercase tracking-[0.16em] text-vanta-cyan">
+                Movement lab · beta
+              </span>
+              <span className="mt-0.5 block text-sm text-fg">
+                Film any movement and get a grade, a tier and a personal best
+              </span>
+              <span className="block text-xs text-fg-subtle">Ideas for every sport. Runs on this device.</span>
+            </span>
+            <span aria-hidden className="shrink-0 font-mono text-lg text-vanta-cyan">→</span>
+          </Link>
+        ) : null}
 
         {gameContext && gameChallenge && gameMode ? (
           <Card accent="blue" flush className="overflow-hidden">
@@ -1222,6 +1276,11 @@ export function GradeClipScreen() {
           </Card>
         )}
 
+        {coachSummary ? (
+          <div className="mt-4">
+            <LiveCoachSummaryCard summary={coachSummary} onDismiss={() => setCoachSummary(null)} />
+          </div>
+        ) : null}
       </main>
 
       {FLAGS.liveCamera ? (
@@ -1258,6 +1317,9 @@ export function GradeClipScreen() {
             onClose={() => setCaptureOpen(false)}
             onSoundStatusChange={setCaptureSoundStatus}
             onSoundModeChange={setCaptureSoundMode}
+            formCoachEnabled={liveFormCoach}
+            coachEngine={liveFormCoach ? liveCoach : undefined}
+            onCoachSummary={setCoachSummary}
           />
         </FullScreenCaptureViewer>
       ) : null}

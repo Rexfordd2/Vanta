@@ -22,8 +22,10 @@ export function repHistoryStatus(input: {
   analysisStatus: AnalysisStatus;
   hasScore: boolean;
   requiresCoachReview: boolean;
+  /** Solo mode: no coach will review, so a review rep reads as a provisional grade. */
+  solo?: boolean;
 }): RepHistoryStatus {
-  const { analysisStatus, hasScore, requiresCoachReview } = input;
+  const { analysisStatus, hasScore, requiresCoachReview, solo = false } = input;
 
   if (analysisStatus === "failed" || analysisStatus === "grading_failed") {
     return { label: "Analysis failed", tone: "failed", showsScore: false };
@@ -31,7 +33,7 @@ export function repHistoryStatus(input: {
 
   if (requiresCoachReview || analysisStatus === "needs_review") {
     return {
-      label: "Needs coach review",
+      label: solo ? (hasScore ? "Provisional grade" : "Couldn't grade") : "Needs coach review",
       tone: "review",
       showsScore: hasScore,
     };

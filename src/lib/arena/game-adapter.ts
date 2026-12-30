@@ -11,7 +11,12 @@ import {
   type JustLiftObjective,
 } from "@/lib/arena/just-lift";
 import { resolveArenaMeasurementClass } from "@/lib/arena/measurement-class";
-import { parseArenaPackMeta, pickArenaPackScore } from "@/lib/arena/pack-attempt";
+import {
+  collapseComparableParts,
+  parseArenaPackMeta,
+  pickArenaPackScore,
+} from "@/lib/arena/pack-attempt";
+import { moveComparableParts } from "@/lib/arena/move-on-cue";
 import type {
   ArenaMatchStatus,
   ArenaMatchType,
@@ -194,6 +199,8 @@ function packAdapter(slug: string): ArenaGameAdapter {
         meta?.exerciseType ??
         attempt.exerciseType;
       if (slug === "react") return { rounds: 5 };
+      if (slug === "collapse-runner") return collapseComparableParts();
+      if (slug === "move-on-cue") return moveComparableParts();
       if (slug === "beat-drop") {
         const bpm = snapshotNumber(match.rulesSnapshot, "targetBpm") ?? meta?.targetBpm;
         return {

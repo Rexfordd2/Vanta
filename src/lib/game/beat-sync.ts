@@ -190,6 +190,14 @@ function scoreAgainstWindow(movementTs: number, windowStart: number, windowEnd: 
 }
 
 /**
+ * Plyometric (contact) scoring credits a marker fully within this share of a
+ * beat after the onset, then decays to zero over the next share. Live Beat
+ * uses the same two numbers for its on-time window.
+ */
+export const PLYOMETRIC_ONSET_WINDOW_FRACTION = 0.08;
+export const PLYOMETRIC_ONSET_DECAY_FRACTION = 0.22;
+
+/**
  * Accuracy for a discrete movement marker (rep tap): compare against the nearest occurrence
  * of the movement-type phase window ±1 beat away.
  */
@@ -216,8 +224,13 @@ export function timingAccuracyScoreForMovementMarker(
     // Downbeat-centric scoring for plyometric/contact — prefer tight cluster on beat onset.
     if (cfg.movementType === "plyometric") {
       const onset = beatStartMs;
-      const plyDecay = beatLen * 0.22;
-      const ply = scoreAgainstWindow(movementTimestampMs, onset - 0.0001, onset + beatLen * 0.08, plyDecay);
+      const plyDecay = beatLen * PLYOMETRIC_ONSET_DECAY_FRACTION;
+      const ply = scoreAgainstWindow(
+        movementTimestampMs,
+        onset - 0.0001,
+        onset + beatLen * PLYOMETRIC_ONSET_WINDOW_FRACTION,
+        plyDecay
+      );
       if (ply > best) best = ply;
     } else if (cfg.movementType === "concentric" && targetCenterFrac < 1) {
       const desired = beatStartMs + targetCenterFrac * beatLen;

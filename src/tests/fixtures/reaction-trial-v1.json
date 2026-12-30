@@ -1,0 +1,69 @@
+{
+  "rulesVersion": "reaction-trial-v1",
+  "about": "Synthetic tracker reads for the shared body reaction trial rules. Frames are read every readsEveryMs from 0; a frame read at t carries media time (t - mediaLagMs) / 1000. The cue is presented at cueAtMs; its media time is that of the newest read at or before it unless cueMediaTimeS is given. These are made-up sequences: they check the rules, not real-world accuracy.",
+  "defaults": {
+    "rules": { "windowMs": 2000, "floorMs": 180, "minConfidence": 0.5, "maxFrameGapMs": 100 },
+    "kind": "choice",
+    "cue": "right",
+    "readsEveryMs": 33,
+    "mediaLagMs": 50,
+    "cueAtMs": 2000,
+    "endMs": 4600
+  },
+  "cases": [
+    { "name": "simple trial, any move is a response", "kind": "simple", "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "valid", "responseMs": 310, "direction": "right" } },
+    { "name": "choice trial, move matches the cue", "cue": "left", "events": [{ "readAtMs": 2343, "direction": "left" }], "expect": { "status": "valid", "responseMs": 343, "direction": "left" } },
+    { "name": "choice trial, move the other way", "cue": "left", "events": [{ "readAtMs": 2343, "direction": "right" }], "expect": { "status": "wrong_direction", "responseMs": 343, "direction": "right" } },
+    { "name": "move during the wait is a false start", "events": [{ "readAtMs": 1617, "direction": "right" }], "expect": { "status": "false_start", "reason": "before_cue" } },
+    { "name": "move confirmed after the cue but begun before it", "events": [{ "readAtMs": 2046, "startedAtMs": 1980, "direction": "right" }], "expect": { "status": "false_start", "reason": "before_cue" } },
+    { "name": "move on a camera frame delivered before the cue", "cueMediaTimeS": 1.963, "events": [{ "readAtMs": 2013, "direction": "right" }], "expect": { "status": "false_start", "reason": "stale_frame" } },
+    { "name": "held lean when the cue appears", "notNeutral": [[1900, 2100]], "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "false_start", "reason": "moving_at_cue" } },
+    { "name": "response under the floor is early", "events": [{ "readAtMs": 2112, "direction": "right" }], "expect": { "status": "early", "responseMs": 112, "direction": "right", "matched": true } },
+    { "name": "early and the wrong way", "events": [{ "readAtMs": 2112, "direction": "left" }], "expect": { "status": "early", "responseMs": 112, "direction": "left", "matched": false } },
+    { "name": "response exactly at the floor counts", "events": [{ "readAtMs": 2211, "startedAtMs": 2180, "direction": "right" }], "expect": { "status": "valid", "responseMs": 180, "direction": "right" } },
+    { "name": "near-threshold jitter just under the floor", "events": [{ "readAtMs": 2178, "direction": "right" }], "expect": { "status": "early", "responseMs": 178, "direction": "right", "matched": true } },
+    { "name": "no move is a miss", "events": [], "expect": { "status": "missed" } },
+    { "name": "response at the end of the window counts", "events": [{ "readAtMs": 3993, "direction": "right" }], "expect": { "status": "valid", "responseMs": 1993, "direction": "right" } },
+    { "name": "response after the window is a miss", "events": [{ "readAtMs": 4026, "direction": "right" }], "expect": { "status": "missed" } },
+    { "name": "body lost after the cue", "lost": [[2100, 2300]], "events": [{ "readAtMs": 2343, "direction": "right" }], "expect": { "status": "tracking_lost" } },
+    { "name": "body lost before the cue does not touch the trial", "lost": [[1000, 1500]], "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "valid", "responseMs": 310, "direction": "right" } },
+    { "name": "low tracking with a confident move still counts", "low": [[2000, 2400]], "events": [{ "readAtMs": 2310, "direction": "right", "confidence": 0.7 }], "expect": { "status": "valid", "responseMs": 310, "direction": "right" } },
+    { "name": "low-confidence move makes the trial invalid", "events": [{ "readAtMs": 2310, "direction": "right", "confidence": 0.3 }], "expect": { "status": "low_confidence", "direction": "right", "matched": true } },
+    { "name": "camera stall after the cue", "skipReads": [[2080, 2276]], "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "frame_gap", "gapMs": 198 } },
+    { "name": "15 reads a second still measures", "readsEveryMs": 66, "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "valid", "responseMs": 310, "direction": "right" } },
+    { "name": "only the first move counts", "events": [{ "readAtMs": 2310, "direction": "right" }, { "readAtMs": 2409, "direction": "left" }], "expect": { "status": "valid", "responseMs": 310, "direction": "right" } },
+    { "name": "simple trial, jump", "kind": "simple", "events": [{ "readAtMs": 2343, "direction": "up" }], "expect": { "status": "valid", "responseMs": 343, "direction": "up" } },
+    { "name": "squat timed from where it began", "cue": "down", "events": [{ "readAtMs": 2541, "startedAtMs": 2343, "direction": "down" }], "expect": { "status": "valid", "responseMs": 343, "direction": "down" } },
+    { "name": "stopped before any move", "interruptAtMs": 2200, "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "interrupted" } },
+    { "name": "shorter window: the same late move is a miss", "rules": { "windowMs": 1800, "floorMs": 180, "minConfidence": 0.5, "maxFrameGapMs": 100 }, "events": [{ "readAtMs": 3828, "direction": "right" }], "expect": { "status": "missed" } },
+    { "name": "cue between reads", "cueAtMs": 2005, "events": [{ "readAtMs": 2310, "direction": "right" }], "expect": { "status": "valid", "responseMs": 305, "direction": "right" } }
+  ],
+  "summaries": [
+    {
+      "name": "six choice trials",
+      "kind": "choice",
+      "outcomes": [
+        { "status": "valid", "responseMs": 400, "direction": "left" },
+        { "status": "valid", "responseMs": 350, "direction": "right" },
+        { "status": "valid", "responseMs": 500, "direction": "up" },
+        { "status": "wrong_direction", "responseMs": 420, "direction": "left" },
+        { "status": "false_start", "reason": "before_cue" },
+        { "status": "tracking_lost" }
+      ],
+      "expect": { "trials": 6, "valid": 3, "invalid": 3, "medianMs": 400, "bestMs": 350, "consistencyMs": 50, "falseStarts": 1, "wrongDirections": 1, "missed": 0, "lowConfidence": 0, "trackingInterruptions": 1, "directionAccuracyPct": 75 }
+    },
+    {
+      "name": "too few valid trials for a median",
+      "kind": "simple",
+      "outcomes": [
+        { "status": "valid", "responseMs": 300, "direction": "left" },
+        { "status": "early", "responseMs": 90, "direction": "left", "matched": true },
+        { "status": "missed" },
+        { "status": "frame_gap", "gapMs": 180 },
+        { "status": "interrupted" },
+        { "status": "valid", "responseMs": 320, "direction": "up" }
+      ],
+      "expect": { "trials": 6, "valid": 2, "invalid": 4, "medianMs": null, "bestMs": null, "consistencyMs": null, "falseStarts": 1, "wrongDirections": 0, "missed": 1, "lowConfidence": 0, "trackingInterruptions": 2, "directionAccuracyPct": null }
+    }
+  ]
+}

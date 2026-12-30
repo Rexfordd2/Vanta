@@ -14,6 +14,7 @@ import { isArenaPackSlug, isArenaPartyGame } from "@/lib/arena/game-definition";
 import { buildArenaComparableKey } from "@/lib/arena/result-validity";
 import type { ArenaMeasurementClass } from "@/lib/arena/types";
 import type { MovementId } from "@/types/movements";
+import { liveMovementGamesEnabled } from "@/config/feature-flags";
 
 const SOLO_AND_SOCIAL: readonly ArenaMatchType[] = [
   "solo",
@@ -334,14 +335,81 @@ export const ARENA_GAME_PACK: readonly ArenaGameDefinition[] = [
       "Squat and push-up technique remain Phase-1 proxies.",
     ],
   },
+  {
+    slug: "collapse-runner",
+    name: "Collapse Runner",
+    description: "Escape a collapsing city with your whole body. Live camera, adults-only beta.",
+    instructions:
+      "Stand back until your shoulders and hips are in view, then hold still for a second. Lean or step left and right to change lanes, jump over low barriers and squat under falling beams. Sixty seconds, three lives.",
+    equipmentRequirement: "phone_camera",
+    scoringModel: "collapse-runner-course-check",
+    scoringField: "points",
+    measurementRequirements: ["live camera pose", "server course check"],
+    comparableResultKeyParts: ["course", "seconds"],
+    safetyConstraints: [
+      "Clear a space about two steps wide and two steps deep before you start, with nothing overhead.",
+      "Land softly with bent knees, and stop if anything hurts.",
+    ],
+    supportedMatchTypes: ["solo"],
+    availability: liveMovementGamesEnabled() ? "live" : "hidden",
+    href: "/app/arena/games/collapse-runner" as Route,
+    hardwareAdapters: [],
+    options: [],
+    honestLimitations: [
+      "Moves are read by this phone's camera in real time. Nothing is recorded, and no video or picture leaves the phone.",
+      "Beta: runs save to your history as practice. They are not ranked and cannot be used in challenges.",
+      "The phone reports each obstacle; the server checks the run against the course and timing, but cannot see the moves.",
+    ],
+    audience: "adults_beta",
+  },
+  {
+    slug: "move-on-cue",
+    name: "Move on Cue",
+    description: "React with your whole body: step left, step right or jump on the signal. Live camera, adults-only beta.",
+    instructions:
+      "Stand back until your shoulders and hips are in view, then hold still for a second. Stand in the middle until the cue shows, then step left, step right or jump to match it as fast as you can. Six rounds. Moving early, the wrong way, or out of the camera's view does not count. Your result is the median of the rounds that count, as a camera-estimated response time.",
+    equipmentRequirement: "phone_camera",
+    scoringModel: "move-on-cue-median-first-move",
+    scoringField: "react",
+    measurementRequirements: ["live camera pose", "server round check"],
+    comparableResultKeyParts: ["rounds", "input", "cues", "trial", "cueMode"],
+    safetyConstraints: [
+      "Clear a space about two steps wide, with nothing overhead.",
+      "Small, quick moves are enough. Land softly and stop if anything hurts.",
+    ],
+    supportedMatchTypes: ["solo"],
+    availability: liveMovementGamesEnabled() ? "live" : "hidden",
+    href: "/app/arena/games/move-on-cue" as Route,
+    hardwareAdapters: [],
+    options: [],
+    honestLimitations: [
+      "Moves are read by this phone's camera in real time. Nothing is recorded, and no video or picture leaves the phone.",
+      "The camera adds a little delay, so body times are slower than tap times and are kept on their own board. Times are camera estimates, not laboratory reaction times.",
+      "Beta: sessions save to your history as practice. They are not ranked and cannot be used in challenges.",
+    ],
+    audience: "adults_beta",
+  },
 ];
 
 export function listArenaGamePack(): readonly ArenaGameDefinition[] {
   return ARENA_GAME_PACK;
 }
 
+/**
+ * Live games for the shared lists (featured games, events, parties).
+ * Adults-only beta games are left out; they show only to adults.
+ */
 export function listLiveArenaGamePack(): ArenaGameDefinition[] {
-  return ARENA_GAME_PACK.filter((game) => game.availability === "live" && game.href);
+  return ARENA_GAME_PACK.filter(
+    (game) => game.availability === "live" && game.href && game.audience !== "adults_beta"
+  );
+}
+
+/** Live adults-only beta games, for athletes whose age band is 18_plus. */
+export function listAdultBetaArenaGames(): ArenaGameDefinition[] {
+  return ARENA_GAME_PACK.filter(
+    (game) => game.availability === "live" && game.href && game.audience === "adults_beta"
+  );
 }
 
 export function listArenaPartyGames(): ArenaGameDefinition[] {

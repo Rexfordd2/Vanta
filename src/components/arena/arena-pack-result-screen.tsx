@@ -5,6 +5,7 @@ import type { Route } from "next";
 import { useRouter } from "next/navigation";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { Card } from "@/components/ui/card";
+import { BodyReactionBreakdown } from "@/components/arena/body-reaction-breakdown";
 import { Button } from "@/components/ui/button";
 import { ArenaScoreChip } from "@/components/arena/arena-score-chip";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
@@ -156,9 +157,14 @@ export function ArenaPackResultScreen({
                 ) : (
                   <p className="font-mono text-2xl text-fg-subtle">No score</p>
                 )}
-                {result.gameSlug === "react" && result.displayScore ? (
+                {(result.gameSlug === "react" || result.gameSlug === "move-on-cue") && result.displayScore ? (
                   <p className="font-mono text-sm tabular-nums text-fg-subtle">
                     {result.displayScore}
+                  </p>
+                ) : null}
+                {result.gameSlug === "collapse-runner" || result.gameSlug === "move-on-cue" ? (
+                  <p className="font-mono text-sm text-fg-subtle">
+                    {result.shareText.split("\n").slice(1, 3).join(" · ")}
                   </p>
                 ) : null}
                 <p className="text-sm text-fg-muted">{result.challengeName}</p>
@@ -173,6 +179,7 @@ export function ArenaPackResultScreen({
                 ) : null}
               </div>
             </Card>
+            {result.bodyReaction ? <BodyReactionBreakdown view={result.bodyReaction} /> : null}
             <p className="text-sm text-fg-muted">{result.safetyCopy}</p>
             {result.limitations.map((line) => (
               <p key={line} className="text-xs text-fg-subtle">

@@ -20,7 +20,8 @@ describe("arena game pack shell", () => {
       "REACT",
       "BEAT DROP",
     ]);
-    expect(ARENA_PACK_SLUGS).toHaveLength(6);
+    // Six shared games, plus the adults-only Collapse Runner and Move on Cue betas kept off this list.
+    expect(ARENA_PACK_SLUGS).toHaveLength(8);
     const featured = readSrc("src/components/arena/arena-featured-games.tsx");
     expect(featured).toContain("showComing = false");
     expect(featured).toContain("Games");

@@ -9,6 +9,8 @@ export const ARENA_PACK_SLUGS = [
   "launch",
   "react",
   "beat-drop",
+  "collapse-runner",
+  "move-on-cue",
 ] as const;
 export type ArenaPackSlug = (typeof ARENA_PACK_SLUGS)[number];
 
@@ -39,7 +41,8 @@ export type ArenaHardwareAdapter = {
   available: boolean;
 };
 
-export type ArenaGameScoringField = "movement" | "rhythm" | "react" | "mixed";
+/** "points": an open-ended game score (Collapse Runner), not on the 0–100 scale. */
+export type ArenaGameScoringField = "movement" | "rhythm" | "react" | "mixed" | "points";
 
 export type ArenaGameOption = {
   id: string;
@@ -69,7 +72,20 @@ export type ArenaGameDefinition = {
   hardwareAdapters: readonly ArenaHardwareAdapter[];
   options: readonly ArenaGameOption[];
   honestLimitations: readonly string[];
+  /**
+   * "adults_beta": playable only by athletes whose age band is 18_plus, and
+   * kept off the shared game lists, events, parties and challenges.
+   */
+  audience?: "everyone" | "adults_beta";
 };
+
+/** Live camera games played in real time on the phone, not from an upload. */
+export const ARENA_LIVE_MOVEMENT_GAME_SLUGS = ["collapse-runner", "move-on-cue"] as const;
+export type ArenaLiveMovementGameSlug = (typeof ARENA_LIVE_MOVEMENT_GAME_SLUGS)[number];
+
+export function isArenaLiveMovementGameSlug(value: string): value is ArenaLiveMovementGameSlug {
+  return (ARENA_LIVE_MOVEMENT_GAME_SLUGS as readonly string[]).includes(value);
+}
 
 export function isArenaPackSlug(value: string): value is ArenaPackSlug {
   return (ARENA_PACK_SLUGS as readonly string[]).includes(value);

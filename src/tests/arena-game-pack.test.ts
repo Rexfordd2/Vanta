@@ -17,8 +17,11 @@ import { sanitizeArenaRulesSnapshot } from "@/lib/arena/async-duel";
 
 describe("arena game pack contract", () => {
   it("ships six live games with a real scoring contract", () => {
-    expect(listLiveArenaGamePack().map((game) => game.slug)).toEqual([...ARENA_PACK_SLUGS]);
-    for (const game of ARENA_GAME_PACK) {
+    const shared = ARENA_PACK_SLUGS.filter(
+      (slug) => slug !== "collapse-runner" && slug !== "move-on-cue"
+    );
+    expect(listLiveArenaGamePack().map((game) => game.slug)).toEqual(shared);
+    for (const game of ARENA_GAME_PACK.filter((row) => row.audience !== "adults_beta")) {
       expect(game.availability).toBe("live");
       expect(game.href).toBeTruthy();
       expect(game.scoringModel).toBeTruthy();
@@ -29,6 +32,18 @@ describe("arena game pack contract", () => {
         expect.arrayContaining(["solo", "async_duel", "group"])
       );
     }
+  });
+
+  it("keeps Collapse Runner hidden, adults-only and solo until its flags are on", () => {
+    const runner = getArenaGameDefinition("collapse-runner")!;
+    expect(runner.audience).toBe("adults_beta");
+    expect(runner.availability).toBe("hidden");
+    expect(runner.supportedMatchTypes).toEqual(["solo"]);
+    expect(listLiveArenaGamePack().some((game) => game.slug === "collapse-runner")).toBe(false);
+    expect(listArenaPartyGames().some((game) => game.slug === "collapse-runner")).toBe(false);
+    expect(buildArenaPackMeta({ gameSlug: "collapse-runner" })).toBeNull();
+    expect(runner.honestLimitations.join(" ")).toMatch(/not ranked/i);
+    expect(runner.honestLimitations.join(" ")).toMatch(/Nothing is recorded/);
   });
 
   it("does not claim force-plate jump height or official 10-yard time", () => {
