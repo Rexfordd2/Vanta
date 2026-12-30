@@ -19,8 +19,8 @@ export const metadata = {
 export default async function MovementLabPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ sport?: string | string[]; idea?: string | string[] }>;
-} = {}) {
+  searchParams: Promise<{ sport?: string | string[]; idea?: string | string[] }>;
+}) {
   if (!FLAGS.movementLab || FLAGS.demoMode) notFound();
   let allowed = false;
   try {
