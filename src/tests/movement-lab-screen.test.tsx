@@ -40,6 +40,16 @@ describe("Movement Lab screen", () => {
     expect(within(deck).queryByTestId("idea-bodyweight-squat")).toBeNull();
   });
 
+  it("opens straight to a linked idea, or to the deck for a sport, from a solo first session", () => {
+    const { unmount } = render(<MovementLabScreen initialSport="Volleyball" initialIdeaId="approach-jump" />);
+    expect(screen.getByTestId("idea-detail")).toHaveTextContent("Approach jump");
+    unmount();
+    render(<MovementLabScreen initialSport="Soccer" initialIdeaId="no-such-idea" />);
+    const deck = screen.getByTestId("idea-deck");
+    expect(within(deck).getByTestId("idea-toe-taps")).toBeInTheDocument();
+    expect(within(deck).queryByTestId("idea-shadow-boxing")).toBeNull();
+  });
+
   it("opens an idea from Surprise me and from Freestyle", () => {
     render(<MovementLabScreen rand={() => 0} />);
     fireEvent.click(screen.getByTestId("surprise-me"));

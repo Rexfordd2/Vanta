@@ -16,7 +16,11 @@ export const metadata = {
  * personal bests are kept, in this browser. Nothing is uploaded or added to
  * the athlete's grade.
  */
-export default async function MovementLabPage() {
+export default async function MovementLabPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ sport?: string | string[]; idea?: string | string[] }>;
+} = {}) {
   if (!FLAGS.movementLab || FLAGS.demoMode) notFound();
   let allowed = false;
   try {
@@ -25,11 +29,13 @@ export default async function MovementLabPage() {
     allowed = false;
   }
   if (!allowed) notFound();
+  const params = (await searchParams) ?? {};
+  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? null;
   return (
     <>
       <AthleteHeader title="Movement lab" back={{ href: "/app/grade", label: "Grade" }} />
       <main className={athleteMainStack()}>
-        <MovementLabScreen />
+        <MovementLabScreen initialSport={first(params.sport)} initialIdeaId={first(params.idea)} />
       </main>
     </>
   );

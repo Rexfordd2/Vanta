@@ -71,7 +71,7 @@ function InlineFeedback({
 }
 
 
-function ProfileForm({ profile }: { profile: ProfileData }) {
+function ProfileForm({ profile, solo = false }: { profile: ProfileData; solo?: boolean }) {
   const [result, setResult] = useState<SettingsActionResult | null>(null);
   const [isPending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
@@ -93,7 +93,7 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
         <div>
           <h2 className="label">Profile</h2>
           <p className="text-vanta-smoke text-xs mt-0.5">
-            Name shown in the app and to your coach.
+            {solo ? "Name shown in the app." : "Name shown in the app and to your coach."}
           </p>
         </div>
 
@@ -147,7 +147,9 @@ function ProfileForm({ profile }: { profile: ProfileData }) {
               {profile.email}
             </p>
             <p className="text-vanta-smoke text-xs mt-1">
-              Email changes require support. Contact your coach or the Vanta team.
+              {solo
+                ? "Email changes require support. Contact the Vanta team."
+                : "Email changes require support. Contact your coach or the Vanta team."}
             </p>
           </div>
 
@@ -402,7 +404,30 @@ export function LabsCard({ labs }: { labs: SettingsLabs }) {
   );
 }
 
-export function RealSettingsScreen({ labs = { voiceLab: false } }: { labs?: SettingsLabs } = {}) {
+/** Solo mode: a link back to the 3-tap training setup. */
+export function SoloSetupCard() {
+  return (
+    <Card flush>
+      <section className="p-4" aria-labelledby="settings-solo-heading" data-testid="settings-solo">
+        <h2 id="settings-solo-heading" className="label">Your training</h2>
+        <p className="text-vanta-smoke text-xs mt-0.5">Sport, goal and music. Kept on this device.</p>
+        <a
+          href="/app/start"
+          data-testid="settings-solo-setup"
+          className="mt-3 flex items-center justify-between gap-3 py-2 active:opacity-70"
+        >
+          <span className="text-sm text-fg">Change sport, goal or music</span>
+          <span aria-hidden className="shrink-0 text-fg-subtle">→</span>
+        </a>
+      </section>
+    </Card>
+  );
+}
+
+export function RealSettingsScreen({
+  labs = { voiceLab: false },
+  solo = false,
+}: { labs?: SettingsLabs; solo?: boolean } = {}) {
   const [profile, setProfile] = useState<ProfileData | null | "loading">("loading");
 
   const load = useCallback(async () => {
@@ -463,7 +488,8 @@ export function RealSettingsScreen({ labs = { voiceLab: false } }: { labs?: Sett
     <>
       <AthleteHeader title="Settings" back={{ href: "/app", label: BRAND.nav.athlete.home }} />
       <main className={athleteMainComfortable()}>
-        <ProfileForm profile={profile} />
+        <ProfileForm profile={profile} solo={solo} />
+        {solo ? <SoloSetupCard /> : null}
         <PasswordForm />
         <PrivacyAndDataForms />
         <AthleteHouzeSharingCard />

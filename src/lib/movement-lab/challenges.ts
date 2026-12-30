@@ -9,6 +9,7 @@
  */
 
 import type { AnalysisCameraAngle } from "@/types/analysis";
+import { orderSports } from "@/lib/solo/sports";
 
 /** The kinds of take the general grader understands. */
 export type MovementKind = "reps" | "hold" | "power" | "range" | "flow";
@@ -134,7 +135,7 @@ export const MOVEMENT_IDEAS: readonly MovementIdea[] = [
     pitch: "One big jump. How high do the hips go?",
     howTo: "Stand still for a second, then jump as high as you can and land.",
     kind: "power",
-    sports: ["Basketball", "Volleyball", "Track"],
+    sports: ["Basketball", "Volleyball", "Track", "Football"],
     view: "side",
     weights: { lift: 1.5, speed: 1 },
   },
@@ -144,7 +145,7 @@ export const MOVEMENT_IDEAS: readonly MovementIdea[] = [
     pitch: "Side to side, both legs pulling their weight.",
     howTo: "Bound from one foot to the other, side to side, for about ten hops. Film from the front.",
     kind: "reps",
-    sports: ["Hockey", "Soccer", "Tennis"],
+    sports: ["Hockey", "Soccer", "Tennis", "Basketball"],
     view: "front",
     weights: { symmetry: 1.3, rhythm: 1, speed: 0.8 },
   },
@@ -234,6 +235,105 @@ export const MOVEMENT_IDEAS: readonly MovementIdea[] = [
     view: "front",
     weights: { rhythm: 1.4, range: 0.8, speed: 0.6 },
   },
+  {
+    id: "defensive-slides",
+    title: "Defensive slides",
+    pitch: "Low, quick and even both ways.",
+    howTo: "Stay in a low stance and slide side to side for about ten seconds. Film from the front.",
+    kind: "reps",
+    sports: ["Basketball", "Volleyball"],
+    view: "front",
+    weights: { symmetry: 1.2, speed: 1, rhythm: 0.8 },
+    targets: { reps: 10 },
+  },
+  {
+    id: "jump-shot-rise",
+    title: "Jump shot rise",
+    pitch: "Same rise, same release, every shot.",
+    howTo: "Take five jump shots in place, with or without a ball, side on to the camera.",
+    kind: "reps",
+    sports: ["Basketball"],
+    view: "side",
+    weights: { rhythm: 1.2, lift: 1, symmetry: 0.6 },
+    targets: { reps: 5, liftShare: 0.15 },
+  },
+  {
+    id: "approach-jump",
+    title: "Approach jump",
+    pitch: "Two quick steps, then up.",
+    howTo: "Take a short two or three step approach and jump as high as you can, arms swinging up. Film from the side.",
+    kind: "power",
+    sports: ["Volleyball", "Basketball"],
+    view: "side",
+    weights: { lift: 1.5, speed: 1 },
+    targets: { liftShare: 0.3 },
+  },
+  {
+    id: "arm-swing",
+    title: "Attack arm swing",
+    pitch: "Full reach, fast snap.",
+    howTo: "Swing your hitting arm overhead like a spike, five times, facing the camera.",
+    kind: "range",
+    sports: ["Volleyball"],
+    view: "front",
+    weights: { speed: 1.2, range: 1.2 },
+    targets: { rangeDeg: 160, reps: 5, speedBodyPerSec: 4 },
+  },
+  {
+    id: "throw-motion",
+    title: "Throw motion",
+    pitch: "Long arm path, quick finish.",
+    howTo: "Make five full throwing motions, with or without a ball, facing the camera.",
+    kind: "power",
+    sports: ["Baseball", "Softball", "Football"],
+    view: "front",
+    weights: { speed: 1.3, range: 1 },
+    targets: { rangeDeg: 150, speedBodyPerSec: 4, reps: 5 },
+  },
+  {
+    id: "fielder-shuffle",
+    title: "Fielder's shuffle",
+    pitch: "Ready stance, quick feet, both directions.",
+    howTo: "From a ready stance, shuffle three steps left and three right, four times. Film from the front.",
+    kind: "reps",
+    sports: ["Baseball", "Softball", "Soccer"],
+    view: "front",
+    weights: { symmetry: 1.2, speed: 1, rhythm: 0.6 },
+    targets: { reps: 8 },
+  },
+  {
+    id: "a-skip",
+    title: "A-skip rhythm",
+    pitch: "Knee up, toe up, on a steady beat.",
+    howTo: "A-skip in place for about ten seconds, driving the knee up each step. Film from the side.",
+    kind: "reps",
+    sports: ["Track", "Football", "Soccer"],
+    view: "side",
+    weights: { rhythm: 1.3, symmetry: 1, range: 0.6 },
+    targets: { reps: 16 },
+  },
+  {
+    id: "bounding",
+    title: "Bounding",
+    pitch: "Big, springy strides off each leg.",
+    howTo: "Bound in place or across the frame, pushing high off each leg, for about six bounds. Film from the side.",
+    kind: "power",
+    sports: ["Track"],
+    view: "side",
+    weights: { lift: 1.2, symmetry: 1, speed: 0.8 },
+    targets: { liftShare: 0.2, reps: 6 },
+  },
+  {
+    id: "toe-taps",
+    title: "Toe taps",
+    pitch: "Fast, light feet on the ball.",
+    howTo: "Tap the top of a ball (or a spot on the floor) with alternating feet for ten seconds. Film from the front.",
+    kind: "reps",
+    sports: ["Soccer"],
+    view: "front",
+    weights: { speed: 1, rhythm: 1, symmetry: 1, volume: 0.6 },
+    targets: { reps: 24 },
+  },
 ];
 
 export function allIdeas(): readonly MovementIdea[] {
@@ -244,12 +344,15 @@ export function getIdea(id: string): MovementIdea | null {
   return allIdeas().find((idea) => idea.id === id) ?? null;
 }
 
-/** Every sport named by any idea, "Any" first. */
+/**
+ * Every sport named by any idea: "Any" first, then the core training sports
+ * (football, basketball, volleyball, baseball, softball, track, soccer), then
+ * the rest alphabetically.
+ */
 export function ideaSports(): string[] {
   const set = new Set<string>();
   for (const idea of MOVEMENT_IDEAS) for (const sport of idea.sports) set.add(sport);
-  const rest = [...set].filter((s) => s !== "Any").sort();
-  return ["Any", ...rest];
+  return orderSports(set);
 }
 
 /** Ideas that fit a sport. "Any" or null shows all of them. */
