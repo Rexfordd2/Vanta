@@ -48,7 +48,9 @@ Keep four tabs. Each tab answers one question.
      a grade per rep, the live graph and the verdict.
    - *Movement lab* (on this device, nothing uploaded): an ideas deck by sport, then any
      movement graded with a letter, a tier, one fix and a personal best
-     ([docs/camera/movement-lab.md](../camera/movement-lab.md)).
+     ([docs/camera/movement-lab.md](../camera/movement-lab.md)). From the lab, the
+     *Exercise library* (531 exercises, each one tap from a grade) and *Build a workout*
+     ([docs/camera/exercise-library.md](../camera/exercise-library.md)).
    Results, Breakdown and Compare stay as steps under Grade, each with a back link to the step before.
 3. **Arcade**: play. Game modes, Just Lift, events, and Arena (Party, Challenge, Crews, Rankings).
 4. **History**: how am I trending? Reps, sessions, compare.

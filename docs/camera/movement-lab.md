@@ -118,6 +118,12 @@ preview. Sign in with an adult account.
 8. Film with your legs out of frame. It says Not graded with the reason.
 9. Turn the switch off and redeploy: the card and the page are gone.
 
+## Exercise library
+
+Every exercise in the exercise library is also a lab idea (`?idea=ex-...`),
+and the deck links to the library and the workout builder. See
+[exercise-library.md](exercise-library.md).
+
 ## Next slices
 
 1. Phone-tune the bands from Guy's real takes (reps, stillness, lift).
