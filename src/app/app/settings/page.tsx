@@ -5,6 +5,7 @@ import { RealSettingsScreen } from "@/components/athlete/settings-screen";
 import { BRAND } from "@/config/brand";
 import { FLAGS } from "@/config/feature-flags";
 import { getArenaAdultBetaAccessAction } from "@/app/app/arena-pack-actions";
+import { getSoloStatusAction } from "@/app/app/solo-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -37,7 +38,18 @@ export default async function SettingsPage() {
     );
   }
 
-  return <RealSettingsScreen labs={{ voiceLab: await voiceLabAllowed() }} />;
+  const [voiceLab, solo] = await Promise.all([voiceLabAllowed(), soloAllowed()]);
+  return <RealSettingsScreen labs={{ voiceLab }} solo={solo} />;
+}
+
+/** Solo copy and the training setup link show only for athletes with no team, with the switch on. */
+async function soloAllowed(): Promise<boolean> {
+  if (!FLAGS.soloMode) return false;
+  try {
+    return (await getSoloStatusAction()).solo;
+  } catch {
+    return false;
+  }
 }
 
 /** Voice lab shows in Labs only when its switch is on and the account is on the adults-only list. */

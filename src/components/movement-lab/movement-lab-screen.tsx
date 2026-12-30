@@ -8,6 +8,7 @@ import { REP_ANALYSIS_LOOP_TIMEOUT_MS, REP_ANALYSIS_SAMPLE_HZ } from "@/lib/capt
 import {
   FREESTYLE,
   MEASURE_LABELS,
+  getIdea,
   ideaSports,
   ideasForSport,
   surpriseIdea,
@@ -256,9 +257,24 @@ export function Takeaway({ idea, result, reward }: { idea: MovementIdea; result:
  * general grader. The clip is never uploaded or saved; only personal bests
  * stay in this browser.
  */
-export function MovementLabScreen({ rand }: { rand?: () => number } = {}) {
-  const [stage, setStage] = useState<Stage>({ kind: "browse" });
-  const [sport, setSport] = useState<string>("Any");
+export function MovementLabScreen({
+  rand,
+  initialSport,
+  initialIdeaId,
+}: {
+  rand?: () => number;
+  /** Sport filter to start on, e.g. from the solo setup. Unknown values fall back to "Any". */
+  initialSport?: string | null;
+  /** Idea to open straight away, e.g. the solo first session. Unknown ids show the deck. */
+  initialIdeaId?: string | null;
+} = {}) {
+  const [stage, setStage] = useState<Stage>(() => {
+    const idea = initialIdeaId ? getIdea(initialIdeaId) : null;
+    return idea ? { kind: "idea", idea } : { kind: "browse" };
+  });
+  const [sport, setSport] = useState<string>(() =>
+    initialSport && ideaSports().includes(initialSport) ? initialSport : "Any"
+  );
   const [records, setRecords] = useState<LabRecords>({});
   useEffect(() => setRecords(loadRecords()), []);
 

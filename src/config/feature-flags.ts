@@ -16,6 +16,7 @@
  *   NEXT_PUBLIC_ENABLE_LIVE_FORM_COACH=true — on-screen form cues on the Grade live camera (adults only; needs live camera too)
  *   NEXT_PUBLIC_ENABLE_LIVE_COACH_ENGINE=true — the live coach engine in place of the v1 form coach (needs the form coach switch)
  *   NEXT_PUBLIC_ENABLE_LIVE_COACH_EXPERIMENTAL=true — lets unvalidated exercises give live feedback (preview testing only)
+ *   NEXT_PUBLIC_ENABLE_SOLO_MODE=true — solo hub, 3-tap setup and no-coach results for athletes without a team (preview testing)
  */
 
 function envBoolValue(val: string | undefined, defaultValue: boolean): boolean {
@@ -148,6 +149,17 @@ export interface FeatureFlags {
    * the athlete's record. NEXT_PUBLIC_ENABLE_MOVEMENT_LAB, default false.
    */
   movementLab: boolean;
+
+  /**
+   * Solo mode (preview testing): for athletes training on their own. When the
+   * signed-in athlete has no team (so no coach), Today shows a solo hub
+   * (Grade a movement, Train to music, Play), /app/start offers a 3-tap setup
+   * and first session, and results that would wait on coach review are shown
+   * as provisional with a retry instead. Choices stay in this browser; nothing
+   * new is saved to the database. Athletes with a coach see no change.
+   * NEXT_PUBLIC_ENABLE_SOLO_MODE, default false.
+   */
+  soloMode: boolean;
 }
 
 export const FLAGS: FeatureFlags = {
@@ -167,6 +179,7 @@ export const FLAGS: FeatureFlags = {
   voiceCommands: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_VOICE_COMMANDS, false),
   repAnalysis: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_REP_ANALYSIS, false),
   movementLab: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_MOVEMENT_LAB, false),
+  soloMode: envBoolValue(process.env.NEXT_PUBLIC_ENABLE_SOLO_MODE, false),
 };
 
 /** Live movement games need both the live camera and their own switch. */

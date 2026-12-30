@@ -1767,11 +1767,12 @@ const HISTORY_TONE_VARIANT: Record<RepHistoryTone, BadgeVariant> = {
  * why there is no score (processing, failed, awaiting coach review) so a
  * pending rep is never mistaken for a graded result.
  */
-function HistoryRow({ item }: { item: AthleteHistoryItem }) {
+function HistoryRow({ item, solo = false }: { item: AthleteHistoryItem; solo?: boolean }) {
   const status = repHistoryStatus({
     analysisStatus: item.analysisStatus,
     hasScore: item.movementScore != null,
     requiresCoachReview: item.requiresCoachReview,
+    solo,
   });
 
   return (
@@ -1820,7 +1821,7 @@ function HistoryRow({ item }: { item: AthleteHistoryItem }) {
   );
 }
 
-export function AthleteProgressScreen() {
+export function AthleteProgressScreen({ solo = false }: { solo?: boolean } = {}) {
   const { state, ready, reset } = useDemoAthlete();
   const [selectedMovementId, setSelectedMovementId] =
     useState<MovementId>("first-step-acceleration");
@@ -2087,7 +2088,7 @@ export function AthleteProgressScreen() {
                   action={{ label: "Retry", onClick: () => history.refetch() }}
                 />
               ) : filteredHistory.length > 0 ? (
-                filteredHistory.map((item) => <HistoryRow key={item.repId} item={item} />)
+                filteredHistory.map((item) => <HistoryRow key={item.repId} item={item} solo={solo} />)
               ) : history.loading && history.items.length === 0 ? (
                 <EmptyState compact title="Loading history…" />
               ) : history.items.length === 0 ? (

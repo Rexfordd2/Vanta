@@ -31,7 +31,7 @@ async function openPage(env: Record<string, string>) {
   vi.resetModules();
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   const mod = await import("@/app/app/grade/movement-lab/page");
-  return mod.default();
+  return mod.default({ searchParams: Promise.resolve({}) });
 }
 
 async function gradeProps(env: Record<string, string>) {

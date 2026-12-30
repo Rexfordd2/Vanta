@@ -16,6 +16,11 @@ Bottom tabs (athlete shell, fixed, max 430px wide):
 
 Header: back link, Metronome (`/app/metronome`), Settings (`/app/settings`).
 
+Solo mode (`NEXT_PUBLIC_ENABLE_SOLO_MODE`, off by default): for an athlete with
+no team, Today swaps its hero for a solo hub (Grade a movement, Train to music,
+Play, Upload a clip) and `/app/start` sets sport, goal and music in 3 taps. See
+[docs/solo-mode.md](../solo-mode.md).
+
 Flow after a clip: Grade → `/app/processing/[captureId]` → `/app/result/[repId]` →
 Full breakdown (`/app/result/[repId]/breakdown`) or Compare (`/app/compare/[repId]`).
 

@@ -55,9 +55,14 @@ reviewed. They are a different measurement class from the validated grade.
 - Route `/app/grade/movement-lab`, linked from a card on Grade.
 - Switch `NEXT_PUBLIC_ENABLE_MOVEMENT_LAB` (default false). Adults only
   (`getArenaAdultBetaAccessAction`), never in demo mode.
-- Ideas deck: Freestyle plus 12 ideas (squat rhythm, push-up tempo, max hop,
+- Ideas deck: Freestyle plus 21 ideas (squat rhythm, push-up tempo, max hop,
   skater hops, one-leg hold, plank lock, shadow combo, swing check, overhead
-  reach, lunge line, high knees burst, groove check), filtered by sport.
+  reach, lunge line, high knees burst, groove check, defensive slides, jump
+  shot rise, approach jump, arm swing, throw motion, fielder shuffle, A-skip,
+  bounding, toe taps), filtered by sport. The sport chips always list
+  Football, Basketball, Volleyball, Baseball, Softball, Track and Soccer first.
+- Opens straight to an idea with `?sport=…&idea=…` (used by Solo mode's first
+  session); an unknown idea falls back to the deck for that sport.
 - Film it now (phone camera) or choose a clip. Read on the device with the
   existing extractor at 12 frames a second. The clip is not uploaded or saved.
 - Result: the video with body lines, the grade, score, tier, strength, one fix,
