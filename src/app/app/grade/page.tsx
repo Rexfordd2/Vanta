@@ -4,6 +4,7 @@ import { FLAGS, liveCoachEngineEnabled, liveFormCoachEnabled } from "@/config/fe
 import { AthleteFlowErrorBoundary } from "@/components/athlete/athlete-flow-error-boundary";
 import { GradeClipScreen } from "@/components/athlete/grade-clip-screen";
 import { getArenaAdultBetaAccessAction } from "@/app/app/arena-pack-actions";
+import { loadMovementLabAccess } from "@/app/app/grade/movement-lab/access";
 
 export const metadata = { title: BRAND.nav.athlete.grade };
 
@@ -32,21 +33,19 @@ async function loadRepAnalysisAccess(): Promise<boolean> {
   }
 }
 
-/** Movement Lab link: its own switch plus the same adults-only check. */
-async function loadMovementLabAccess(): Promise<boolean> {
-  if (!FLAGS.movementLab || FLAGS.demoMode) return false;
-  try {
-    return (await getArenaAdultBetaAccessAction()).allowed;
-  } catch {
-    return false;
-  }
+/**
+ * Movement Lab link: its own switch plus the same adults-only check. It also
+ * shows when no age group is on file yet, because the lab asks for one.
+ */
+async function loadMovementLabLink(): Promise<boolean> {
+  return (await loadMovementLabAccess()) !== "closed";
 }
 
 export default async function GradeClipPage() {
   const [liveFormCoach, repAnalysis, movementLab] = await Promise.all([
     loadLiveFormCoachAccess(),
     loadRepAnalysisAccess(),
-    loadMovementLabAccess(),
+    loadMovementLabLink(),
   ]);
   // The live coach engine rides on the same adults-only gate as the form coach.
   const liveCoach = {

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, focusRingClass } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, focusRingClass, linkButtonClasses } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { extractClientPoseFromVideoFile } from "@/lib/capture/extract-client-pose-frames";
 import { REP_ANALYSIS_LOOP_TIMEOUT_MS, REP_ANALYSIS_SAMPLE_HZ } from "@/lib/capture/pose-stage-budgets";
@@ -15,6 +16,7 @@ import {
   type MovementIdea,
   type MovementKind,
 } from "@/lib/movement-lab/challenges";
+import { EXERCISE_IDEA_PREFIX, allExercises, exerciseIdea } from "@/lib/exercise-library/catalog";
 import { gradeMovement, type MovementGradeResult } from "@/lib/movement-lab/general-grader";
 import { loadRecords, recordTake, type LabRecords, type TakeReward } from "@/lib/movement-lab/rewards";
 import { poseAt, skeletonLines } from "@/lib/rep-analysis/pose-skeleton";
@@ -269,7 +271,7 @@ export function MovementLabScreen({
   initialIdeaId?: string | null;
 } = {}) {
   const [stage, setStage] = useState<Stage>(() => {
-    const idea = initialIdeaId ? getIdea(initialIdeaId) : null;
+    const idea = initialIdeaId ? (getIdea(initialIdeaId) ?? exerciseIdea(initialIdeaId)) : null;
     return idea ? { kind: "idea", idea } : { kind: "browse" };
   });
   const [sport, setSport] = useState<string>(() =>
@@ -347,9 +349,16 @@ export function MovementLabScreen({
         <p className="text-xs text-fg-subtle">Read on this device. The clip is not uploaded or saved.</p>
         {stage.kind === "reading" ? <p className="text-sm text-fg-muted">Reading the clip on this device…</p> : null}
         {stage.kind === "failed" ? <p className="text-sm text-fg-muted">{stage.message}</p> : null}
-        <Button size="sm" variant="secondary" onClick={() => setStage({ kind: "browse" })}>
-          All ideas
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {idea.id.startsWith(EXERCISE_IDEA_PREFIX) ? (
+            <Link href="/app/grade/movement-lab/library" className={linkButtonClasses({ size: "sm" })} data-testid="back-to-library">
+              Exercise library
+            </Link>
+          ) : null}
+          <Button size="sm" variant="secondary" onClick={() => setStage({ kind: "browse" })}>
+            All ideas
+          </Button>
+        </div>
       </div>
     );
   }
@@ -368,6 +377,23 @@ export function MovementLabScreen({
         <Button size="sm" variant="secondary" onClick={() => setStage({ kind: "idea", idea: FREESTYLE })} data-testid="freestyle">
           Freestyle
         </Button>
+      </div>
+
+      <div className="grid gap-2 sm:grid-cols-2" data-testid="lab-library-links">
+        <Link
+          href="/app/grade/movement-lab/library"
+          className={cn(focusRingClass, "flex flex-col gap-1 rounded-md border border-edge bg-depth px-4 py-3 active:scale-[0.99]")}
+        >
+          <span className="text-sm font-semibold text-fg">Exercise library</span>
+          <span className="text-xs text-fg-muted">{allExercises().length} exercises, each with a camera grade. Search by name, level or intent.</span>
+        </Link>
+        <Link
+          href="/app/grade/movement-lab/builder"
+          className={cn(focusRingClass, "flex flex-col gap-1 rounded-md border border-edge bg-depth px-4 py-3 active:scale-[0.99]")}
+        >
+          <span className="text-sm font-semibold text-fg">Build a workout</span>
+          <span className="text-xs text-fg-muted">Pick a goal, a level and an intent. Get a session in training order.</span>
+        </Link>
       </div>
 
       <div role="group" aria-labelledby="ml-sport">

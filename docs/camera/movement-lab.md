@@ -55,6 +55,11 @@ reviewed. They are a different measurement class from the validated grade.
 - Route `/app/grade/movement-lab`, linked from a card on Grade.
 - Switch `NEXT_PUBLIC_ENABLE_MOVEMENT_LAB` (default false). Adults only
   (`getArenaAdultBetaAccessAction`), never in demo mode.
+- No age group on file (true for every account as of 2026-12-31): the lab,
+  library and builder show a one-time age-group step instead of a 404
+  (`AdultAgeGroupStep`, `saveAgeGroupAction`). 18 or older opens the page;
+  13 to 17 needs a guardian's email and consent and stays closed; under 18
+  never sees the camera. An age group on file is never changed.
 - Ideas deck: Freestyle plus 21 ideas (squat rhythm, push-up tempo, max hop,
   skater hops, one-leg hold, plank lock, shadow combo, swing check, overhead
   reach, lunge line, high knees burst, groove check, defensive slides, jump
@@ -102,7 +107,7 @@ no microphone, nothing uploaded, the real Vanta grade and its scoring engine.
 
 Guy's step first: in Vercel, Preview environment, add
 `NEXT_PUBLIC_ENABLE_MOVEMENT_LAB=true`, then redeploy the `feat/movement-lab`
-preview. Sign in with an adult account.
+preview. Sign in, and save your age group (18 or older) when the lab asks.
 
 1. Grade shows the Movement lab card. Tap it.
 2. The deck shows ideas; tapping a sport narrows them; Surprise me opens one.
@@ -117,6 +122,12 @@ preview. Sign in with an adult account.
    best".
 8. Film with your legs out of frame. It says Not graded with the reason.
 9. Turn the switch off and redeploy: the card and the page are gone.
+
+## Exercise library
+
+Every exercise in the exercise library is also a lab idea (`?idea=ex-...`),
+and the deck links to the library and the workout builder. See
+[exercise-library.md](exercise-library.md).
 
 ## Next slices
 
