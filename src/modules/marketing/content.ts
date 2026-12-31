@@ -180,17 +180,14 @@ export const MARKETING_COPY = {
   },
   betaOffer: {
     name: "Founding Coach Beta",
-    price: "$149/mo",
     includedSeatsLabel: "Includes 25 athlete seats",
     body:
       "Join the Vanta beta: bring your coaching loop, athlete training, and Arcade engagement into one system while the sponsor-funded competition layer develops behind verified performance.",
     bullets: [
-      "Coach subscription is the first paid offer.",
+      "A coach subscription is planned as the first paid offer.",
       "Athlete seats attach to the coach account.",
       "Priority onboarding and a direct product feedback loop.",
     ],
-    disclaimer:
-      "Billing stays gated behind environment flags until checkout is enabled.",
   },
   legal: {
     privacyIntro:
@@ -200,12 +197,15 @@ export const MARKETING_COPY = {
   },
 } as const;
 
+/** Invented for the demo page. Not a real athlete, team, clip or result. */
 export const SAMPLE_BREAKDOWN = {
+  disclosure:
+    "This is a made-up example. The athlete, team, clip, scores and measurements are not real, and no camera analysis produced them.",
   athlete: "Mason Reed",
   team: "Westfield Football",
   movement: "First-Step Acceleration",
   clipLabel: "Practice clip",
-  recordedAt: "Tuesday, 6:42 AM",
+  recordedAt: "Example",
   score: 84,
   scoreLabel: "Strong rep with one fixable leak",
   primaryFault: {
@@ -216,7 +216,7 @@ export const SAMPLE_BREAKDOWN = {
   correctionCue: {
     athlete: "Punch out and push the turf away.",
     coach:
-      "Get him off the back foot earlier so the shin angle wins the first two steps instead of popping him upright.",
+      "Get the athlete off the back foot earlier so the shin angle wins the first two steps instead of popping upright.",
   },
   beforeAfter: {
     before: {

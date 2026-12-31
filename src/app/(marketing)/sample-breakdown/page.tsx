@@ -7,7 +7,7 @@ import { SAMPLE_BREAKDOWN } from "@/modules/marketing/content";
 export const metadata = {
   title: "Sample Breakdown",
   description:
-    "See a believable demo of the clip, score, primary fault, correction cue, and before/after comparison.",
+    "See a made-up example of the clip, score, primary fault, correction cue, and before/after comparison.",
 };
 
 export default function SampleBreakdownPage() {
@@ -15,14 +15,20 @@ export default function SampleBreakdownPage() {
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-10 px-6 py-16">
       <div className="max-w-3xl">
         <Badge variant="demo" className="mb-4">
-          Sample Rep Breakdown
+          Made-up example
         </Badge>
         <h1 className="text-4xl font-bold text-vanta-white sm:text-5xl">
-          Show coaches exactly what a scored rep looks like.
+          What a scored rep is designed to look like.
         </h1>
         <p className="mt-4 text-base leading-relaxed text-vanta-ash">
-          A believable Vanta output: clip, score, primary fault, correction cue,
-          and before/after proof — so athletes and coaches know what to expect.
+          The layout Vanta is building toward: clip, score, primary fault,
+          correction cue, and a before/after comparison.
+        </p>
+        <p
+          role="note"
+          className="mt-4 border border-signal-amber/40 p-4 text-sm leading-relaxed text-vanta-white"
+        >
+          {SAMPLE_BREAKDOWN.disclosure}
         </p>
       </div>
 
@@ -76,7 +82,7 @@ export default function SampleBreakdownPage() {
             <div>
               <p className="text-xl text-vanta-white">{SAMPLE_BREAKDOWN.scoreLabel}</p>
               <p className="mt-2 text-sm leading-relaxed text-vanta-ash">
-                High-confidence result. Good enough to trust, specific enough to coach.
+                Example score. It does not show how accurate Vanta is.
               </p>
             </div>
           </div>
@@ -134,7 +140,7 @@ export default function SampleBreakdownPage() {
         </div>
 
         <div className="surface p-6">
-          <p className="label mb-4">Coach-visible proof</p>
+          <p className="label mb-4">Example measurements</p>
           <div className="grid gap-3">
             {SAMPLE_BREAKDOWN.metrics.map((metric) => (
               <div
