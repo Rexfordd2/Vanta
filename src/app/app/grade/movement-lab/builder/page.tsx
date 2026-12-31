@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
-import { FLAGS } from "@/config/feature-flags";
 import { AthleteHeader } from "@/components/nav/athlete-nav";
 import { athleteMainStack } from "@/components/shell/athlete-main-classes";
 import { WorkoutBuilderScreen } from "@/components/exercise-library/workout-builder-screen";
-import { getArenaAdultBetaAccessAction } from "@/app/app/arena-pack-actions";
+import { AdultAgeGroupStep } from "@/components/arena/adult-age-group-step";
+import { loadMovementLabAccess } from "@/app/app/grade/movement-lab/access";
 
 export const metadata = {
   title: "Workout builder",
@@ -16,14 +16,18 @@ export const metadata = {
  * default) and adults only, like the lab itself.
  */
 export default async function WorkoutBuilderPage() {
-  if (!FLAGS.movementLab || FLAGS.demoMode) notFound();
-  let allowed = false;
-  try {
-    allowed = (await getArenaAdultBetaAccessAction()).allowed;
-  } catch {
-    allowed = false;
+  const access = await loadMovementLabAccess();
+  if (access === "closed") notFound();
+  if (access === "needs_age") {
+    return (
+      <>
+        <AthleteHeader title="Workout builder" back={{ href: "/app/grade/movement-lab", label: "Movement lab" }} />
+        <main className={athleteMainStack()}>
+          <AdultAgeGroupStep feature="Movement Lab" />
+        </main>
+      </>
+    );
   }
-  if (!allowed) notFound();
   return (
     <>
       <AthleteHeader title="Workout builder" back={{ href: "/app/grade/movement-lab", label: "Movement lab" }} />
