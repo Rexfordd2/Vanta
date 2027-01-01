@@ -5,7 +5,7 @@ import {
 } from "@/components/ui/button";
 
 export const metadata = {
-  title: "Checkout cancelled — Vanta",
+  title: "Checkout cancelled",
   description: "Your checkout was cancelled. You can try again anytime.",
   robots: { index: false },
 };

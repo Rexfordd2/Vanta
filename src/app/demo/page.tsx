@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DemoShowcase } from "./demo-showcase";
 
 export const metadata: Metadata = {
-  title: "Product Demo — Vanta",
+  title: "Product Demo",
   description:
     "Walkthrough: captured rep → score and cue → coach review → retry and improvement. Seeded data for performance and coaching teams.",
   robots: { index: false, follow: false },

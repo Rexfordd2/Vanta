@@ -2,17 +2,19 @@ import { Badge } from "@/components/ui/badge";
 import { BetaLeadForm } from "@/components/marketing/beta-lead-form";
 import { CheckoutButton } from "@/components/marketing/checkout-button";
 import { BillingCheckoutFootnote } from "@/components/marketing/billing-checkout-footnote";
+import { getPublicPriceCopy } from "@/modules/billing/plans";
 import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Join the Vanta Beta — Vanta",
+  title: "Join the Vanta Beta",
   description:
-    "Request early access for your team. Founding coach offer: $149/mo, 25 athlete seats, priority onboarding.",
+    "Request early access for your team. Planned founding coach price: $149/mo with 25 athlete seats. Requesting access is free.",
 };
 
 export default function BetaPage() {
   const { plan, readiness } = getBillingLaunchOffer();
+  const priceCopy = getPublicPriceCopy(plan, readiness);
 
   return (
     <section className="mx-auto grid w-full max-w-6xl gap-8 px-6 py-20 lg:grid-cols-[1fr_1.05fr]">
@@ -24,7 +26,7 @@ export default function BetaPage() {
           Join the Vanta beta — coaching intelligence for your whole roster.
         </h1>
         <p className="mt-5 text-base leading-relaxed text-vanta-ash">
-          Monthly coach subscription. 25 athlete seats included. Request early
+          A coach subscription with 25 athlete seats. Request early
           access for your team: faster movement feedback, coach review and
           override, and a shared view of correction quality.
         </p>
@@ -33,8 +35,9 @@ export default function BetaPage() {
           <div className="border border-vanta-steel p-5">
             <p className="label">Founding Coach Beta</p>
             <p className="mt-2 text-3xl font-semibold text-vanta-white">
-              {plan.priceLabel}
+              {priceCopy.price}
             </p>
+            <p className="mt-2 text-sm text-vanta-white">{priceCopy.note}</p>
             <p className="mt-2 text-sm text-vanta-ash">
               {plan.includedAthleteSeats} athlete seats included under one coach
               account.
@@ -65,8 +68,8 @@ export default function BetaPage() {
           <div className="mt-8 border border-vanta-steel bg-vanta-black/50 p-5">
             <p className="label mb-3">Billing</p>
             <p className="text-sm leading-relaxed text-vanta-ash">
-              Founding coach billing is handled directly. Submit the form and
-              we&rsquo;ll set up your account and send payment details on acceptance.
+              Submit the form and we&rsquo;ll review your request. If a paid plan
+              opens, you will see the price and terms before you pay anything.
             </p>
           </div>
         )}

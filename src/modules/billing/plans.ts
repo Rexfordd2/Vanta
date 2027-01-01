@@ -87,6 +87,26 @@ export function getBillingReadiness(): BillingReadiness {
   };
 }
 
+/**
+ * How the price may be described in public. Until checkout can actually be
+ * created, the price is a plan, not something on sale.
+ */
+export function getPublicPriceCopy(
+  plan: BillingPlan,
+  readiness: BillingReadiness
+): { price: string; note: string } {
+  if (readiness.status === "ready") {
+    return {
+      price: plan.priceLabel,
+      note: "Billed monthly through Stripe. You see the full terms before you pay.",
+    };
+  }
+  return {
+    price: `${plan.priceLabel} planned`,
+    note: "Checkout is not open yet. Requesting beta access is free and does not start a charge.",
+  };
+}
+
 export interface CoachBillingSnapshot {
   planKey: string;
   includedAthleteSeats: number;

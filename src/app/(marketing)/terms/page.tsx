@@ -59,7 +59,7 @@ export default function TermsPage() {
           title: "Disclaimers and liability",
           body: [
             "To the maximum extent permitted by law, Vanta is provided as available and without warranties during beta. Nothing in these terms limits rights that cannot lawfully be limited.",
-            "Final liability, contest, prize, tax, and jurisdiction-specific language requires attorney review before any funded Cash Board is published.",
+            "No funded Cash Board will be published until its final liability, contest, prize, tax, and jurisdiction-specific terms have been reviewed by an attorney.",
           ],
         },
         {

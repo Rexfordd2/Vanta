@@ -81,7 +81,7 @@ export default async function SignupPage({ searchParams }: Props) {
             href="/forgot-password"
             className={cn(
               focusRingClass,
-              "rounded-sm text-vanta-ash transition-colors hover:text-vanta-white"
+              "rounded-sm text-vanta-ash underline underline-offset-4 transition-colors hover:text-vanta-white"
             )}
           >
             Reset it here

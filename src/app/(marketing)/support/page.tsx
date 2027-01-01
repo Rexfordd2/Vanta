@@ -17,26 +17,20 @@ export default function SupportPage() {
           body: [
             "Signed-in athletes: Settings → Privacy & data → request deletion or export.",
             "If you cannot sign in, email your coach program contact or the Vanta onboarding channel used for your beta invite and include the email on the account.",
-            "Requests are queued for operator review. They are not instant automatic wipes.",
+            "A person on the Vanta team reviews each request, so deletion and export are not instant.",
           ],
         },
         {
           title: "Video and access issues",
           body: [
-            "For missing captures, signed-URL playback problems, or coach roster access, contact your coach first, then the Vanta onboarding channel.",
-            "Security or suspected unauthorized access: follow the incident response steps in docs/VANTA_INCIDENT_RESPONSE.md and rotate credentials if instructed.",
+            "For missing captures, playback problems, or coach roster access, contact your coach first, then the Vanta onboarding channel.",
+            "If you suspect someone else has accessed your account, use /forgot-password, then tell your coach or the Vanta onboarding channel right away.",
           ],
         },
         {
           title: "Legal and policy pages",
           body: [
             "/privacy · /terms · /video-data-use · /beta-consent",
-          ],
-        },
-        {
-          title: "Operator note",
-          body: [
-            "Public contact email and SLA language should be confirmed by the program owner and attorney before marketing them as contractual commitments. Until then, use your established beta onboarding channel.",
           ],
         },
       ]}

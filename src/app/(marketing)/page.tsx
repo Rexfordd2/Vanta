@@ -18,6 +18,7 @@ import {
   BetaCtaLink,
   LandingViewBeacon,
 } from "@/components/marketing/funnel-analytics";
+import { getPublicPriceCopy } from "@/modules/billing/plans";
 import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
@@ -28,6 +29,7 @@ export const metadata = {
 
 export default function HomePage() {
   const { plan, readiness } = getBillingLaunchOffer();
+  const priceCopy = getPublicPriceCopy(plan, readiness);
 
   return (
     <section className="mx-auto flex w-full max-w-6xl flex-col gap-24 px-6 pb-24 pt-16 sm:pt-20">
@@ -415,7 +417,7 @@ export default function HomePage() {
             <div>
               <Badge variant="warning">{MARKETING_COPY.betaOffer.name}</Badge>
               <p className="mt-4 text-3xl font-semibold text-vanta-white">
-                {plan.priceLabel}
+                {priceCopy.price}
               </p>
             </div>
             <div className="text-right">
@@ -433,7 +435,7 @@ export default function HomePage() {
             ))}
           </div>
           <p className="mt-5 text-xs text-vanta-smoke">
-            {MARKETING_COPY.betaOffer.disclaimer}
+            {priceCopy.note}
           </p>
         </div>
       </section>

@@ -224,9 +224,9 @@ function ScoreTrend({ data }: { data: Array<{ label: string; score: number }> })
           <Line
             type="monotone"
             dataKey="score"
-            stroke="#457B9D"
+            stroke="#528DB2"
             strokeWidth={2}
-            dot={{ r: 4, fill: "#457B9D" }}
+            dot={{ r: 4, fill: "#528DB2" }}
           />
         </LineChart>
       </ResponsiveContainer>
