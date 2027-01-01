@@ -7,17 +7,29 @@ import type { SoloAccess } from "@/components/solo/solo-links";
 
 export const metadata = { title: BRAND.nav.athlete.home };
 
-/** Solo mode applies only with its switch on and for an athlete with no team. */
-async function loadSolo(): Promise<SoloAccess | null> {
-  if (!FLAGS.soloMode || FLAGS.demoMode) return null;
+interface SoloToday {
+  solo: SoloAccess | null;
+  trainAlone: SoloAccess | null;
+}
+
+/**
+ * With the Solo switch on, an athlete with no team gets the solo Today screen,
+ * and an athlete on a team keeps the team screen plus a "Train on my own" card.
+ */
+async function loadSolo(): Promise<SoloToday> {
+  const none = { solo: null, trainAlone: null };
+  if (!FLAGS.soloMode || FLAGS.demoMode) return none;
   try {
     const status = await getSoloStatusAction();
-    return status.solo ? await loadSoloAccess() : null;
+    if (status.solo) return { solo: await loadSoloAccess(), trainAlone: null };
+    if (status.teamAthlete) return { solo: null, trainAlone: await loadSoloAccess() };
+    return none;
   } catch {
-    return null;
+    return none;
   }
 }
 
 export default async function AthleteDashboardPage() {
-  return <AthleteHomeScreen solo={await loadSolo()} />;
+  const { solo, trainAlone } = await loadSolo();
+  return <AthleteHomeScreen solo={solo} trainAlone={trainAlone} />;
 }

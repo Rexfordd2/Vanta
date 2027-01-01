@@ -106,3 +106,77 @@ export function SoloTodayHero({ access }: { access: SoloAccess }) {
     </section>
   );
 }
+
+/**
+ * For an athlete on a team: the team Today screen stays as it is, and this
+ * card opens the same solo tools for training on their own between sessions.
+ */
+export function TrainOnMyOwnCard({ access }: { access: SoloAccess }) {
+  const [profile, setProfile] = useState<SoloProfile | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    setProfile(loadSoloProfile());
+    setLoaded(true);
+  }, []);
+
+  const doors = soloDoors(access, profile);
+
+  return (
+    <section
+      className="rounded-sm border border-edge bg-depth px-5 py-5 sm:px-7"
+      data-testid="train-on-my-own"
+      aria-labelledby="train-on-my-own-title"
+    >
+      <div className="space-y-1">
+        <h2 id="train-on-my-own-title" className="text-base font-semibold text-fg">
+          Train on my own
+        </h2>
+        {profile ? (
+          <p className="text-sm text-fg-muted" data-testid="train-on-my-own-profile">
+            Training for {profile.sport}. {goalLabel(profile.goal)}.
+          </p>
+        ) : (
+          <p className="text-sm text-fg-muted">Get extra work in between team sessions. Film it, get graded, beat your best.</p>
+        )}
+      </div>
+
+      {loaded && !profile ? (
+        <Link
+          href={SOLO_LINKS.setup as Route}
+          className={cn(linkButtonClasses({ variant: "secondary", size: "sm" }), "mt-4 w-full sm:w-auto")}
+          data-testid="train-on-my-own-setup"
+        >
+          Set up in 3 taps
+        </Link>
+      ) : null}
+
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2" data-testid="train-on-my-own-doors">
+        {doors.map((door) => (
+          <li key={door.id}>
+            <Link
+              href={door.href as Route}
+              data-testid={`train-door-${door.id}`}
+              className={cn(
+                focusRingClass,
+                "flex items-center justify-between gap-3 rounded-sm border border-edge bg-depth/70 px-4 py-3",
+                "transition-colors hover:border-signal-red/60"
+              )}
+            >
+              <span className="min-w-0">
+                <span className="block text-sm font-medium text-fg">{door.title}</span>
+                <span className="block text-xs text-fg-subtle">{door.line}</span>
+              </span>
+              <ArrowRight className="h-4 w-4 shrink-0 text-fg-subtle" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      {profile ? (
+        <Link href={SOLO_LINKS.setup as Route} className={cn(focusRingClass, "mt-4 inline-block text-xs text-fg-subtle underline")}>
+          Change sport, goal or music
+        </Link>
+      ) : null}
+    </section>
+  );
+}

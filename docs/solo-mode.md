@@ -1,7 +1,8 @@
 # Solo mode
 
 Status: preview testing only. Switch `NEXT_PUBLIC_ENABLE_SOLO_MODE`, off by
-default. Nothing changes for athletes on a team or for coaches.
+default. Nothing changes for coaches. Athletes on a team keep their team Today
+screen and get a "Train on my own" card under it (see below).
 
 ## Who gets it
 
@@ -25,6 +26,14 @@ demo mode or the switch being off all fall back to the existing flow.
   for a coach. A low-confidence rep reads as a provisional grade with a retry
   cue. History rows say "Provisional grade" or "Couldn't grade".
 - **Settings** drops the coach wording and links to the setup.
+
+## Train on my own (athletes on a team)
+
+With the same switch on, an athlete with an active team sees a "Train on my own"
+card under the team hero on Today. It offers the same 3-tap setup at
+`/app/start` and the same doors (grade a movement, music, play, upload), with
+the same Movement Lab adult check. Their results keep the coach review copy,
+since they still have a coach.
 
 ## What is saved
 
@@ -50,4 +59,5 @@ Use an adult athlete account that is not on any team.
 5. Upload a clip from Grade. On the result, there is no coach review wording,
    and a shaky clip says "Provisional grade".
 6. Open Settings. There is no coach wording and a "Set up" link.
-7. Sign in with an athlete on a team and check Today looks as it did.
+7. Sign in with an athlete on a team: Today looks as it did, with a "Train on
+   my own" card under the hero. Its Set up in 3 taps opens `/app/start`.

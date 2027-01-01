@@ -34,7 +34,7 @@ import type { AthleteHistoryItem } from "@/app/app/actions";
 import { getAthleteRepVideoPlaybackAction } from "@/app/app/actions";
 import { SecureRepVideoPlayer } from "@/components/media/secure-rep-video-player";
 import { useState } from "react";
-import { SoloTodayHero } from "@/components/solo/solo-today-hero";
+import { SoloTodayHero, TrainOnMyOwnCard } from "@/components/solo/solo-today-hero";
 import type { SoloAccess } from "@/components/solo/solo-links";
 
 function formatCapturedBrief(iso: string): string {
@@ -183,9 +183,12 @@ function RecentRowDemo({ rep, movementLabel }: { rep: DemoRepRecord; movementLab
 
 export function AthleteHomeScreen({
   solo = null,
+  trainAlone = null,
 }: {
   /** Solo mode: set only for an athlete with no team while the switch is on. */
   solo?: SoloAccess | null;
+  /** Train on my own: set for an athlete on a team while the Solo switch is on. */
+  trainAlone?: SoloAccess | null;
 } = {}) {
   const router = useRouter();
   const { state, ready, athleteWorkspaceSyncError, reloadAthleteWorkspace } = useDemoAthlete();
@@ -380,6 +383,7 @@ export function AthleteHomeScreen({
             </div>
           </div>
         </section>
+        {trainAlone ? <TrainOnMyOwnCard access={trainAlone} /> : null}
           </>
         )}
 
