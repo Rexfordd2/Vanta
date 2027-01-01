@@ -6,7 +6,7 @@
  *
  * Called by:
  *   - GET /api/internal/readiness  (JSON — Bearer gate when INTERNAL_READINESS_SECRET is set)
- *   - /internal/readiness          (Server Component — admin via JWT user_metadata.role in middleware)
+ *   - /internal/readiness          (Server Component — admin via JWT app_metadata.role in middleware)
  */
 
 import { timingSafeEqual } from "node:crypto";

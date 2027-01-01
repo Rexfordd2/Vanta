@@ -261,7 +261,7 @@ export async function POST(request: NextRequest) {
     }
 
     if (inviteData?.user?.id) {
-      await admin.auth.admin.updateUserById(inviteData.user.id, {
+      const { error: trustedRoleError } = await admin.auth.admin.updateUserById(inviteData.user.id, {
         app_metadata: {
           role,
           ...(invitedByCoachId
@@ -270,14 +270,37 @@ export async function POST(request: NextRequest) {
           enrollment_invitation_id: invitation.invitation.id,
         },
       });
+      if (trustedRoleError) {
+        console.error("[api/internal/enrollment-invite] trusted Auth role stamp failed");
+        await markInvitationDelivery(admin, invitation.invitation.id, {
+          status: "provider_failure",
+          errorCode: "trusted_role_stamp_failed",
+          authUserId: inviteData.user.id,
+        });
+        return NextResponse.json({
+          ok: false,
+          state: "provider_failure",
+          invited: false,
+          invitationId: invitation.invitation.id,
+          error: "Invitation sent, but trusted enrollment is awaiting operator verification.",
+        }, { status: 502 });
+      }
       await markInvitationDelivery(admin, invitation.invitation.id, {
         status: "sent",
         authUserId: inviteData.user.id,
       });
     } else {
       await markInvitationDelivery(admin, invitation.invitation.id, {
-        status: "sent",
+        status: "provider_failure",
+        errorCode: "auth_user_not_confirmed",
       });
+      return NextResponse.json({
+        ok: false,
+        state: "provider_failure",
+        invited: false,
+        invitationId: invitation.invitation.id,
+        error: "Auth enrollment could not be verified.",
+      }, { status: 502 });
     }
 
     return NextResponse.json({

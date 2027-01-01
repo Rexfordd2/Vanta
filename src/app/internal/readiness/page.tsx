@@ -166,7 +166,7 @@ export default async function ReadinessPage() {
         {/* JSON link */}
         <p className="text-xs text-white/30">
           This page requires an admin JWT (
-          <code className="font-mono">{`user_metadata.role === "admin"`}</code>; see middleware).
+          <code className="font-mono">{`app_metadata.role === "admin"`}</code>; see middleware).
           Programmatic checks:{" "}
           <code className="font-mono">GET /api/internal/readiness</code> with{" "}
           <code className="font-mono">Authorization: Bearer …</code> when{" "}

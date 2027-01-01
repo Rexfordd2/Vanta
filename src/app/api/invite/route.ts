@@ -235,7 +235,17 @@ export async function POST(request: NextRequest) {
         }
       );
       if (metaError) {
-        console.error("[api/invite] app_metadata update error:", metaError.message);
+        console.error("[api/invite] trusted enrollment role could not be verified");
+        await markInvitationDelivery(admin, invitation.invitation.id, {
+          status: "provider_failure",
+          errorCode: "trusted_role_stamp_failed",
+          authUserId: inviteData.user.id,
+        });
+        return NextResponse.json({
+          state: "provider_failure",
+          invited: false,
+          message: "The invitation was sent but enrollment is awaiting operator verification.",
+        } satisfies InviteApiResponse, { status: 502 });
       }
 
       await markInvitationDelivery(admin, invitation.invitation.id, {
@@ -244,8 +254,14 @@ export async function POST(request: NextRequest) {
       });
     } else {
       await markInvitationDelivery(admin, invitation.invitation.id, {
-        status: "sent",
+        status: "provider_failure",
+        errorCode: "auth_user_not_confirmed",
       });
+      return NextResponse.json({
+        state: "provider_failure",
+        invited: false,
+        message: "Account enrollment could not be verified. Please contact support.",
+      } satisfies InviteApiResponse, { status: 502 });
     }
 
     const response: InviteApiResponse = {

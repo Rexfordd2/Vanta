@@ -2,7 +2,7 @@
 
 /**
  * Internal dashboard — server-side analytics from `analytics_events`.
- * Requires: signed-in admin via JWT `user_metadata.role === "admin"` (same rule as
+ * Requires: signed-in admin via trusted JWT `app_metadata.role === "admin"` (same rule as
  * `src/middleware.ts` for `/internal/*`), and `SUPABASE_SERVICE_ROLE_KEY` so the service
  * client can read the table (RLS has no user policies).
  */
@@ -60,7 +60,7 @@ export async function getInternalDatabaseAnalyticsAction(
       ok: false,
       code: "forbidden",
       message:
-        "Only admin accounts can load internal analytics. Your JWT must include user_metadata.role = \"admin\" (set in Supabase Auth for this user). profiles.role alone is not used for this gate.",
+        "Only admin accounts can load internal analytics. Your JWT must include app_metadata.role = \"admin\" (set with the Supabase Auth admin API). user_metadata.role and profiles.role are not used for this gate.",
     };
   }
 
