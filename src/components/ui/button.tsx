@@ -12,7 +12,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const variantStyles: Record<ButtonVariant, string> = {
   primary:
-    "bg-signal-red text-white font-semibold border border-signal-red/95 ring-1 ring-inset ring-white/[0.06] shadow-[inset_0_1px_0_rgb(255_255_255/0.11),0_1px_2px_rgb(0_0_0/0.38),0_8px_22px_rgb(230_57_70/0.24)] hover:bg-signal-red/92 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_2px_5px_rgb(0_0_0/0.38),0_12px_32px_rgb(230_57_70/0.3)] active:bg-signal-red/78 active:translate-y-px active:shadow-vanta-sm",
+    "bg-signal-red-fill text-white font-semibold border border-signal-red/95 ring-1 ring-inset ring-white/[0.06] shadow-[inset_0_1px_0_rgb(255_255_255/0.11),0_1px_2px_rgb(0_0_0/0.38),0_8px_22px_rgb(230_57_70/0.24)] hover:bg-signal-red-fill/90 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.09),0_2px_5px_rgb(0_0_0/0.38),0_12px_32px_rgb(230_57_70/0.3)] active:bg-signal-red-fill/80 active:translate-y-px active:shadow-vanta-sm",
   secondary:
     "bg-raised text-fg-muted border border-edge/95 shadow-vanta-inset ring-1 ring-inset ring-white/[0.04] hover:border-edge-strong hover:text-fg hover:shadow-vanta-sm active:translate-y-[0.5px]",
   ghost:

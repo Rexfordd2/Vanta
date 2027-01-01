@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { KpiDashboard } from "./kpi-dashboard";
 
 export const metadata: Metadata = {
-  title: "Internal Dashboard — Vanta",
+  title: "Internal Dashboard",
   robots: { index: false, follow: false },
 };
 

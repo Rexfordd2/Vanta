@@ -173,7 +173,7 @@ export function EnrollmentOperatorPanel() {
           disabled={busy}
           className={cn(
             focusRingClass,
-            "rounded-sm bg-signal-blue px-4 py-2 text-sm font-medium text-vanta-white disabled:opacity-50"
+            "rounded-sm bg-signal-blue px-4 py-2 text-sm font-medium text-vanta-black disabled:opacity-50"
           )}
         >
           {busy ? "Sending…" : "Send invitation"}

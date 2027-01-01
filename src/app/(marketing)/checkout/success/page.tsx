@@ -8,7 +8,7 @@ import { CheckoutCompletedBeacon } from "@/components/marketing/funnel-analytics
 import { FOUNDING_COACH_PLAN_KEY } from "@/modules/billing/plans";
 
 export const metadata = {
-  title: "Subscription confirmed — Vanta",
+  title: "Subscription confirmed",
   description:
     "Your founding coach subscription is active. Onboarding and athlete seats follow shortly.",
   robots: { index: false },
@@ -74,13 +74,14 @@ export default async function CheckoutSuccessPage({ searchParams }: Props) {
       </div>
 
       <p className="text-xs text-vanta-smoke">
-        Questions? Reply to your receipt email or contact us at{" "}
-        <a
-          href={`mailto:founders@${BRAND.url.replace(/^https?:\/\//, "")}`}
-          className="text-vanta-ash hover:text-vanta-white transition-colors"
+        Questions? Reply to your receipt email or visit{" "}
+        <Link
+          href="/support"
+          className="text-vanta-ash underline underline-offset-4 transition-colors hover:text-vanta-white"
         >
-          founders@{BRAND.url.replace(/^https?:\/\//, "")}
-        </a>
+          Support
+        </Link>
+        .
       </p>
     </section>
   );

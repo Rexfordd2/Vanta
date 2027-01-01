@@ -23,7 +23,7 @@ export default function VideoDataUsePage() {
         {
           title: "Who can see it",
           body: [
-            "The owning athlete and coaches on teams that athlete belongs to can access captures according to role-based rules (RLS).",
+            "The owning athlete and coaches on teams that athlete belongs to can access captures according to their role.",
             "Coach invitation connects an athlete seat to a team roster. It does not publish a public athlete profile or enable public video sharing. Profile and video sharing stay disabled by default.",
           ],
         },
@@ -38,13 +38,13 @@ export default function VideoDataUsePage() {
           title: "Deletion and export",
           body: [
             "Athletes can delete owned video files from their account (storage objects cleared; score history may remain for coaching continuity until a full account deletion is fulfilled).",
-            "Account deletion and full data export are requested from Settings and fulfilled by operators. Contact /support if you cannot access Settings.",
+            "Account deletion and full data export are requested from Settings and fulfilled by the Vanta team. Contact /support if you cannot access Settings.",
           ],
         },
         {
           title: "Retention",
           body: [
-            "Operator retention targets are documented in docs/VANTA_DATA_MAP.md. Binding legal retention schedules require attorney review.",
+            "Exact retention periods may vary by jurisdiction and account type. For questions about your own data, contact /support.",
           ],
         },
       ]}

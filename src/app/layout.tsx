@@ -17,6 +17,12 @@ const barlowDisplay = Barlow_Semi_Condensed({
   display: "swap",
 });
 
+/** The deployed origin when configured, so shared links point at the real site. */
+function siteUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  return configured && URL.canParse(configured) ? configured : BRAND.url;
+}
+
 export const metadata: Metadata = {
   title: {
     default: `${BRAND.name} — ${BRAND.tagline}`,
@@ -37,12 +43,12 @@ export const metadata: Metadata = {
   ],
   authors: [{ name: "Vanta" }],
   creator: "Vanta",
-  metadataBase: new URL(BRAND.url),
+  metadataBase: new URL(siteUrl()),
   openGraph: {
     title: `${BRAND.name} — ${BRAND.tagline}`,
     description: BRAND.promise,
     type: "website",
-    url: BRAND.url,
+    url: siteUrl(),
     siteName: BRAND.name,
     locale: "en_US",
   },

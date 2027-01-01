@@ -7,7 +7,7 @@ import { getBillingLaunchOffer } from "@/modules/billing/service";
 import { MARKETING_COPY } from "@/modules/marketing/content";
 
 export const metadata = {
-  title: "Join the Vanta Beta — Vanta",
+  title: "Join the Vanta Beta",
   description:
     "Request early access for your team. Planned founding coach price: $149/mo with 25 athlete seats. Requesting access is free.",
 };

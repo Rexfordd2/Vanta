@@ -115,7 +115,7 @@ export const BRAND_COLORS = {
   signalRed: "#E63946",   // fault, leak, warning, primary CTA
   signalAmber: "#F4A261", // medium confidence, pending, developing
   signalGreen: "#2A9D8F", // improvement, pass, high confidence
-  signalBlue: "#457B9D",  // info, coach actions, solid score band
+  signalBlue: "#528DB2",  // info, coach actions, solid score band
 } as const;
 
 /**

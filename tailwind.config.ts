@@ -30,9 +30,12 @@ const config: Config = {
         },
         signal: {
           red: "#E63946",
+          // Button fill: white text on signal red is only 4.16:1.
+          "red-fill": "#D62F3C",
           amber: "#F4A261",
           green: "#2A9D8F",
-          blue: "#457B9D",
+          // Lightened from #457B9D so small labels reach 4.5:1 on dark surfaces.
+          blue: "#528DB2",
           verified: "var(--vanta-verified)",
           stable: "var(--vanta-stable)",
           feature: "var(--vanta-feature)",

@@ -29,10 +29,9 @@ export default function BetaConsentPage() {
           ],
         },
         {
-          title: "Related surfaces",
+          title: "Related pages",
           body: [
-            "Privacy: /privacy · Terms: /terms · Video & data use: /video-data-use · Support: /support",
-            "Attorney review items: docs/VANTA_ATTORNEY_REVIEW.md",
+            "/privacy · /terms · /video-data-use · /support",
           ],
         },
       ]}

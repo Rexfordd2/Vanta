@@ -6,7 +6,7 @@ import {
 } from "@/lib/server/readiness";
 
 export const metadata: Metadata = {
-  title: "Production Readiness — Vanta",
+  title: "Production Readiness",
   robots: { index: false, follow: false },
 };
 
