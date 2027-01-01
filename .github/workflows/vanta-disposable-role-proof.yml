@@ -1,0 +1,54 @@
+name: Vanta disposable Supabase role proof
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/vanta-disposable-role-proof.yml'
+      - 'src/tests/session-role-supabase-live.test.ts'
+      - 'src/lib/auth/session-role.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  role-auth-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependency lockfile
+        run: npm ci
+
+      - name: Set up official Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 2.84.2
+
+      - name: Confirm CLI and local Docker availability
+        run: |
+          docker info >/dev/null
+          supabase --version
+          supabase --help >/dev/null
+          supabase start --help >/dev/null
+          supabase status --help >/dev/null
+
+      - name: Start separate disposable Vanta GoTrue test environment
+        env:
+          CI: 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/vanta-local-auth"
+          cd "$RUNNER_TEMP/vanta-local-auth"
+          supabase init
+          supabase start
+
+      - name: Verify real Supabase role spoofing, trusted claims and separate accounts
+        env:
+          CI: 'true'
+          VANTA_LOCAL_SUPABASE_PROOF: 'true'
+        run: npx vitest run src/tests/session-role-supabase-live.test.ts
