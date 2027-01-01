@@ -61,13 +61,13 @@ describe("getSoloStatusAction", () => {
   it("is solo for an athlete with no active team, reading only team_athletes", async () => {
     const f = fakeClient({ rows: [] });
     supa.create.mockResolvedValue(f.client);
-    expect(await soloStatus(ON)).toEqual({ solo: true });
+    expect(await soloStatus(ON)).toEqual({ solo: true, teamAthlete: false });
     expect(f.calls).toEqual(["from:team_athletes", "select:id", "eq:athlete_id=u1", "eq:is_active=true"]);
   });
 
-  it("is not solo for an athlete on a team", async () => {
+  it("is not solo for an athlete on a team, but marks them for Train on my own", async () => {
     supa.create.mockResolvedValue(fakeClient({ rows: [{ id: "t" }] }).client);
-    expect(await soloStatus(ON)).toEqual({ solo: false });
+    expect(await soloStatus(ON)).toEqual({ solo: false, teamAthlete: true });
   });
 
   it("falls back to the coach flow for coaches, no user, a read error or a throw", async () => {

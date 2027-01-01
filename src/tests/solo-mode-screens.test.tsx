@@ -10,7 +10,7 @@ import "@testing-library/jest-dom/vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), useParams: () => ({}) }));
 
 import { SoloSetupScreen } from "@/components/solo/solo-setup-screen";
-import { SoloTodayHero, soloDoors } from "@/components/solo/solo-today-hero";
+import { SoloTodayHero, TrainOnMyOwnCard, soloDoors } from "@/components/solo/solo-today-hero";
 import { RepConfidenceCallouts, SOLO_PROVISIONAL_TITLE } from "@/components/athlete/result-screen";
 import { loadSoloProfile, saveSoloProfile } from "@/lib/solo/profile";
 
@@ -64,6 +64,25 @@ describe("Solo Today", () => {
     expect(await screen.findByTestId("solo-today-profile")).toHaveTextContent("Training for Track");
     expect(screen.queryByTestId("solo-today-setup")).not.toBeInTheDocument();
     expect(screen.getByTestId("solo-door-grade")).toHaveAttribute("href", "/app/grade/movement-lab?sport=Track");
+  });
+});
+
+describe("Train on my own, for athletes on a team", () => {
+  it("offers the 3-tap setup and the solo doors", async () => {
+    render(<TrainOnMyOwnCard access={{ movementLab: true, arcade: true }} />);
+    expect(screen.getByRole("heading", { name: "Train on my own" })).toBeInTheDocument();
+    expect(await screen.findByTestId("train-on-my-own-setup")).toHaveAttribute("href", "/app/start");
+    expect(screen.getByTestId("train-door-grade")).toHaveAttribute("href", "/app/grade/movement-lab");
+    expect(screen.getByTestId("train-door-music")).toHaveAttribute("href", "/app/metronome");
+    expect(screen.getByTestId("train-door-upload")).toHaveAttribute("href", "/app/grade");
+  });
+
+  it("shows the saved sport and opens its drills once set up", async () => {
+    saveSoloProfile({ sport: "Basketball", goal: "get-better", music: "none" }, new Date());
+    render(<TrainOnMyOwnCard access={{ movementLab: true, arcade: false }} />);
+    expect(await screen.findByTestId("train-on-my-own-profile")).toHaveTextContent("Training for Basketball");
+    expect(screen.queryByTestId("train-on-my-own-setup")).not.toBeInTheDocument();
+    expect(screen.getByTestId("train-door-grade")).toHaveAttribute("href", "/app/grade/movement-lab?sport=Basketball");
   });
 });
 

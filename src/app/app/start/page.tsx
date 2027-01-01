@@ -15,13 +15,13 @@ export const dynamic = "force-dynamic";
 
 /**
  * Solo mode setup (NEXT_PUBLIC_ENABLE_SOLO_MODE, off by default): 3 taps and a
- * first session for athletes training on their own. Athletes on a team go back
- * to Today, where nothing changes for them.
+ * first session for athletes training on their own, whether or not they are on
+ * a team. Anyone else (coaches, errors) goes back to Today.
  */
 export default async function SoloStartPage() {
   if (!FLAGS.soloMode || FLAGS.demoMode) notFound();
-  const status = await getSoloStatusAction().catch(() => ({ solo: false }));
-  if (!status.solo) redirect("/app");
+  const status = await getSoloStatusAction().catch(() => ({ solo: false, teamAthlete: false }));
+  if (!status.solo && !status.teamAthlete) redirect("/app");
   const access = await loadSoloAccess();
   return (
     <>
