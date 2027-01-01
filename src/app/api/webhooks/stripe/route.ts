@@ -80,13 +80,25 @@ export async function POST(request: Request) {
           return NextResponse.json({ error: "Database write failed." }, { status: 500 });
         }
 
-        const { data: profileRow } = await admin
-          .from("profiles")
-          .select("role, full_name")
-          .eq("id", profileId)
-          .maybeSingle();
+        const { data: trustedUser, error: trustedRoleError } =
+          await admin.auth.admin.getUserById(profileId);
+        if (trustedRoleError || !trustedUser.user) {
+          console.error("[webhooks/stripe] trusted role lookup failed");
+          return NextResponse.json(
+            { error: "Trusted role lookup failed." },
+            { status: 500 }
+          );
+        }
 
-        if (profileRow?.role === "coach") {
+        // Coach team bootstrap follows server-owned app_metadata only.
+        // profiles.role and user_metadata.role are not authorization sources.
+        if (trustedUser.user.app_metadata?.role === "coach") {
+          const { data: profileRow } = await admin
+            .from("profiles")
+            .select("full_name")
+            .eq("id", profileId)
+            .maybeSingle();
+
           const { error: coachProfileErr } = await admin
             .from("coach_profiles")
             .upsert({ id: profileId }, { onConflict: "id" });
@@ -99,7 +111,7 @@ export async function POST(request: Request) {
           }
 
           try {
-            const display = profileRow.full_name?.trim() || "Coach";
+            const display = profileRow?.full_name?.trim() || "Coach";
             await ensureDefaultCoachTeam(admin, profileId, `${display}'s team`);
           } catch (e) {
             console.error("[webhooks/stripe] coach default team bootstrap failed:", e);

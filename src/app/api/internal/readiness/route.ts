@@ -11,11 +11,11 @@ import {
  * Never exposes raw secret values — only boolean presence flags and messages.
  *
  * Auth:
- *   If INTERNAL_READINESS_SECRET is set in the environment, callers must
- *   supply a matching Bearer token via the Authorization header:
+ *   INTERNAL_READINESS_SECRET must be set. Callers supply a matching Bearer token:
  *     Authorization: Bearer <INTERNAL_READINESS_SECRET>
  *
- *   If the env var is absent the endpoint is open (dev / unrestricted internal use).
+ *   A missing, empty, or whitespace-only secret rejects every caller. The JSON
+ *   body then contains only an unauthorized error and no readiness payload.
  *
  * Usage:
  *   curl -H "Authorization: Bearer <secret>" https://your-domain/api/internal/readiness

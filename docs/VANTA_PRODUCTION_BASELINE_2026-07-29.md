@@ -336,7 +336,7 @@ Source: `src/config/feature-flags.ts`
 | C2 | README / SHIP / LAUNCH vs migrations | Docs list **3** migrations; repo has **18** (plus empty hardening stub). |
 | C3 | Product constitution architecture vs tree | Constitution shows `(athlete)/(coach)/trials` layout; actual App Router uses `app/`, `coach/`, `app/game-modes/*`. |
 | C4 | Constitution flags vs code | Missing `gameMode`, `clientPoseExtraction` in constitution §11. |
-| C5 | Auth roles doc vs code | `docs/auth-roles-onboarding.md` says gates use **only** `user_metadata.role`. Code (`session-role.ts`) prefers **`app_metadata.role`**, then `user_metadata.role`. Live-beta doc sometimes cites `app_metadata`. |
+| C5 | Auth roles doc vs code | Closed on the trusted-role branch. Route gates, `getSessionRole`, and `current_user_role()` use only `app_metadata.role`. `user_metadata.role` is not an authorization source. |
 | C6 | BLOCKERS B-01 / investor concerns vs code | BLOCKERS still frames “no video review” / upload ops as primary gaps; code now has signed video URL for coaches + live capture + client pose. B-02/B-06 text partly stale. |
 | C7 | BLOCKERS B-06 vs pipeline | Claims analysis is “synchronous mock”; code has `rep-video-pipeline`, graded statuses, internal worker route. |
 | C8 | LAUNCH_CHECKLIST test counts | Claims ~344 tests / 21 files; current run **882** tests / **85** files. |
